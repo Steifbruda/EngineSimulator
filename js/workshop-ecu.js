@@ -525,7 +525,7 @@
               if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
             this.workshopSlotJumps.appendChild(pill);
-            if (slot.slotId === 'carbSystem' && isCarb) {
+            if ((slot.slotId === 'carbSystem' || slot.slotId === 'twoStrokeCarb') && isCarb) {
               const jPill = document.createElement('button');
               jPill.className = 'slot-jump-pill';
               jPill.textContent = 'Vergaser-Bedüsung (9 Regler)';
@@ -600,12 +600,12 @@
         const sliderBox = document.createElement('div');
         sliderBox.className = 'strategy-card ecu-carb-card';
         const sliders = [
-          { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 70, max: 240, step: 2, fmt: (v) => `#${v}` },
-          { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 25, max: 85, step: 1, fmt: (v) => `#${v}` },
+          { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 40, max: 240, step: 1, fmt: (v) => `#${v}` },
+          { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 20, max: 85, step: 1, fmt: (v) => `#${v}` },
           { key: 'needleClip', label: 'Nadelclip-Position', min: 1, max: 5, step: 1, fmt: (v) => `Pos ${v}` },
           { key: 'mixtureTurns', label: 'Gemischschraube', min: 0.5, max: 3.5, step: 0.1, fmt: (v) => `${v.toFixed(1)} Umdr.` },
           { key: 'accelPumpPct', label: 'Beschleunigerpumpe', min: 0, max: 100, step: 2, fmt: (v) => `${v} %` },
-          { key: 'venturiMm', label: 'Venturi-Durchmesser', min: 24, max: 50, step: 1, fmt: (v) => `${v} mm`, recompute: true },
+          { key: 'venturiMm', label: 'Venturi-Durchmesser', min: 10, max: 50, step: 1, fmt: (v) => `${v} mm`, recompute: true },
           { key: 'floatLevelMm', label: 'Schwimmerstand', min: -3, max: 3, step: 0.5, fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} mm` },
           { key: 'chokePct', label: 'Choke (Kaltstart)', min: 0, max: 100, step: 10, fmt: (v) => `${v} %` },
           { key: 'mechAdvanceDeg', label: 'Zündverteiler (Statisch)', min: 4, max: 24, step: 1, fmt: (v) => `${v}° v.OT` }
@@ -699,7 +699,7 @@
             catBlocks.push(block);
           }
 
-          if (slot.slotId === 'carbSystem' && isCarb) {
+          if ((slot.slotId === 'carbSystem' || slot.slotId === 'twoStrokeCarb') && isCarb) {
             const carbSearchMatch = !query || 'vergaser bedüsung hauptdüse leerlaufdüse nadel choke venturi schwimmer'.includes(query);
             if (carbSearchMatch) {
               matchedAny = true;
@@ -1561,8 +1561,9 @@
         }
       }
 
-      // Sync Carburetor switcher & full jetting controls
+      // Sync Carburetor switcher & full jetting controls (hide 4T car dropdown on 2-stroke / Diesel)
       if (this.ecuCarbSwitch) {
+        this.ecuCarbSwitch.style.display = isTwoStroke || isDiesel ? 'none' : '';
         this.ecuCarbSwitch.value = this.physics.parts.carbSystem || 'efi';
       }
       if (this.ecuCarbPanel) {

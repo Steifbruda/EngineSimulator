@@ -641,8 +641,9 @@
           else if (p.hw.hasSuper) partDesc = scOpt.name;
           else partDesc = tcOpt ? tcOpt.name : '-';
         } else if (meta.key === 'fuelSystem' && p.hw.isCarbureted) {
-          dispName = 'Vergaser & Bedüsung';
-          const cOpt = EngineSim.findPartOption('carbSystem', p.parts.carbSystem);
+          dispName = p.preset.isTwoStroke ? '2T Vergaser & Bedüsung' : 'Vergaser & Bedüsung';
+          const cSlot = p.preset.isTwoStroke ? 'twoStrokeCarb' : 'carbSystem';
+          const cOpt = EngineSim.findPartOption(cSlot, p.parts[cSlot]);
           partDesc = `${cOpt ? cOpt.name : 'Vergaser'} (#${p.ecu.carb.mainJet} HD)`;
         } else {
           const opt = EngineSim.findPartOption(meta.slot, p.parts[meta.slot]);

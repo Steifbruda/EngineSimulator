@@ -205,23 +205,23 @@
       if (slotId === 'pistonsRods' || slotId === 'compression' || slotId === 'blockMaterial' || slotId === 'rotarySeals') this.health.block = 100;
       else if (slotId === 'valvesprings' || slotId === 'camshaft' || slotId === 'headValvetrain' || slotId === 'vvlSystem' || slotId === 'twoStrokePorting' || slotId === 'rotaryPorting') this.health.valvetrain = 100;
       else if (slotId === 'turboCharger' || slotId === 'superCharger' || slotId === 'intercooler' || slotId === 'wastegate') this.health.turbo = 100;
-      else if (slotId === 'injectors' || slotId === 'fuelPump' || slotId === 'fuelRegulator' || slotId === 'carbSystem' || slotId === 'dieselPump') this.health.fuelSystem = 100;
+      else if (slotId === 'injectors' || slotId === 'fuelPump' || slotId === 'fuelRegulator' || slotId === 'carbSystem' || slotId === 'twoStrokeCarb' || slotId === 'dieselPump') this.health.fuelSystem = 100;
       else if (slotId === 'ignitionSystem') this.health.ignition = 100;
       else if (slotId === 'coolingSystem' || slotId === 'oilSystem') this.health.cooling = 100;
       else if (slotId === 'downpipe') this.health.catalyst = 100;
       else if (slotId === 'clutch' || slotId === 'transmission') this.health.clutch = 100;
       if (this.health.block > 0) this.engineSeized = false;
 
-      if (slotId === 'carbSystem') {
-        const cOpt = EngineSim.findPartOption('carbSystem', optionId);
+      if (slotId === 'carbSystem' || slotId === 'twoStrokeCarb') {
+        const cOpt = EngineSim.findPartOption(slotId, optionId);
         if (cOpt && cOpt.isCarb && this.ecu) {
           if (!this.ecu.carb) {
             this.ecu.carb = {
-              mainJet: this.preset.isTwoStroke ? 155 : 138,
-              pilotJet: 45,
+              mainJet: cOpt.mainJet || (this.preset.isTwoStroke ? 128 : 138),
+              pilotJet: cOpt.pilotJet || 45,
               needleClip: 3,
               mixtureTurns: 1.5,
-              accelPumpPct: 48,
+              accelPumpPct: this.preset.isTwoStroke ? 0 : 48,
               venturiMm: cOpt.venturiMm || 36,
               floatLevelMm: 0.0,
               chokePct: 0,
@@ -229,6 +229,10 @@
             };
           } else {
             this.ecu.carb.venturiMm = cOpt.venturiMm || 36;
+            if (slotId === 'twoStrokeCarb') {
+              this.ecu.carb.mainJet = cOpt.mainJet || this.ecu.carb.mainJet;
+              this.ecu.carb.pilotJet = cOpt.pilotJet || this.ecu.carb.pilotJet;
+            }
           }
           this.recomputeHardwareStats();
         }
@@ -290,6 +294,8 @@
       const tsReed = get('twoStrokeReeds');
       const tsPort = get('twoStrokePorting');
       const tsPipe = get('twoStrokePipe');
+      const tsSil = get('twoStrokeSilencer');
+      const tsCarb = get('twoStrokeCarb');
       const rPort = get('rotaryPorting');
       const rSeals = get('rotarySeals');
       const pr = get('pistonsRods');
@@ -315,9 +321,11 @@
 
       const hasTurbo = Boolean(tc && tc.isTurbo);
       const hasSuper = Boolean(sc && sc.isSuper);
-      const isCarbureted = !isDiesel && Boolean(carb && carb.isCarb);
-      const venturiMm = isCarbureted && this.ecu && this.ecu.carb ? (this.ecu.carb.venturiMm || carb.venturiMm || 36) : 0;
-      const venturiVeMod = isCarbureted ? (venturiMm - 36) * 0.004 : 0;
+      const activeCarb = is2T ? tsCarb : carb;
+      const isCarbureted = is2T ? true : (!isDiesel && Boolean(carb && carb.isCarb));
+      const venturiMm = isCarbureted && this.ecu && this.ecu.carb ? (this.ecu.carb.venturiMm || (activeCarb ? activeCarb.venturiMm : 36)) : 0;
+      const baseVenturi = is2T ? 24 : 36;
+      const venturiVeMod = isCarbureted ? (venturiMm - baseVenturi) * (is2T ? 0.0025 : 0.004) : 0;
       const combinedMaxBoost =
         hasTurbo && hasSuper
           ? Number((Math.max(tc.maxBoostBar, sc.maxBoostBar) + Math.min(tc.maxBoostBar, sc.maxBoostBar) * 0.35).toFixed(2))
@@ -336,8 +344,8 @@
         hasTurbo,
         hasSuper,
         isCarbureted,
-        carbName: carb ? carb.badge : 'EFI',
-        carbPressureProof: Boolean(carb && carb.pressureProof),
+        carbName: activeCarb ? (is2T ? `${p.cylinders}× ${activeCarb.badge}` : activeCarb.badge) : 'EFI',
+        carbPressureProof: Boolean(activeCarb && activeCarb.pressureProof),
         venturiMm,
         aspirationMode: !hasTurbo && !hasSuper ? 'na' : hasTurbo && hasSuper ? 'twin_charged' : hasTurbo ? 'turbo' : 'supercharger',
         turboVisual: hasTurbo && hasSuper ? 'twin_charged' : hasTurbo ? (tc.visualKind || 'single') : hasSuper ? 'super' : 'na',
@@ -424,10 +432,10 @@
         coolRate: cool ? cool.coolRate : 1.0,
         oilCoolMarginC: !is2T && oil ? oil.oilCoolMarginC : 0,
         oilFrictionBonus: (!is2T && oil ? oil.frictionBonus : 0) + (blk ? blk.frictionMod : 0),
-        exhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + dp.openness + mid.openness + muf.openness + (is2T && tsPipe ? tsPipe.openness * 0.65 : 0))),
-        exhaustBass: Math.min(1.1, Math.max(0.35, p.soundProfile.bassGain + mid.bassDelta + muf.bassDelta)),
+        exhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + (is2T ? (tsPipe ? tsPipe.openness * 0.65 : 0) + (tsSil ? tsSil.openness : 0) : dp.openness + mid.openness + muf.openness))),
+        exhaustBass: Math.min(1.1, Math.max(0.35, p.soundProfile.bassGain + (is2T ? (tsSil ? tsSil.bassDelta : 0) : mid.bassDelta + muf.bassDelta))),
         exhaustRasp: Math.min(1.1, Math.max(0.2, p.soundProfile.rasp + (is2T ? 0.14 : hdr.raspDelta) + air.itbRasp * 0.5)),
-        crackleScale: dp.crackleScale * muf.crackleScale * (is2T && tsPipe ? tsPipe.crackleScale : 1.0),
+        crackleScale: is2T ? (tsPipe ? tsPipe.crackleScale : 1.0) * (tsSil ? tsSil.crackleScale : 1.0) : dp.crackleScale * muf.crackleScale,
         uelDelayMs: hdr.uelMs,
         transmission: trans,
         finalDriveRatio: fd.ratio,

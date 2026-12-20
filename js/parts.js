@@ -145,6 +145,22 @@
       icon: '⛽',
       slots: [
         {
+          slotId: 'twoStrokeCarb',
+          label: '2T Vergaser-Größe & Bauart (Dell’Orto / Mikuni / Keihin)',
+          options: [
+            { id: '2t_carb_12', tier: 'stock', name: '12 mm Dell’Orto SHA (Serie 50cc Moped)', badge: '12 mm', isCarb: true, venturiMm: 12, mainJet: 54, pilotJet: 30, veBonus: -0.04, responseScale: 0.92, pressureProof: false, desc: 'Kleiner Serien-Mopedvergaser für 50cc – sparsam und sanfte Gasannahme.' },
+            { id: '2t_carb_16', tier: 'stock', name: '16 mm Dell’Orto PHBG / BVF (Sport 50cc)', badge: '16 mm', isCarb: true, venturiMm: 16, mainJet: 72, pilotJet: 34, veBonus: 0.0, responseScale: 1.0, pressureProof: false, desc: 'Klassisches 50cc-Tuning – spürbar mehr Drehmoment & Drehzahl.' },
+            { id: '2t_carb_19', tier: 'sport', name: '19 mm Dell’Orto PHBG (Tuning 50–80cc)', badge: '19 mm', isCarb: true, venturiMm: 19, mainJet: 88, pilotJet: 38, veBonus: 0.035, responseScale: 1.08, pressureProof: false, desc: 'Beliebter Tuning-Vergaser für sportliche 50–80cc Zweitakter.' },
+            { id: '2t_carb_21', tier: 'sport', name: '21 mm Dell’Orto PHBG / Arreche (Race 50–100cc)', badge: '21 mm', isCarb: true, venturiMm: 21, mainJet: 96, pilotJet: 40, veBonus: 0.055, responseScale: 1.14, pressureProof: false, desc: 'Bissiger Vergaser für scharfe 50–100cc Sport- & Midrace-Zylinder.' },
+            { id: '2t_carb_24', tier: 'sport', name: '24 mm Mikuni VM / Stage6 PWK (80–125cc)', badge: '24 mm', isCarb: true, venturiMm: 24, mainJet: 112, pilotJet: 42, veBonus: 0.07, responseScale: 1.18, pressureProof: false, desc: 'Flachschieber/Rundschieber für sportliche 80–125cc Motoren.' },
+            { id: '2t_carb_28', tier: 'race', name: '28 mm Keihin PWK Flachstrom (125cc / Triple)', badge: '28 mm', isCarb: true, venturiMm: 28, mainJet: 128, pilotJet: 45, veBonus: 0.085, responseScale: 1.24, pressureProof: false, desc: 'Direktes Flachschieber-Ansprechen mit sauberer Zerstäubung.' },
+            { id: '2t_carb_30', tier: 'race', name: '30 mm Dell’Orto VHSH (125cc Kart / GP)', badge: '30 mm', isCarb: true, venturiMm: 30, mainJet: 140, pilotJet: 48, veBonus: 0.1, responseScale: 1.3, pressureProof: false, desc: 'Legendärer Kart- & GP-Rennvergaser mit extrem starkem Durchzug.' },
+            { id: '2t_carb_34', tier: 'race', name: '34 mm Mikuni TMX Flachstrom (250cc / Twin)', badge: '34 mm', isCarb: true, venturiMm: 34, mainJet: 158, pilotJet: 50, veBonus: 0.115, responseScale: 1.34, pressureProof: false, desc: 'Großer MX/GP-Flachschiebervergaser mit PowerJet-Abstimmung.' },
+            { id: '2t_carb_38', tier: 'pro', name: '38 mm Keihin PWK Airstriker (250/500cc Factory)', badge: '38 mm', isCarb: true, venturiMm: 38, mainJet: 175, pilotJet: 52, veBonus: 0.135, responseScale: 1.38, pressureProof: false, desc: 'Maximaler Luftdurchsatz für 250cc–500cc Werks-Zweitakter!' },
+            { id: '2t_carb_40', tier: 'pro', name: '40 mm Lectron / SmartCarb PowerJet (Pro Race)', badge: '40 mm Pro', isCarb: true, venturiMm: 40, mainJet: 188, pilotJet: 54, veBonus: 0.15, responseScale: 1.44, pressureProof: false, desc: 'Hochpräzisions-Rennvergaser für maximale Spitzenleistung.' }
+          ]
+        },
+        {
           slotId: 'carbSystem',
           label: 'Gemischaufbereitung (Einspritzung vs. Vergaser)',
           options: [
@@ -422,6 +438,16 @@
           ]
         },
         {
+          slotId: 'twoStrokeSilencer',
+          label: '2T Endschalldämpfer (ESD / Stinger)',
+          options: [
+            { id: '2t_esd_stock', tier: 'stock', name: 'Serien-Absorptionsdämpfer (Leise)', badge: 'Serie', openness: 0.0, bassDelta: 0.0, crackleScale: 0.7, desc: 'Stark gedämpfter Straßen-Endschalldämpfer.' },
+            { id: '2t_esd_alu', tier: 'sport', name: 'Alu Sport-ESD (FMF Powercore / Giannelli)', badge: 'Alu Sport', openness: 0.14, bassDelta: 0.08, crackleScale: 1.0, desc: 'Klassisch heller, knackiger Zweitakt-Sound.' },
+            { id: '2t_esd_carbon', tier: 'race', name: 'Carbon Race-ESD (Kurz / Laut)', badge: 'Carbon', openness: 0.26, bassDelta: 0.04, crackleScale: 1.28, desc: 'Ultraleichter kurzer Dämpfer für giftiges Ansprechen.' },
+            { id: '2t_esd_shorty', tier: 'pro', name: 'Shorty Titanium GP-Stinger', badge: 'Titan Shorty', openness: 0.38, bassDelta: -0.02, crackleScale: 1.55, desc: 'Minimaler Rückstau & echtes GP-Zweitakt-Kreischen!' }
+          ]
+        },
+        {
           slotId: 'header',
           label: 'Abgaskrümmer',
           options: [
@@ -542,6 +568,18 @@
     const isV8Plus = preset.cylinders >= 8;
     const isHeavy = preset.peakTorqueNm >= 1000;
     const isTwoStroke = Boolean(preset.isTwoStroke);
+    const default2tCarb =
+      preset.id === '2t-50-moped'
+        ? '2t_carb_12'
+        : preset.id === '2t-125-kart'
+        ? '2t_carb_30'
+        : preset.id === '2t-250-single'
+        ? '2t_carb_34'
+        : preset.id === '2t-500-twin'
+        ? '2t_carb_34'
+        : preset.id === '2t-750-triple'
+        ? '2t_carb_28'
+        : '2t_carb_24';
 
     return {
       turboCharger: isTurbo ? (preset.maxBoostBar > 1.5 ? 'twin_turbo' : 'single_gt30') : 'tc_none',
@@ -551,6 +589,7 @@
       airFilter: isTwoStroke ? 'open_cone' : isV8Plus ? 'sport_panel' : 'stock',
       throttleBody: 'stock',
       intakeManifold: 'stock',
+      twoStrokeCarb: default2tCarb,
       carbSystem: 'efi',
       injectors: isHeavy ? 'inj_1200' : preset.peakTorqueNm > 500 ? 'inj_550' : 'inj_330',
       fuelPump: isHeavy ? 'pump_450' : preset.peakTorqueNm > 500 ? 'pump_255' : 'pump_180',
@@ -559,9 +598,10 @@
       dieselPump: 'dpump_stock',
       ignitionSystem: isTurbo ? 'ign_iridium' : 'ign_stock',
       nitrous: 'nos_none',
-      twoStrokeReeds: isTwoStroke ? 'reed_stock' : 'reed_stock',
+      twoStrokeReeds: isTwoStroke ? (preset.id === '2t-125-kart' ? 'reed_carbon' : 'reed_stock') : 'reed_stock',
       twoStrokePorting: isTwoStroke ? (preset.redlineRpm >= 11500 ? 'port_mx' : 'port_stock') : 'port_stock',
       twoStrokePipe: isTwoStroke ? (preset.redlineRpm >= 11500 ? 'pipe_hydro' : 'pipe_stock') : 'pipe_stock',
+      twoStrokeSilencer: isTwoStroke ? (preset.redlineRpm >= 11500 ? '2t_esd_carbon' : '2t_esd_stock') : '2t_esd_stock',
       rotaryPorting: preset.id === 'wankel-26b' ? 'rport_peripheral' : preset.type === 'rotary' ? 'rport_street' : 'rport_stock',
       rotarySeals: preset.id === 'wankel-26b' ? 'apex_ceramic' : 'apex_stock',
       blockMaterial: isDiesel || preset.id === 'v8-crossplane' ? 'blk_cast_iron' : isHeavy ? 'blk_alu_closed' : preset.redlineRpm >= 8800 ? 'blk_alusil' : 'blk_alu_open',
@@ -612,28 +652,34 @@
     }
 
     if (family === 'twostroke') {
-      if (['headValvetrain', 'vvlSystem', 'camshaft', 'valvesprings', 'oilSystem', 'rotaryPorting', 'rotarySeals', 'dieselPump', 'header'].includes(slotId)) {
+      if ([
+        'carbSystem', 'injectors', 'fuelPump', 'fuelRegulator',
+        'throttleBody', 'intakeManifold',
+        'headValvetrain', 'vvlSystem', 'camshaft', 'valvesprings', 'oilSystem',
+        'header', 'downpipe', 'midpipe', 'muffler',
+        'rotaryPorting', 'rotarySeals', 'dieselPump'
+      ].includes(slotId)) {
         return false;
       }
       return true;
     }
 
     if (family === 'rotary') {
-      if (['headValvetrain', 'vvlSystem', 'camshaft', 'valvesprings', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'dieselPump'].includes(slotId)) {
+      if (['headValvetrain', 'vvlSystem', 'camshaft', 'valvesprings', 'twoStrokeCarb', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'twoStrokeSilencer', 'dieselPump'].includes(slotId)) {
         return false;
       }
       return true;
     }
 
     if (family === 'diesel') {
-      if (['carbSystem', 'ignitionSystem', 'vvlSystem', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'rotaryPorting', 'rotarySeals'].includes(slotId)) {
+      if (['carbSystem', 'twoStrokeCarb', 'ignitionSystem', 'vvlSystem', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'twoStrokeSilencer', 'rotaryPorting', 'rotarySeals'].includes(slotId)) {
         return false;
       }
       return true;
     }
 
     // 4-stroke gasoline
-    if (['twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'rotaryPorting', 'rotarySeals', 'dieselPump'].includes(slotId)) {
+    if (['twoStrokeCarb', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'twoStrokeSilencer', 'rotaryPorting', 'rotarySeals', 'dieselPump'].includes(slotId)) {
       return false;
     }
     return true;
@@ -811,12 +857,30 @@
         portStyle: isRotaryBridgeDefault ? 'street' : 'stock'
       },
       carb: {
-        mainJet: preset.isTwoStroke ? 155 : 138,
-        pilotJet: 45,
+        mainJet:
+          preset.id === '2t-50-moped' ? 54
+          : preset.id === '2t-125-kart' ? 140
+          : preset.id === '2t-250-single' ? 158
+          : preset.id === '2t-500-twin' ? 158
+          : preset.id === '2t-750-triple' ? 128
+          : preset.isTwoStroke ? 112
+          : 138,
+        pilotJet:
+          preset.id === '2t-50-moped' ? 30
+          : preset.id === '2t-125-kart' ? 48
+          : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 50
+          : preset.id === '2t-750-triple' ? 45
+          : 45,
         needleClip: 3, // 1 (lean) .. 5 (rich)
         mixtureTurns: 1.5, // 0.5 .. 3.5 turns out
-        accelPumpPct: 48, // 0 .. 100 %
-        venturiMm: 38, // 24 .. 50 mm
+        accelPumpPct: preset.isTwoStroke ? 0 : 48, // 2T slide carbs rarely have accel pumps
+        venturiMm:
+          preset.id === '2t-50-moped' ? 12
+          : preset.id === '2t-125-kart' ? 30
+          : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 34
+          : preset.id === '2t-750-triple' ? 28
+          : preset.isTwoStroke ? 24
+          : 38, // 12 .. 50 mm
         floatLevelMm: 0.0, // -3.0 .. +3.0 mm
         chokePct: 0, // 0 .. 100 %
         mechAdvanceDeg: 14 // 4 .. 24 deg distributor static base

@@ -245,14 +245,18 @@
         {
           cat: 'Ansaugung',
           group: 'intake',
-          name: `${getOpt('airFilter').badge} • ${getOpt('intakeManifold').badge}`,
-          badge: getOpt('throttleBody').badge,
+          name: physics.preset.isTwoStroke
+            ? `${getOpt('airFilter').badge} • ${getOpt('twoStrokeReeds').badge}`
+            : `${getOpt('airFilter').badge} • ${getOpt('intakeManifold').badge}`,
+          badge: physics.preset.isTwoStroke ? 'Membran' : getOpt('throttleBody').badge,
           cls: ''
         },
         {
-          cat: hw.isCarbureted ? 'Vergaser & Düsen' : 'Einspritzdüsen',
+          cat: physics.preset.isTwoStroke ? '2T Vergaser' : hw.isCarbureted ? 'Vergaser & Düsen' : 'Einspritzdüsen',
           group: 'fuel',
-          name: hw.isCarbureted
+          name: physics.preset.isTwoStroke
+            ? `${physics.preset.cylinders}× ${getOpt('twoStrokeCarb').name} • #${physics.ecu.carb.mainJet} HD`
+            : hw.isCarbureted
             ? `${getOpt('carbSystem').name} • #${physics.ecu.carb.mainJet} HD`
             : `${getOpt('injectors').name} • ${getOpt('fuelPump').badge}`,
           badge: hw.isCarbureted ? `${hw.venturiMm}mm • #${physics.ecu.carb.pilotJet}LD` : `IDC ${Math.round(physics.injectorDutyPct)}%`,
@@ -263,7 +267,7 @@
           cat: 'Kraftstoff',
           group: 'fuel',
           name: getOpt('fuelType').name,
-          badge: hw.isCarbureted ? getOpt('fuelPump').badge : getOpt('fuelRegulator').badge,
+          badge: physics.preset.isTwoStroke ? 'Gemisch 2T' : hw.isCarbureted ? getOpt('fuelPump').badge : getOpt('fuelRegulator').badge,
           cls: ''
         },
         {
@@ -300,7 +304,7 @@
           cat: 'Abgasanlage',
           group: 'exhaust',
           name: physics.preset.isTwoStroke
-            ? `${getOpt('twoStrokePipe').badge} • ${getOpt('muffler').badge}`
+            ? `${getOpt('twoStrokePipe').badge} • ${getOpt('twoStrokeSilencer').badge}`
             : `${getOpt('header').badge} • ${getOpt('downpipe').badge}`,
           badge: physics.preset.isTwoStroke ? '2T Reso' : getOpt('muffler').badge,
           cls: ''

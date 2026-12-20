@@ -476,10 +476,14 @@
     renderWorkshop() {
       const cats = EngineSim.PART_CATEGORIES;
       const isCarb = Boolean(this.physics.hw && this.physics.hw.isCarbureted);
+      const canUseSlot = (slotId) =>
+        EngineSim.isSlotCompatible
+          ? EngineSim.isSlotCompatible(slotId, this.physics.preset, this.physics.parts)
+          : !(isCarb && (slotId === 'injectors' || slotId === 'fuelRegulator'));
       let totalPartsCount = 0;
       this.catTabsEl.innerHTML = '';
       for (const cat of cats) {
-        const visibleSlots = cat.slots.filter((s) => !(isCarb && (s.slotId === 'injectors' || s.slotId === 'fuelRegulator')));
+        const visibleSlots = cat.slots.filter((s) => canUseSlot(s.slotId));
         const partCount = visibleSlots.reduce((sum, s) => sum + s.options.length, 0) + (cat.groupId === 'fuel' && isCarb ? 4 : 0);
         totalPartsCount += partCount;
         const btn = document.createElement('button');
@@ -512,7 +516,7 @@
         this.workshopSlotJumps.innerHTML = '';
         if (!query) {
           for (const slot of activeCat.slots) {
-            if (isCarb && (slot.slotId === 'injectors' || slot.slotId === 'fuelRegulator')) continue;
+            if (!canUseSlot(slot.slotId)) continue;
             const pill = document.createElement('button');
             pill.className = 'slot-jump-pill';
             pill.textContent = `${slot.label.split('(')[0].trim()} (${slot.options.length})`;
@@ -639,8 +643,8 @@
       for (const cat of catsToRender) {
         const catBlocks = [];
         for (const slot of cat.slots) {
-          // Strictly hide EFI Injectors & Fuel Pressure Regulator when Carburetor is selected!
-          if (isCarb && (slot.slotId === 'injectors' || slot.slotId === 'fuelRegulator')) continue;
+          // Strictly hide incompatible slots for this engine architecture (2-stroke, Wankel, Diesel, Carburetor)
+          if (!canUseSlot(slot.slotId)) continue;
 
           const equippedId = this.physics.parts[slot.slotId];
           const filteredOpts = slot.options.filter((opt) => {

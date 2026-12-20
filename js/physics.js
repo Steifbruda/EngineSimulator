@@ -202,10 +202,10 @@
       this.parts[slotId] = optionId;
       this.recomputeHardwareStats();
 
-      if (slotId === 'pistonsRods' || slotId === 'compression' || slotId === 'blockMaterial') this.health.block = 100;
-      else if (slotId === 'valvesprings' || slotId === 'camshaft' || slotId === 'headValvetrain' || slotId === 'vvlSystem') this.health.valvetrain = 100;
+      if (slotId === 'pistonsRods' || slotId === 'compression' || slotId === 'blockMaterial' || slotId === 'rotarySeals') this.health.block = 100;
+      else if (slotId === 'valvesprings' || slotId === 'camshaft' || slotId === 'headValvetrain' || slotId === 'vvlSystem' || slotId === 'twoStrokePorting' || slotId === 'rotaryPorting') this.health.valvetrain = 100;
       else if (slotId === 'turboCharger' || slotId === 'superCharger' || slotId === 'intercooler' || slotId === 'wastegate') this.health.turbo = 100;
-      else if (slotId === 'injectors' || slotId === 'fuelPump' || slotId === 'fuelRegulator' || slotId === 'carbSystem') this.health.fuelSystem = 100;
+      else if (slotId === 'injectors' || slotId === 'fuelPump' || slotId === 'fuelRegulator' || slotId === 'carbSystem' || slotId === 'dieselPump') this.health.fuelSystem = 100;
       else if (slotId === 'ignitionSystem') this.health.ignition = 100;
       else if (slotId === 'coolingSystem' || slotId === 'oilSystem') this.health.cooling = 100;
       else if (slotId === 'downpipe') this.health.catalyst = 100;
@@ -281,11 +281,17 @@
       const fuel = get('fuelType');
       const carb = get('carbSystem');
       const reg = get('fuelRegulator');
+      const dPump = get('dieselPump');
       const blk = get('blockMaterial');
       const hd = get('headValvetrain');
       const vvl = get('vvlSystem');
       const cam = get('camshaft');
       const vs = get('valvesprings');
+      const tsReed = get('twoStrokeReeds');
+      const tsPort = get('twoStrokePorting');
+      const tsPipe = get('twoStrokePipe');
+      const rPort = get('rotaryPorting');
+      const rSeals = get('rotarySeals');
       const pr = get('pistonsRods');
       const fw = get('flywheel');
       const comp = get('compression');
@@ -301,9 +307,15 @@
       const fd = get('finalDrive');
       const cl = get('clutch');
 
+      const family = EngineSim.getEngineFamily(p, this.parts);
+      const is2T = family === 'twostroke';
+      const isRotary = family === 'rotary';
+      const isDiesel = family === 'diesel';
+      const is4T = !is2T && !isRotary;
+
       const hasTurbo = Boolean(tc && tc.isTurbo);
       const hasSuper = Boolean(sc && sc.isSuper);
-      const isCarbureted = Boolean(carb && carb.isCarb);
+      const isCarbureted = !isDiesel && Boolean(carb && carb.isCarb);
       const venturiMm = isCarbureted && this.ecu && this.ecu.carb ? (this.ecu.carb.venturiMm || carb.venturiMm || 36) : 0;
       const venturiVeMod = isCarbureted ? (venturiMm - 36) * 0.004 : 0;
       const combinedMaxBoost =
@@ -337,38 +349,61 @@
         superKind: sc ? sc.superKind || (hasSuper ? 'roots' : 'none') : 'none',
         blockColor: blk ? blk.blockColor : '#475569',
         blockBadge: blk ? blk.badge : 'Alu',
-        valvetrainKind: hd ? hd.kind : 'dohc',
-        headBadge: hd ? hd.badge : 'DOHC 4V',
-        vvlKind: vvl ? vvl.vvlKind : 'none',
-        vvlBadge: vvl ? vvl.badge : 'Fix',
-        vvlKickRpm: vvl ? vvl.kickRpm : 0,
-        vvlLowTorque: vvl ? vvl.lowTorque : 0,
-        vvlHighPower: vvl ? vvl.highPower : 0,
+        valvetrainKind: is4T ? (hd ? hd.kind : 'dohc') : is2T ? 'twostroke_port' : 'rotary_port',
+        headBadge: is4T ? (hd ? hd.badge : 'DOHC 4V') : is2T ? (tsPort ? tsPort.badge : 'Porting') : (rPort ? rPort.badge : 'Porting'),
+        vvlKind: is4T && !isDiesel ? (vvl ? vvl.vvlKind : 'none') : 'none',
+        vvlBadge: is4T && !isDiesel ? (vvl ? vvl.badge : 'Fix') : is2T ? (tsReed ? tsReed.badge : 'Membran') : isRotary ? (rSeals ? rSeals.badge : 'Apex') : (dPump ? dPump.badge : 'Rail'),
+        vvlKickRpm: is4T && !isDiesel && vvl ? vvl.kickRpm : 0,
+        vvlLowTorque: is4T && !isDiesel && vvl ? vvl.lowTorque : 0,
+        vvlHighPower: is4T && !isDiesel && vvl ? vvl.highPower : 0,
+        twoStrokePipeId: tsPipe ? tsPipe.id : 'pipe_stock',
+        twoStrokePipeBadge: tsPipe ? tsPipe.badge : 'Serie',
+        rotaryPortId: rPort ? rPort.id : 'rport_stock',
+        dieselPumpBadge: dPump ? dPump.badge : '1800 bar',
         iatPenaltyC: hasTurbo || hasSuper ? ic.iatPenaltyC : 4,
         intercoolerDropBar: hasTurbo || hasSuper ? ic.pressureDropBar : 0,
         screamerPipe: wg.screamer,
         bovGain: wg.bovGain,
         compressorFlutter: wg.flutter,
-        itbInstalled: air.id === 'itb' || (carb && (carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer')),
-        itbRasp: air.itbRasp + (carb && (carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer') ? 0.35 : 0),
+        itbInstalled: air.id === 'itb' || (isCarbureted && carb && (carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer')),
+        itbRasp: air.itbRasp + (isCarbureted && carb && (carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer') ? 0.35 : 0),
         intakeGain: air.intakeGain * (isCarbureted ? 1.15 : 1.0),
-        throttleResponseScale: tb.responseScale * (carb ? carb.responseScale || 1.0 : 1.0),
+        throttleResponseScale:
+          tb.responseScale *
+          (isCarbureted && carb ? carb.responseScale || 1.0 : 1.0) *
+          (is2T && tsReed ? tsReed.responseScale || 1.0 : 1.0),
         veMultiplier:
           1.0 +
           air.veBonus +
           man.veBonus +
-          cam.veBonus +
-          (hd ? hd.veMod : 0) +
-          hdr.veBonus +
+          (is4T ? cam.veBonus + (hd ? hd.veMod : 0) : 0) +
+          (is2T ? (tsPort ? tsPort.veBonus : 0) + (tsReed ? tsReed.veBonus : 0) + (tsPipe ? tsPipe.veBonus : 0) : hdr.veBonus) +
+          (isRotary ? (rPort ? rPort.veBonus : 0) : 0) +
+          (isDiesel && dPump ? dPump.railBonus : 0) +
           dp.veBonus +
-          (carb ? carb.veBonus || 0 : 0) +
+          (isCarbureted && carb ? carb.veBonus || 0 : 0) +
           venturiVeMod +
           (combinedFlowBonus - 1) * 0.5,
-        topEndShift: man.topEndShift + cam.topEndShift + (hd ? hd.topEndMod : 0),
-        camOverlap: Math.max(0.08, Math.min(0.88, (p.camOverlap * 0.4 + cam.camOverlap * 0.7))),
-        safeRpmLimit: Math.max(3200, p.redlineRpm + vs.safeRpmBonus + (hd ? hd.rpmMod : 0) + (oil ? oil.safeRpmBonus : 0)),
-        mechNoiseBonus: vs.mechNoise + (hd ? hd.mechNoise : 0),
-        maxSafeBoost: pr.maxSafeBoost + (blk ? blk.maxSafeBoostAdd : 0),
+        topEndShift:
+          man.topEndShift +
+          (is4T ? cam.topEndShift + (hd ? hd.topEndMod : 0) : 0) +
+          (is2T ? (tsPort ? tsPort.topEndShift : 0) + (tsPipe ? tsPipe.topEndShift : 0) : 0) +
+          (isRotary && rPort ? rPort.topEndShift : 0),
+        camOverlap: is2T
+          ? Math.max(0.08, Math.min(0.65, p.camOverlap))
+          : isRotary && rPort
+          ? Math.max(0.12, Math.min(0.88, rPort.camOverlap))
+          : Math.max(0.08, Math.min(0.88, (p.camOverlap * 0.4 + cam.camOverlap * 0.7))),
+        safeRpmLimit: Math.max(
+          3200,
+          p.redlineRpm +
+            (is4T ? vs.safeRpmBonus + (hd ? hd.rpmMod : 0) : 0) +
+            (is2T ? (tsPort ? tsPort.safeRpmBonus : 0) + (tsReed ? tsReed.safeRpmBonus : 0) : 0) +
+            (isRotary && rSeals ? rSeals.safeRpmBonus : 0) +
+            (!is2T && oil ? oil.safeRpmBonus : 0)
+        ),
+        mechNoiseBonus: is4T ? vs.mechNoise + (hd ? hd.mechNoise : 0) : 0.04,
+        maxSafeBoost: pr.maxSafeBoost + (blk ? blk.maxSafeBoostAdd : 0) + (isRotary && rSeals ? rSeals.maxSafeBoostAdd : 0),
         maxSafeCylBar: pr.maxSafeCylinderBar + (blk ? blk.maxCylAdd : 0),
         flywheelScale: fw.inertiaScale * (blk ? blk.inertiaMod : 1.0),
         compressionRatio: Math.max(7.0, p.compressionRatio + comp.crDelta),
@@ -377,22 +412,22 @@
         fuelEnergyScale: fuel.energyScale,
         e85FlowFactor: fuel.e85Factor,
         injectorCc: inj.ccPerMin,
-        fuelPumpLph: pump.lph,
+        fuelPumpLph: pump.lph + (isDiesel && dPump ? dPump.lphBonus : 0),
         fuelRegPressure: reg.pressureBar,
         fuelRegRising: reg.risingRate,
-        misfireBoostLimit: ign.misfireBoostLimit,
-        sparkEnergy: ign.sparkEnergy,
+        misfireBoostLimit: isDiesel ? 99 : ign.misfireBoostLimit,
+        sparkEnergy: isDiesel ? 1.0 : ign.sparkEnergy,
         nosPs: nos ? nos.nosPs : 0,
         nosChargeCool: nos ? nos.nosChargeCool : 0,
         nosWet: Boolean(nos && nos.isWet),
         coolMarginC: (cool ? cool.coolMarginC : 0) + (blk ? blk.coolBonus : 0),
         coolRate: cool ? cool.coolRate : 1.0,
-        oilCoolMarginC: oil ? oil.oilCoolMarginC : 0,
-        oilFrictionBonus: (oil ? oil.frictionBonus : 0) + (blk ? blk.frictionMod : 0),
-        exhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + dp.openness + mid.openness + muf.openness)),
+        oilCoolMarginC: !is2T && oil ? oil.oilCoolMarginC : 0,
+        oilFrictionBonus: (!is2T && oil ? oil.frictionBonus : 0) + (blk ? blk.frictionMod : 0),
+        exhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + dp.openness + mid.openness + muf.openness + (is2T && tsPipe ? tsPipe.openness * 0.65 : 0))),
         exhaustBass: Math.min(1.1, Math.max(0.35, p.soundProfile.bassGain + mid.bassDelta + muf.bassDelta)),
-        exhaustRasp: Math.min(1.1, Math.max(0.2, p.soundProfile.rasp + hdr.raspDelta + air.itbRasp * 0.5)),
-        crackleScale: dp.crackleScale * muf.crackleScale,
+        exhaustRasp: Math.min(1.1, Math.max(0.2, p.soundProfile.rasp + (is2T ? 0.14 : hdr.raspDelta) + air.itbRasp * 0.5)),
+        crackleScale: dp.crackleScale * muf.crackleScale * (is2T && tsPipe ? tsPipe.crackleScale : 1.0),
         uelDelayMs: hdr.uelMs,
         transmission: trans,
         finalDriveRatio: fd.ratio,

@@ -267,32 +267,42 @@
           cls: ''
         },
         {
-          cat: 'Kopf & Block',
+          cat: physics.preset.isTwoStroke ? 'Zylinder & Porting' : physics.preset.type === 'rotary' ? 'Rotor & Porting' : 'Kopf & Block',
           group: 'internals',
-          name: `${hw.headBadge || 'DOHC'} • ${hw.blockBadge || 'Alu'} • ${getOpt('camshaft').badge}`,
+          name: physics.preset.isTwoStroke
+            ? `${getOpt('twoStrokePorting').badge} • ${getOpt('twoStrokeReeds').badge}`
+            : physics.preset.type === 'rotary'
+            ? `${getOpt('rotaryPorting').badge} • ${getOpt('rotarySeals').badge}`
+            : `${hw.headBadge || 'DOHC'} • ${hw.blockBadge || 'Alu'} • ${getOpt('camshaft').badge}`,
           badge: `${hw.vvlBadge || 'Fix'} • ${hw.safeRpmLimit}`,
           cls: physics.ecu.revLimiterRpm > hw.safeRpmLimit ? 'warn' : ''
         },
         {
-          cat: 'Zündung & NOS',
+          cat: physics.preset.fuelType === 'diesel' ? 'Rail & NOS' : 'Zündung & NOS',
           group: 'ignition',
-          name: `${getOpt('ignitionSystem').name}${hw.nosPs > 0 ? ` • ${getOpt('nitrous').badge}` : ''}`,
+          name: physics.preset.fuelType === 'diesel'
+            ? `${getOpt('dieselPump').name}${hw.nosPs > 0 ? ` • ${getOpt('nitrous').badge}` : ''}`
+            : `${getOpt('ignitionSystem').name}${hw.nosPs > 0 ? ` • ${getOpt('nitrous').badge}` : ''}`,
           badge: hw.nosPs > 0 ? `NOS +${hw.nosPs} PS` : `${physics.currentTimingDeg.toFixed(0)}° v.OT`,
           cls: hw.nosPs > 0 ? 'boosted' : physics.knockLevel > 0.2 ? 'warn' : '',
           liveId: 'badgeIgnRow'
         },
         {
-          cat: 'Kühlung & Öl',
+          cat: physics.preset.isTwoStroke ? 'Kühlung (Gemisch)' : 'Kühlung & Öl',
           group: 'coolingOil',
-          name: `${getOpt('coolingSystem').badge} • ${getOpt('oilSystem').badge}`,
-          badge: `${Math.round(physics.oilTempC)}°C Öl`,
+          name: physics.preset.isTwoStroke
+            ? `${getOpt('coolingSystem').name}`
+            : `${getOpt('coolingSystem').badge} • ${getOpt('oilSystem').badge}`,
+          badge: physics.preset.isTwoStroke ? `${Math.round(physics.coolantTempC)}°C H₂O` : `${Math.round(physics.oilTempC)}°C Öl`,
           cls: ''
         },
         {
           cat: 'Abgasanlage',
           group: 'exhaust',
-          name: `${getOpt('header').badge} • ${getOpt('downpipe').badge}`,
-          badge: getOpt('muffler').badge,
+          name: physics.preset.isTwoStroke
+            ? `${getOpt('twoStrokePipe').badge} • ${getOpt('muffler').badge}`
+            : `${getOpt('header').badge} • ${getOpt('downpipe').badge}`,
+          badge: physics.preset.isTwoStroke ? '2T Reso' : getOpt('muffler').badge,
           cls: ''
         },
         {

@@ -244,8 +244,38 @@
 
       ctx.save();
 
-      // 1. Oil Pan (Ölwanne) + Sloshing Oil Bath & Crankcase Splash Droplets
-      if (physics.preset.type !== 'radial' && blockBottomY < h - 32) {
+      // 1. Oil Pan (4-Stroke / Rotary) OR Crankcase Scavenging Chamber + Reed Valve (2-Stroke)
+      if (physics.preset.isTwoStroke && blockBottomY < h - 32) {
+        const scW = Math.min(180, Math.max(66, exX - inX));
+        const scX = crankX - scW / 2;
+        const scY = crankY - 6;
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = hw.blockColor || '#64748b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(scX, scY, scW, 30, [4, 4, 14, 14]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Blue fuel-oil premix mist swirling inside crankcase under piston
+        const mixAlpha = physics.ignitionOn ? 0.16 + Math.abs(Math.sin(crankRad)) * 0.22 : 0.08;
+        ctx.fillStyle = `rgba(56, 189, 248, ${mixAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.roundRect(scX + 3, scY + 3, scW - 6, 24, [3, 3, 12, 12]);
+        ctx.fill();
+
+        // Animated Reed Valve Cage on left side of crankcase
+        const reedOpen = Math.max(0, Math.sin(crankRad + Math.PI)) * (0.3 + physics.effectiveThrottle * 0.7);
+        ctx.strokeStyle = parts.twoStrokeReeds === 'reed_carbon' ? '#38bdf8' : parts.twoStrokeReeds === 'reed_vforce' ? '#f59e0b' : '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(scX - 2, scY + 12);
+        ctx.lineTo(scX + 10, scY + 12 - reedOpen * 7);
+        ctx.moveTo(scX - 2, scY + 18);
+        ctx.lineTo(scX + 10, scY + 18 + reedOpen * 7);
+        ctx.stroke();
+        this._addHitZone('intake', '2T Membranblock', scX - 10, scY + 4, 24, 22);
+      } else if (physics.preset.type !== 'radial' && blockBottomY < h - 32) {
         const panW = Math.min(200, Math.max(76, exX - inX - 6));
         const panX = crankX - panW / 2;
         const panBaseY = physics.preset.type === 'rotary' ? blockBottomY - 4 : crankY + 18;
@@ -394,21 +424,41 @@
         this._addHitZone('internals', 'Kopf, Nocken & Kurbeltrieb', inX - 18, camY - 16, exX - inX + 36, crankY - camY + 38);
       }
 
-      // 3. Ignition Coils (Zündspulen) on top of cylinder head
+      // 3. Ignition Coils (Gasoline) OR High-Pressure Stainless Common-Rail Bar (Diesel) on top of head
       if (cylXs && cylXs.length > 0 && physics.preset.type === 'inline') {
-        const coilColor =
-          parts.ignitionSystem === 'ign_cdi' || parts.ignitionSystem === 'ign_magneto'
-            ? '#f59e0b'
-            : parts.ignitionSystem === 'ign_cop' || parts.ignitionSystem === 'ign_redtop'
-            ? '#ef4444'
-            : parts.ignitionSystem === 'ign_iridium'
-            ? '#38bdf8'
-            : '#475569';
-        for (const cx of cylXs) {
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(cx - 6, headY - 22, 12, 10);
-          ctx.fillStyle = coilColor;
-          ctx.fillRect(cx - 5, headY - 23, 10, 5);
+        if (physics.preset.fuelType === 'diesel') {
+          const leftRail = Math.min(...cylXs) - 10;
+          const rightRail = Math.max(...cylXs) + 10;
+          ctx.fillStyle = '#94a3b8';
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(leftRail, headY - 26, rightRail - leftRail, 6, 3);
+          ctx.fill();
+          ctx.stroke();
+          for (const cx of cylXs) {
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx, headY - 20);
+            ctx.lineTo(cx, headY - 12);
+            ctx.stroke();
+          }
+        } else {
+          const coilColor =
+            parts.ignitionSystem === 'ign_cdi' || parts.ignitionSystem === 'ign_magneto'
+              ? '#f59e0b'
+              : parts.ignitionSystem === 'ign_cop' || parts.ignitionSystem === 'ign_redtop'
+              ? '#ef4444'
+              : parts.ignitionSystem === 'ign_iridium'
+              ? '#38bdf8'
+              : '#475569';
+          for (const cx of cylXs) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(cx - 6, headY - 22, 12, 10);
+            ctx.fillStyle = coilColor;
+            ctx.fillRect(cx - 5, headY - 23, 10, 5);
+          }
         }
       }
 
@@ -725,21 +775,59 @@
         ctx.shadowBlur = 14 * glow;
       }
 
-      // Header runners (sweeping tubular vs cast)
-      ctx.strokeStyle = headerColor;
-      ctx.lineWidth = parts.header === 'hdr_cast' ? 10 : 5.5;
-      ctx.lineCap = 'round';
-      if (parts.header === 'hdr_cast') {
+      // Header runners (4-Stroke tubular vs cast) OR Segmented Resonance Expansion Chamber (2-Stroke!)
+      if (physics.preset.isTwoStroke) {
+        const pipeColor =
+          parts.twoStrokePipe === 'pipe_gp_cone'
+            ? '#c084fc'
+            : parts.twoStrokePipe === 'pipe_hydro'
+            ? '#cbd5e1'
+            : '#64748b';
+        ctx.fillStyle = glow > 0.12 ? headerColor : '#1e293b';
+        ctx.strokeStyle = glow > 0.2 ? '#fb923c' : pipeColor;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(exX, hdrY);
-        ctx.lineTo(colX, colY);
+        ctx.moveTo(exX, hdrY - 4);
+        ctx.lineTo(exX + 18, hdrY - 8);
+        ctx.lineTo(exX + 42, hdrY - 14);
+        ctx.lineTo(colX + 6, colY - 2);
+        ctx.lineTo(colX + 6, colY + 6);
+        ctx.lineTo(exX + 42, hdrY + 14);
+        ctx.lineTo(exX + 18, hdrY + 6);
+        ctx.lineTo(exX, hdrY + 4);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
+
+        // Hand-welded cone rings on GP/Hydro expansion chamber
+        if (parts.twoStrokePipe === 'pipe_gp_cone' || parts.twoStrokePipe === 'pipe_hydro') {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+          ctx.lineWidth = 1;
+          for (const rx of [12, 24, 34, 42]) {
+            const xWeld = exX + rx;
+            const halfH = rx < 28 ? 6 + rx * 0.18 : 13 - (rx - 28) * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(xWeld, hdrY - halfH);
+            ctx.lineTo(xWeld, hdrY + halfH);
+            ctx.stroke();
+          }
+        }
       } else {
-        for (let r = 0; r < 2; r++) {
+        ctx.strokeStyle = headerColor;
+        ctx.lineWidth = parts.header === 'hdr_cast' ? 10 : 5.5;
+        ctx.lineCap = 'round';
+        if (parts.header === 'hdr_cast') {
           ctx.beginPath();
-          ctx.moveTo(exX, hdrY - 5 + r * 10);
-          ctx.bezierCurveTo(exX + 18, hdrY - 12 + r * 16, colX - 10, colY - 8 + r * 8, colX, colY);
+          ctx.moveTo(exX, hdrY);
+          ctx.lineTo(colX, colY);
           ctx.stroke();
+        } else {
+          for (let r = 0; r < 2; r++) {
+            ctx.beginPath();
+            ctx.moveTo(exX, hdrY - 5 + r * 10);
+            ctx.bezierCurveTo(exX + 18, hdrY - 12 + r * 16, colX - 10, colY - 8 + r * 8, colX, colY);
+            ctx.stroke();
+          }
         }
       }
       ctx.shadowBlur = 0;
@@ -1550,11 +1638,41 @@
       const pinY = crankY - Math.cos(leadRad) * crankR;
 
       ctx.save();
-      // Crankcase circle
-      ctx.strokeStyle = '#334155';
+      // Sculpted V-block crankcase skirt + central valley casting
+      const blkCol = physics.hw && physics.hw.blockColor ? physics.hw.blockColor : '#475569';
+      const valleyReach = crankR + rodLen * 0.55;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeStyle = blkCol;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(crankX, crankY, crankR + 18, 0, Math.PI * 2);
+      ctx.arc(crankX, crankY, crankR + 22, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.lineTo(crankX - Math.sin(halfBankRad) * valleyReach - 14, crankY - Math.cos(halfBankRad) * valleyReach);
+      ctx.lineTo(crankX, crankY - crankR * 1.45);
+      ctx.lineTo(crankX + Math.sin(halfBankRad) * valleyReach + 14, crankY - Math.cos(halfBankRad) * valleyReach);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Timing chains from crankshaft up toward both cylinder heads
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 3]);
+      for (const bAng of [-halfBankRad, halfBankRad]) {
+        const chReach = crankR + rodLen + 48;
+        ctx.beginPath();
+        ctx.moveTo(crankX, crankY);
+        ctx.lineTo(crankX + Math.sin(bAng) * chReach, crankY - Math.cos(bAng) * chReach);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Central V-valley intake plenum manifold box
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(crankX - 24, crankY - crankR * 2.55 - 12, 48, 22, 6);
+      ctx.fill();
       ctx.stroke();
 
       for (const bank of pairs) {
@@ -1641,10 +1759,33 @@
       const cylW = Math.min(68, h * 0.22);
 
       ctx.save();
-      ctx.strokeStyle = '#334155';
+      // Split bolted Boxer crankcase halves (classic center seam)
+      const blkColBox = physics.hw && physics.hw.blockColor ? physics.hw.blockColor : '#475569';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.strokeStyle = blkColBox;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(crankX, crankY, crankR + 14, 0, Math.PI * 2);
+      ctx.roundRect(crankX - crankR - 22, crankY - crankR - 14, (crankR + 22) * 2, (crankR + 14) * 2, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(crankX, crankY - crankR - 14);
+      ctx.lineTo(crankX, crankY + crankR + 14);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Horizontal timing belt runs out to both left & right cylinder heads
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      const headDist = crankR + rodLen + 40;
+      ctx.beginPath();
+      ctx.moveTo(crankX, crankY - 6);
+      ctx.lineTo(crankX - headDist, crankY - 6);
+      ctx.moveTo(crankX, crankY + 6);
+      ctx.lineTo(crankX + headDist, crankY + 6);
       ctx.stroke();
 
       const banks = [
@@ -1719,10 +1860,20 @@
       const pinY = cy - Math.cos(crankRad) * crankR;
 
       ctx.save();
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
+      // Circular rear exhaust collector ring behind radial engine
+      ctx.strokeStyle = physics.headerGlow > 0.15 ? 'rgba(251, 146, 60, 0.78)' : '#475569';
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.arc(cx, cy, crankR + 14, 0, Math.PI * 2);
+      ctx.arc(cx, cy, crankR + rodLen + 20, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Master crankcase hub ring
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, crankR + 16, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
 
       for (let i = 0; i < count; i++) {
@@ -1750,6 +1901,18 @@
         ctx.strokeStyle = physics.hw && physics.hw.blockColor ? physics.hw.blockColor : '#475569';
         ctx.lineWidth = 1.8;
         ctx.strokeRect(-cylW / 2, wallTop, cylW, wallBottom - wallTop);
+
+        // Air-cooling aluminum barrel fins along both sides of each radial cylinder
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.2;
+        for (let fy = wallTop + 8; fy < wallBottom - 6; fy += 7) {
+          ctx.beginPath();
+          ctx.moveTo(-cylW / 2 - 5, fy);
+          ctx.lineTo(-cylW / 2, fy);
+          ctx.moveTo(cylW / 2, fy);
+          ctx.lineTo(cylW / 2 + 5, fy);
+          ctx.stroke();
+        }
         this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, false, false, physics);
         this._drawPistonAndRod(ctx, 0, 0, 0, crankR, relAngle, localPinX, localPinY, 0, pistonDist, cylW, pistonH, false, physics);
         ctx.restore();
@@ -1790,9 +1953,25 @@
       const e = R * 0.145; // Eccentricity
 
       ctx.save();
-      // Epitrochoid housing
+      // Outer machined aluminum epitrochoid water-cooling jacket housing
       ctx.beginPath();
       const steps = 120;
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        const x = cx + (R + 10) * Math.cos(t) + e * Math.cos(3 * t);
+        const y = cy + (R + 10) * Math.sin(t) + e * Math.sin(3 * t);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.strokeStyle = physics.hw && physics.hw.blockColor ? physics.hw.blockColor : '#475569';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Inner epitrochoid rotor chamber
+      ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
         const t = (i / steps) * Math.PI * 2;
         const x = cx + R * Math.cos(t) + e * Math.cos(3 * t);
@@ -1806,6 +1985,18 @@
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#64748b';
       ctx.stroke();
+
+      // Glowing Intake (left) & Exhaust (right-lower) ports scaled to selected rotaryPorting!
+      const rPortId = physics.hw ? physics.hw.rotaryPortId : 'rport_stock';
+      const portSize = rPortId === 'rport_peripheral' ? 14 : rPortId === 'rport_full_bridge' ? 11 : rPortId === 'rport_half_bridge' ? 9 : 6;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.beginPath();
+      ctx.roundRect(cx - R - e - 4, cy - portSize * 0.5 - 12, 10, portSize, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(cx - R - e - 4, cy + 12, 10, portSize, 3);
+      ctx.fill();
 
       // Combustion chamber glow on right side (spark plug side)
       const st0 = physics.cylinderStates[0];

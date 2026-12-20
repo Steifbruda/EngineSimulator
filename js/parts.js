@@ -126,6 +126,16 @@
             { id: 'dual_plenum_race', tier: 'race', name: 'Dual-Plenum Billet-Ansaugbrücke', badge: 'Billet Twin', topEndShift: 0.1, veBonus: 0.055, desc: 'Gleichmäßige Luftverteilung auch auf 6–12 Zylindern.' },
             { id: 'carbon_plenum', tier: 'pro', name: 'Autoklav Carbon-Resonanzplenum', badge: 'Motorsport', topEndShift: 0.14, veBonus: 0.075, desc: 'Perfekte Schwingrohraufladung obenrum.' }
           ]
+        },
+        {
+          slotId: 'twoStrokeReeds',
+          label: '2T Membranblock & Einlass-Steuerung',
+          options: [
+            { id: 'reed_stock', tier: 'stock', name: 'Serien-Stahlmembranen', badge: 'Serie', veBonus: 0.0, responseScale: 1.0, safeRpmBonus: 0, desc: 'Robuste Stahlzungen für Alltag & lange Lebensdauer.' },
+            { id: 'reed_carbon', tier: 'sport', name: 'Carbon-Rennmembranen (Malossi / Boyesen)', badge: 'Carbon', veBonus: 0.04, responseScale: 1.18, safeRpmBonus: 450, desc: 'Schnelleres Öffnen & kein Flattern bei hohen Drehzahlen.' },
+            { id: 'reed_vforce', tier: 'race', name: 'V-Force 4 Doppel-Membranblock', badge: 'V-Force 4', veBonus: 0.075, responseScale: 1.32, safeRpmBonus: 850, desc: 'Doppelte Einlassfläche – spürbar schärferes Ansprechen!' },
+            { id: 'reed_rotary', tier: 'pro', name: 'Drehschieber-Einlass (Aprilia RSA GP)', badge: 'Drehschieber', veBonus: 0.115, responseScale: 1.45, safeRpmBonus: 1400, desc: 'Direkter Einlass ohne Membranwiderstand für GP-Leistung!' }
+          ]
         }
       ]
     },
@@ -195,6 +205,16 @@
             { id: 'reg_rising', tier: 'race', name: 'Einstellbar 1:1 Boost-Referenz', badge: '1:1 BDR', pressureBar: 4.2, risingRate: true, desc: 'Hebt Kraftstoffdruck linear mit dem Ladedruck an.' },
             { id: 'reg_race_50', tier: 'pro', name: 'Motorsport Billet 5,0 bar + 1:1', badge: '5.0 bar', pressureBar: 5.0, risingRate: true, desc: 'Feinste Zerstäubung auch bei 3+ bar Ladedruck.' }
           ]
+        },
+        {
+          slotId: 'dieselPump',
+          label: 'Diesel Hochdruckpumpe / Common-Rail',
+          options: [
+            { id: 'dpump_stock', tier: 'stock', name: 'Serien-CP4 / Standard-Rail (~1.800 bar)', badge: '1800 bar', railBonus: 0.0, lphBonus: 0, smokeBonus: 0.0, desc: 'Serien-Einspritzdruck für saubere Verbrennung.' },
+            { id: 'dpump_cp3', tier: 'sport', name: 'Bosch CP3 Upgrade-Pumpe (2.200 bar)', badge: '2200 bar', railBonus: 0.06, lphBonus: 140, smokeBonus: 0.08, desc: 'Stabiler Druck bei Stage 1–3 ohne Druckeinbruch.' },
+            { id: 'dpump_dual', tier: 'race', name: 'Dual-CP3 Motorsport-System (2.600 bar)', badge: '2600 bar', railBonus: 0.12, lphBonus: 360, smokeBonus: 0.16, desc: 'Maximale Fördermenge für große Turbos & 800+ PS.' },
+            { id: 'dpump_p_pump', tier: 'pro', name: 'Mechanische P7100 Reihenpumpe (Pulling)', badge: 'P-Pump', railBonus: 0.16, lphBonus: 520, smokeBonus: 0.35, desc: 'Brachiale Kraftstoffmenge für Tractor-Pulling & Rolling Coal!' }
+          ]
         }
       ]
     },
@@ -233,6 +253,38 @@
       groupName: 'Zylinderkopf, Nocken & Kurbeltrieb',
       icon: '⚙️',
       slots: [
+        {
+          slotId: 'twoStrokePorting',
+          label: '2T Ein- & Auslass-Steuerzeiten (Zylinder-Porting)',
+          options: [
+            { id: 'port_stock', tier: 'stock', name: 'Serie (ca. 170° Auslass / 118° Überströmer)', badge: '170°/118°', veBonus: 0.0, topEndShift: 0.0, safeRpmBonus: 0, desc: 'Breites, gutmütiges Drehzahlband für Alltag & Haltbarkeit.' },
+            { id: 'port_enduro', tier: 'sport', name: 'Enduro Drehmoment-Port (174°/120° + Boost)', badge: '174°/120°', veBonus: 0.035, topEndShift: -0.04, safeRpmBonus: 200, desc: 'Zusätzlicher Stützkanal für kräftigen Durchzug von unten.' },
+            { id: 'port_sport', tier: 'sport', name: 'Sport-Bearbeitung (ca. 180° / 124°)', badge: '180°/124°', veBonus: 0.055, topEndShift: 0.06, safeRpmBonus: 650, desc: 'Höher gesetzter Auslass für spürbar stärkeren Reso-Einsatz.' },
+            { id: 'port_mx', tier: 'race', name: 'MX / Kart Race-Porting (ca. 192° / 128°)', badge: '192°/128°', veBonus: 0.095, topEndShift: 0.14, safeRpmBonus: 1350, desc: 'Aggressive Steuerzeiten mit hartem Zweitakt-Kick obenrum!' },
+            { id: 'port_gp', tier: 'pro', name: 'GP Factory Werksschliff (ca. 198° / 132°)', badge: '198°/132°', veBonus: 0.14, topEndShift: 0.22, safeRpmBonus: 2200, desc: 'Maximale Kanalquerschnitte – brutale Spitzenleistung wie im GP-Renner!' }
+          ]
+        },
+        {
+          slotId: 'rotaryPorting',
+          label: 'Wankel Ein- & Auslass-Porting (Gehäuse)',
+          options: [
+            { id: 'rport_stock', tier: 'stock', name: 'Serien-Seitenport (Sauberer Leerlauf)', badge: 'Serie', veBonus: 0.0, topEndShift: 0.0, camOverlap: 0.18, desc: 'Ruhiger Lauf und gute Alltagstauglichkeit.' },
+            { id: 'rport_street', tier: 'sport', name: 'Street-Port (Vergrößerte Seitenkanäle)', badge: 'Street-Port', veBonus: 0.055, topEndShift: 0.06, camOverlap: 0.34, desc: 'Bessere Füllung über das gesamte Drehzahlband.' },
+            { id: 'rport_half_bridge', tier: 'race', name: 'Half-Bridgeport (Klassisches Brap-Idle)', badge: 'Half-Bridge', veBonus: 0.095, topEndShift: 0.13, camOverlap: 0.56, desc: 'Unverkennbarer Brap-Brap Leerlauf & starke Top-End-Leistung!' },
+            { id: 'rport_full_bridge', tier: 'race', name: 'Full Bridgeport (Motorsport Aggressive)', badge: 'Full-Bridge', veBonus: 0.125, topEndShift: 0.18, camOverlap: 0.72, desc: 'Sehr aggressives Pulsieren, hohe Drehzahl & Auspuff-Flammen.' },
+            { id: 'rport_peripheral', tier: 'pro', name: 'Peripheral Port (Le Mans 787B Style)', badge: 'Peripheral', veBonus: 0.16, topEndShift: 0.24, camOverlap: 0.85, desc: 'Direkte Einlassöffnung im Trochoid-Mantel für maximale Leistung!' }
+          ]
+        },
+        {
+          slotId: 'rotarySeals',
+          label: 'Wankel Apex-Leisten & Dichtleisten',
+          options: [
+            { id: 'apex_stock', tier: 'stock', name: 'Serie 2-Teilige Guss-Apex-Seals', badge: 'Serie', maxSafeBoostAdd: 0.0, safeRpmBonus: 0, desc: 'Bewährte Serien-Dichtleisten.' },
+            { id: 'apex_carbon', tier: 'sport', name: '3mm Carbon/Kevlar Race-Apex-Seals', badge: 'Carbon', maxSafeBoostAdd: 0.4, safeRpmBonus: 650, desc: 'Sehr leicht, schont die Trochoid-Lauffläche bei hoher Drehzahl.' },
+            { id: 'apex_inconel', tier: 'race', name: '2mm Billet-Stahl + Dowel-Pinning', badge: 'Billet/Pin', maxSafeBoostAdd: 1.4, safeRpmBonus: 400, desc: 'Hält über 2,5 bar Ladedruck ohne Dichtleistenbruch.' },
+            { id: 'apex_ceramic', tier: 'pro', name: 'Siliziumnitrid Keramik-Apex (Le Mans)', badge: 'Keramik Pro', maxSafeBoostAdd: 1.1, safeRpmBonus: 1800, desc: 'Extrem verschleißarm selbst bei 11.000+ U/min Dauerlast!' }
+          ]
+        },
         {
           slotId: 'blockMaterial',
           label: 'Motorblock & Laufbuchsen (Automation-Bauart)',
@@ -359,6 +411,16 @@
       groupName: 'Abgasanlage (Krümmer bis Endrohr)',
       icon: '🔥',
       slots: [
+        {
+          slotId: 'twoStrokePipe',
+          label: '2T Resonanzauspuff (Auspuffbirne)',
+          options: [
+            { id: 'pipe_stock', tier: 'stock', name: 'Serien-Auspuff (Gedrosselt / Leise)', badge: 'Serie', veBonus: 0.0, openness: 0.0, topEndShift: 0.0, crackleScale: 0.65, desc: 'Standard-Abgasanlage mit kleinem Stinger.' },
+            { id: 'pipe_touring', tier: 'sport', name: 'Sport-Reso (Drehmoment / Straße)', badge: 'Sport-Reso', veBonus: 0.045, openness: 0.14, topEndShift: 0.04, crackleScale: 0.95, desc: 'Guter Resonanz-Schub schon bei mittleren Drehzahlen.' },
+            { id: 'pipe_hydro', tier: 'race', name: 'Hydroformed Race-Birne (FMF / JollyMoto)', badge: 'Race-Birne', veBonus: 0.095, openness: 0.28, topEndShift: 0.12, crackleScale: 1.3, desc: 'Deutlicher Zweitakt-Resonanzkick & scharfer blecherner Klang!' },
+            { id: 'pipe_gp_cone', tier: 'pro', name: 'Handgeschweißter GP-Konus (Titan-Stinger)', badge: 'GP-Konus', veBonus: 0.14, openness: 0.4, topEndShift: 0.19, crackleScale: 1.6, desc: 'Segmentierte Rennbirne für maximale Spitzenleistung bei Top-Drehzahl!' }
+          ]
+        },
         {
           slotId: 'header',
           label: 'Abgaskrümmer',
@@ -494,8 +556,14 @@
       fuelPump: isHeavy ? 'pump_450' : preset.peakTorqueNm > 500 ? 'pump_255' : 'pump_180',
       fuelType: isDiesel ? 'diesel_std' : preset.compressionRatio >= 11.5 ? 'ron98' : 'ron95',
       fuelRegulator: 'reg_30',
+      dieselPump: 'dpump_stock',
       ignitionSystem: isTurbo ? 'ign_iridium' : 'ign_stock',
       nitrous: 'nos_none',
+      twoStrokeReeds: isTwoStroke ? 'reed_stock' : 'reed_stock',
+      twoStrokePorting: isTwoStroke ? (preset.redlineRpm >= 11500 ? 'port_mx' : 'port_stock') : 'port_stock',
+      twoStrokePipe: isTwoStroke ? (preset.redlineRpm >= 11500 ? 'pipe_hydro' : 'pipe_stock') : 'pipe_stock',
+      rotaryPorting: preset.id === 'wankel-26b' ? 'rport_peripheral' : preset.type === 'rotary' ? 'rport_street' : 'rport_stock',
+      rotarySeals: preset.id === 'wankel-26b' ? 'apex_ceramic' : 'apex_stock',
       blockMaterial: isDiesel || preset.id === 'v8-crossplane' ? 'blk_cast_iron' : isHeavy ? 'blk_alu_closed' : preset.redlineRpm >= 8800 ? 'blk_alusil' : 'blk_alu_open',
       headValvetrain: preset.id === 'v8-crossplane' || preset.id === 'radial-5' || preset.id === 'radial-7' ? 'ohv_2v' : preset.redlineRpm >= 9000 ? 'dohc_5v' : isTwoStroke ? 'sohc_2v' : 'dohc_4v',
       vvlSystem: isDiesel || isTwoStroke || preset.type === 'rotary' ? 'vvl_none' : preset.redlineRpm >= 8200 && !isTurbo ? 'vtec_2stage' : preset.redlineRpm >= 7200 ? 'vvt_dual' : 'vvt_intake',
@@ -528,6 +596,47 @@
     if (preset.isTwoStroke) return 'twostroke';
     if (preset.type === 'rotary') return 'rotary';
     return 'gasoline';
+  };
+
+  /**
+   * Returns true if a hardware slot is physically valid for the current engine architecture.
+   * E.g. no camshafts/valvetrains/oil sump on 2-stroke, no valves/cams on Wankel,
+   * no spark plugs/carburetor/VTEC on Diesel, and exclusive special slots per engine family.
+   */
+  EngineSim.isSlotCompatible = function (slotId, preset, parts) {
+    const family = EngineSim.getEngineFamily(preset, parts);
+    const isCarb = Boolean(parts && parts.carbSystem && parts.carbSystem !== 'efi');
+
+    if (slotId === 'injectors' || slotId === 'fuelRegulator') {
+      return !isCarb;
+    }
+
+    if (family === 'twostroke') {
+      if (['headValvetrain', 'vvlSystem', 'camshaft', 'valvesprings', 'oilSystem', 'rotaryPorting', 'rotarySeals', 'dieselPump', 'header'].includes(slotId)) {
+        return false;
+      }
+      return true;
+    }
+
+    if (family === 'rotary') {
+      if (['headValvetrain', 'vvlSystem', 'camshaft', 'valvesprings', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'dieselPump'].includes(slotId)) {
+        return false;
+      }
+      return true;
+    }
+
+    if (family === 'diesel') {
+      if (['carbSystem', 'ignitionSystem', 'vvlSystem', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'rotaryPorting', 'rotarySeals'].includes(slotId)) {
+        return false;
+      }
+      return true;
+    }
+
+    // 4-stroke gasoline
+    if (['twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'rotaryPorting', 'rotarySeals', 'dieselPump'].includes(slotId)) {
+      return false;
+    }
+    return true;
   };
 
   EngineSim.getAuxKindForFamily = function (family) {

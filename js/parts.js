@@ -647,10 +647,6 @@
     const family = EngineSim.getEngineFamily(preset, parts);
     const isCarb = Boolean(parts && parts.carbSystem && parts.carbSystem !== 'efi');
 
-    if (slotId === 'injectors' || slotId === 'fuelRegulator') {
-      return !isCarb;
-    }
-
     if (family === 'twostroke') {
       if ([
         'carbSystem', 'injectors', 'fuelPump', 'fuelRegulator',
@@ -662,6 +658,10 @@
         return false;
       }
       return true;
+    }
+
+    if (slotId === 'injectors' || slotId === 'fuelRegulator') {
+      return !isCarb;
     }
 
     if (family === 'rotary') {

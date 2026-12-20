@@ -229,10 +229,8 @@
             };
           } else {
             this.ecu.carb.venturiMm = cOpt.venturiMm || 36;
-            if (slotId === 'twoStrokeCarb') {
-              this.ecu.carb.mainJet = cOpt.mainJet || this.ecu.carb.mainJet;
-              this.ecu.carb.pilotJet = cOpt.pilotJet || this.ecu.carb.pilotJet;
-            }
+            if (cOpt.mainJet) this.ecu.carb.mainJet = cOpt.mainJet;
+            if (cOpt.pilotJet) this.ecu.carb.pilotJet = cOpt.pilotJet;
           }
           this.recomputeHardwareStats();
         }

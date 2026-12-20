@@ -480,11 +480,15 @@
         EngineSim.isSlotCompatible
           ? EngineSim.isSlotCompatible(slotId, this.physics.preset, this.physics.parts)
           : !(isCarb && (slotId === 'injectors' || slotId === 'fuelRegulator'));
+      const canUseOpt = (slotId, opt) =>
+        EngineSim.isOptionCompatible
+          ? EngineSim.isOptionCompatible(slotId, opt, this.physics.preset, this.physics.parts)
+          : true;
       let totalPartsCount = 0;
       this.catTabsEl.innerHTML = '';
       for (const cat of cats) {
         const visibleSlots = cat.slots.filter((s) => canUseSlot(s.slotId));
-        const partCount = visibleSlots.reduce((sum, s) => sum + s.options.length, 0) + (cat.groupId === 'fuel' && isCarb ? 4 : 0);
+        const partCount = visibleSlots.reduce((sum, s) => sum + s.options.filter((o) => canUseOpt(s.slotId, o)).length, 0) + (cat.groupId === 'fuel' && isCarb ? 4 : 0);
         totalPartsCount += partCount;
         const btn = document.createElement('button');
         btn.className = 'cat-tab' + (cat.groupId === this.activeCategory && !this.workshopSearch ? ' active' : '');
@@ -519,7 +523,8 @@
             if (!canUseSlot(slot.slotId)) continue;
             const pill = document.createElement('button');
             pill.className = 'slot-jump-pill';
-            pill.textContent = `${slot.label.split('(')[0].trim()} (${slot.options.length})`;
+            const compatCount = slot.options.filter((o) => canUseOpt(slot.slotId, o)).length;
+            pill.textContent = `${slot.label.split('(')[0].trim()} (${compatCount})`;
             pill.addEventListener('click', () => {
               const target = document.getElementById(`slotBlock_${slot.slotId}`);
               if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -648,6 +653,7 @@
 
           const equippedId = this.physics.parts[slot.slotId];
           const filteredOpts = slot.options.filter((opt) => {
+            if (!canUseOpt(slot.slotId, opt)) return false;
             const tierOk = tier === 'all' || opt.tier === tier;
             if (!tierOk) return false;
             if (!query) return true;
@@ -1561,10 +1567,20 @@
         }
       }
 
-      // Sync Carburetor switcher & full jetting controls (hide 4T car dropdown on 2-stroke / Diesel)
+      // Sync Carburetor switcher dynamically to ONLY options valid for THIS engine!
       if (this.ecuCarbSwitch) {
         this.ecuCarbSwitch.style.display = isTwoStroke || isDiesel ? 'none' : '';
-        this.ecuCarbSwitch.value = this.physics.parts.carbSystem || 'efi';
+        if (!isTwoStroke && !isDiesel) {
+          const fuelCat = EngineSim.PART_CATEGORIES.find((c) => c.groupId === 'fuel');
+          const cSlot = fuelCat && fuelCat.slots.find((s) => s.slotId === 'carbSystem');
+          if (cSlot) {
+            const opts = cSlot.options.filter((o) =>
+              EngineSim.isOptionCompatible ? EngineSim.isOptionCompatible('carbSystem', o, this.physics.preset, this.physics.parts) : true
+            );
+            this.ecuCarbSwitch.innerHTML = opts.map((o) => `<option value="${o.id}">${o.badge} – ${o.name.split('(')[0].trim()}</option>`).join('');
+          }
+          this.ecuCarbSwitch.value = this.physics.parts.carbSystem || 'efi';
+        }
       }
       if (this.ecuCarbPanel) {
         this.ecuCarbPanel.style.display = hw.isCarbureted ? '' : 'none';

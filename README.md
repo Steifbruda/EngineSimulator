@@ -1,0 +1,30 @@
+# Real Engine Simulator
+
+Echtzeit-Motorensimulation im Browser mit 2D-Schnittmodell, prozeduralem Verbrennungssound (AudioWorklet / WebAudio), Werkstatt-Tuning, freiprogrammierbarem Steuergerät (ECU), eigenem Motorenbauer, Vergaser-Bedüsung, Leistungsprüfstand (Dyno), Zeitlupe und OBD-II-Diagnose.
+
+## Funktionen
+- **Cockpit & Prüfstand:** Animiertes 2D-Schnittmodell (anklickbare Baugruppen), Drehzahlmesser, digitale `km/h`-Anzeige mit `Vmax` und Gang-Info, Dyno mit 3-Kurven-Vergleich, stufenlose Zeitlupe (`2%–100%`) und Live-Schnelltuning.
+- **Werkstatt (10 Kategorien, 190+ Teile):** Getrennte Kategorien für Turbolader, Kompressoren (inkl. Twin-Charged), Ladeluftkühlung & WMI, Ansaugung, Kraftstoff/Vergaser/Injektoren, Zündung & NOS, Motorblock/Zylinderkopf/VVL (OHV, SOHC, DOHC, Desmo, Freevalve, VTEC), Kühlung & Schmierung, Abgasanlage sowie Getriebe/Kupplung/Differential.
+- **Steuergerät (ECU) & Vergaser:** 8×8-Kennfelder (Ziel-AFR, Zündwinkel/SOI, Ladedruck, VVT/Rail/PV/OMP, Gaspedal), Stage 1–4 Presets, Rolling Coal (Diesel), Anti-Lag, Launch Control & Schubknallen – im Vergaser-Modus automatisch umgeschaltet auf Bedüsung, Venturi, Nadelclip, Choke & Zündverteiler.
+- **Motorenbauer:** Eigene Motoren konfigurieren (Bauart, Zylinder, Bohrung, Hub, Verdichtung, Aufladung u. v. m.) und lokal speichern/exportieren.
+- **OBD-II & Schäden:** Zuschaltbare Verschleiß-/Schadenssimulation mit Fehlercodes, Live-PIDs und Reparaturfunktion.
+
+## Steuerung
+- **W / Leertaste / ↑**: Gas geben
+- **S / ↓**: Bremse
+- **C**: Kupplung
+- **L**: Launch Control
+- **Q / R**: Runter- / Hochschalten (`0`/`N` = Neutral, `1`–`8` = Gänge)
+- **E**: Motor starten / stoppen
+- **K**: Kraftstoff ein / aus
+- **D**: Dyno-Lauf starten / stoppen
+- **M**: Ton stumm / an
+
+## Lokal starten
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-server.ps1 -Port 8080
+```
+Danach im Browser `http://localhost:8080/` öffnen.
+
+## Hosting auf GitHub Pages
+Alle Pfade im Projekt sind relativ – es ist kein Build-Schritt erforderlich. In den Repository-Einstellungen unter **Settings → Pages → Build and deployment** den Branch `main` und den Ordner `/ (root)` wählen.

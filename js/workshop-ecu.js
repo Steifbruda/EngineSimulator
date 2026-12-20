@@ -1,0 +1,1741 @@
+(function (global) {
+  'use strict';
+
+  const EngineSim = (global.EngineSim = global.EngineSim || {});
+
+  class WorkshopECUController {
+    constructor(physics, callbacks) {
+      this.physics = physics;
+      this.callbacks = callbacks || {};
+      this.activeCategory = 'turbo';
+      this.workshopSearch = '';
+      this.workshopTier = 'all';
+      this.activeMapTab = 'afr'; // 'afr' | 'ign' | 'boost' | 'aux' | 'pedal'
+      this.selectedCell = { r: 4, c: 4 };
+
+      this._bindElements();
+      this._bindEvents();
+      this.renderAll();
+    }
+
+    _bindElements() {
+      this.catTabsEl = document.getElementById('workshopCatTabs');
+      this.workshopCountBadge = document.getElementById('workshopCountBadge');
+      this.workshopSearchInput = document.getElementById('workshopSearchInput');
+      this.workshopTierFilter = document.getElementById('workshopTierFilter');
+      this.workshopSlotJumps = document.getElementById('workshopSlotJumps');
+      this.slotsEl = document.getElementById('workshopSlots');
+      this.healthEl = document.getElementById('workshopHealth');
+
+      this.ecuMapTabs = document.getElementById('ecuMapTabs');
+      this.ecuTabAfr = document.getElementById('ecuTabAfr');
+      this.ecuTabIgn = document.getElementById('ecuTabIgn');
+      this.ecuTabBoost = document.getElementById('ecuTabBoost');
+      this.ecuTabAux = document.getElementById('ecuTabAux');
+      this.ecuTabPedal = document.getElementById('ecuTabPedal');
+      this.ecuTableEl = document.getElementById('ecuHeatmapTable');
+      this.ecuCellLabel = document.getElementById('ecuCellLabel');
+      this.ecuCellInput = document.getElementById('ecuCellInput');
+      this.ecuCellDec = document.getElementById('ecuCellDec');
+      this.ecuCellInc = document.getElementById('ecuCellInc');
+      this.ecuRowInc = document.getElementById('ecuRowInc');
+      this.ecuRowDec = document.getElementById('ecuRowDec');
+      this.ecuSmoothBtn = document.getElementById('ecuSmoothBtn');
+      this.ecuPresetSelect = document.getElementById('ecuPresetSelect');
+      this.ecuApplyPresetBtn = document.getElementById('ecuApplyPresetBtn');
+      this.ecuExportBtn = document.getElementById('ecuExportBtn');
+      this.ecuImportInput = document.getElementById('ecuImportInput');
+
+      // Strategy controls
+      this.ecuRevLimit = document.getElementById('ecuRevLimit');
+      this.ecuRevLimitVal = document.getElementById('ecuRevLimitVal');
+      this.ecuLimiterMode = document.getElementById('ecuLimiterMode');
+      this.ecuFlatFoot = document.getElementById('ecuFlatFoot');
+
+      this.ecuLaunchToggle = document.getElementById('ecuLaunchToggle');
+      this.ecuLaunchRpm = document.getElementById('ecuLaunchRpm');
+      this.ecuLaunchRpmVal = document.getElementById('ecuLaunchRpmVal');
+      this.ecuLaunchRetard = document.getElementById('ecuLaunchRetard');
+      this.ecuLaunchRetardVal = document.getElementById('ecuLaunchRetardVal');
+      this.ecuLaunchBoost = document.getElementById('ecuLaunchBoost');
+      this.ecuLaunchBoostVal = document.getElementById('ecuLaunchBoostVal');
+
+      this.ecuAlsMode = document.getElementById('ecuAlsMode');
+      this.ecuAlsRetard = document.getElementById('ecuAlsRetard');
+      this.ecuAlsRetardVal = document.getElementById('ecuAlsRetardVal');
+
+      this.ecuOverrunToggle = document.getElementById('ecuOverrunToggle');
+      this.ecuOverrunCrackle = document.getElementById('ecuOverrunCrackle');
+      this.ecuOverrunCrackleVal = document.getElementById('ecuOverrunCrackleVal');
+      this.ecuOverrunTiming = document.getElementById('ecuOverrunTiming');
+      this.ecuOverrunTimingVal = document.getElementById('ecuOverrunTimingVal');
+
+      this.boostByGearWrap = document.getElementById('boostByGearGrid');
+
+      // Engine-specific strategy controls
+      this.ecuDieselPanel = document.getElementById('ecuDieselPanel');
+      this.ecuRollingCoalToggle = document.getElementById('ecuRollingCoalToggle');
+      this.ecuSmokeIntensity = document.getElementById('ecuSmokeIntensity');
+      this.ecuSmokeIntensityVal = document.getElementById('ecuSmokeIntensityVal');
+      this.ecuLowEndFuel = document.getElementById('ecuLowEndFuel');
+      this.ecuLowEndFuelVal = document.getElementById('ecuLowEndFuelVal');
+      this.ecuPopcornToggle = document.getElementById('ecuPopcornToggle');
+
+      this.ecuTwoStrokePanel = document.getElementById('ecuTwoStrokePanel');
+      this.ecuPowerValveToggle = document.getElementById('ecuPowerValveToggle');
+      this.ecuTwoStrokeSmoke = document.getElementById('ecuTwoStrokeSmoke');
+      this.ecuTwoStrokeSmokeVal = document.getElementById('ecuTwoStrokeSmokeVal');
+
+      this.ecuRotaryPanel = document.getElementById('ecuRotaryPanel');
+      this.ecuRotaryPort = document.getElementById('ecuRotaryPort');
+
+      // Carburetor controls
+      this.ecuCarbSwitch = document.getElementById('ecuCarbSwitch');
+      this.ecuCarbPanel = document.getElementById('ecuCarbPanel');
+      this.carbStatusBadge = document.getElementById('carbStatusBadge');
+      this.carbPresetSelect = document.getElementById('carbPresetSelect');
+      this.carbMainJet = document.getElementById('carbMainJet');
+      this.carbMainJetVal = document.getElementById('carbMainJetVal');
+      this.carbPilotJet = document.getElementById('carbPilotJet');
+      this.carbPilotJetVal = document.getElementById('carbPilotJetVal');
+      this.carbNeedle = document.getElementById('carbNeedle');
+      this.carbNeedleVal = document.getElementById('carbNeedleVal');
+      this.carbMixture = document.getElementById('carbMixture');
+      this.carbMixtureVal = document.getElementById('carbMixtureVal');
+      this.carbAccelPump = document.getElementById('carbAccelPump');
+      this.carbAccelPumpVal = document.getElementById('carbAccelPumpVal');
+      this.carbVenturi = document.getElementById('carbVenturi');
+      this.carbVenturiVal = document.getElementById('carbVenturiVal');
+      this.carbFloat = document.getElementById('carbFloat');
+      this.carbFloatVal = document.getElementById('carbFloatVal');
+      this.carbChoke = document.getElementById('carbChoke');
+      this.carbChokeVal = document.getElementById('carbChokeVal');
+      this.carbTiming = document.getElementById('carbTiming');
+      this.carbTimingVal = document.getElementById('carbTimingVal');
+
+      this.ecuLaunchCard = document.getElementById('ecuLaunchCard');
+      this.ecuAlsOverrunCard = document.getElementById('ecuAlsOverrunCard');
+
+      // Live ECU telemetry bar
+      this.ecuLiveRpm = document.getElementById('ecuLiveRpm');
+      this.ecuLiveMap = document.getElementById('ecuLiveMap');
+      this.ecuLiveIgnLabel = document.getElementById('ecuLiveIgnLabel');
+      this.ecuLiveIgn = document.getElementById('ecuLiveIgn');
+      this.ecuLiveAfr = document.getElementById('ecuLiveAfr');
+      this.ecuLiveAuxLabel = document.getElementById('ecuLiveAuxLabel');
+      this.ecuLiveAux = document.getElementById('ecuLiveAux');
+      this.ecuLiveEgt = document.getElementById('ecuLiveEgt');
+      this.ecuGrid = document.getElementById('ecuGrid');
+      this.ecuMapPanel = document.getElementById('ecuMapPanel');
+      this.ecuLiveIdcLabel = document.getElementById('ecuLiveIdcLabel');
+      this.ecuLiveIdc = document.getElementById('ecuLiveIdc');
+      this.ecuLiveIat = document.getElementById('ecuLiveIat');
+      this.ecuLiveKnock = document.getElementById('ecuLiveKnock');
+    }
+
+    _bindEvents() {
+      this.ecuMapTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-map]');
+        if (!btn) return;
+        this.activeMapTab = btn.dataset.map;
+        this.renderEcuTable();
+      });
+
+      this.ecuCellDec.addEventListener('click', () => this._nudgeSelectedCell(-1));
+      this.ecuCellInc.addEventListener('click', () => this._nudgeSelectedCell(1));
+      this.ecuRowDec.addEventListener('click', () => this._nudgeRow(-1));
+      this.ecuRowInc.addEventListener('click', () => this._nudgeRow(1));
+      this.ecuSmoothBtn.addEventListener('click', () => this._smoothCurrentMap());
+
+      this.ecuCellInput.addEventListener('change', () => {
+        const val = Number(this.ecuCellInput.value);
+        if (Number.isNaN(val)) return;
+        const map = this._getCurrentMap();
+        const { r, c } = this.selectedCell;
+        map[r][c] = this._clampMapValue(val);
+        this.renderEcuTable();
+      });
+
+      this.ecuApplyPresetBtn.addEventListener('click', () => {
+        this._applyEcuMacroPreset(this.ecuPresetSelect.value);
+      });
+
+      this.ecuExportBtn.addEventListener('click', () => {
+        const data = {
+          presetId: this.physics.preset.id,
+          parts: this.physics.parts,
+          ecu: this.physics.ecu
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ecu-setup-${this.physics.preset.id}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      this.ecuImportInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (parsed.parts) {
+            Object.assign(this.physics.parts, parsed.parts);
+            this.physics.recomputeHardwareStats();
+          }
+          if (parsed.ecu) {
+            Object.assign(this.physics.ecu, parsed.ecu);
+          }
+          this.renderAll();
+          if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
+        } catch (_err) {
+          // Ignore malformed JSON
+        } finally {
+          this.ecuImportInput.value = '';
+        }
+      });
+
+      // Strategy bindings
+      this.ecuRevLimit.addEventListener('input', () => {
+        const v = Number(this.ecuRevLimit.value);
+        this.physics.ecu.revLimiterRpm = v;
+        this.physics.tuning.redlineRpm = v;
+        this.ecuRevLimitVal.textContent = `${v} U/min`;
+        if (this.callbacks.onSyncQuickTuning) this.callbacks.onSyncQuickTuning();
+      });
+
+      this.ecuLimiterMode.addEventListener('change', () => {
+        this.physics.ecu.revLimiterType = this.ecuLimiterMode.value;
+        this.physics.tuning.revLimiterType = this.ecuLimiterMode.value === 'soft' ? 'soft' : 'hard';
+        if (this.physics.getEngineFamily() === 'diesel' && this.physics.ecu.diesel) {
+          this.physics.ecu.diesel.popcornLimiter = this.ecuLimiterMode.value === 'hard';
+          if (this.ecuPopcornToggle) this.ecuPopcornToggle.checked = this.physics.ecu.diesel.popcornLimiter;
+        }
+        if (this.callbacks.onSyncQuickTuning) this.callbacks.onSyncQuickTuning();
+      });
+      if (this.ecuFlatFoot) {
+        this.ecuFlatFoot.addEventListener('change', () => {
+          this.physics.ecu.flatFootShift = this.ecuFlatFoot.checked;
+        });
+      }
+
+      this.ecuLaunchToggle.addEventListener('change', () => {
+        this.physics.ecu.launchControl.enabled = this.ecuLaunchToggle.checked;
+      });
+      this.ecuLaunchRpm.addEventListener('input', () => {
+        const v = Number(this.ecuLaunchRpm.value);
+        this.physics.ecu.launchControl.rpm = v;
+        this.ecuLaunchRpmVal.textContent = `${v} U/min`;
+      });
+      this.ecuLaunchRetard.addEventListener('input', () => {
+        const v = Number(this.ecuLaunchRetard.value);
+        this.physics.ecu.launchControl.retardDeg = v;
+        this.ecuLaunchRetardVal.textContent = `${v}°`;
+      });
+      this.ecuLaunchBoost.addEventListener('input', () => {
+        const v = Number(this.ecuLaunchBoost.value);
+        this.physics.ecu.launchControl.boostTargetBar = v;
+        this.ecuLaunchBoostVal.textContent = `${v.toFixed(2)} bar`;
+      });
+
+      this.ecuAlsMode.addEventListener('change', () => {
+        this.physics.ecu.antilag.mode = this.ecuAlsMode.value;
+      });
+      this.ecuAlsRetard.addEventListener('input', () => {
+        const v = Number(this.ecuAlsRetard.value);
+        this.physics.ecu.antilag.retardDeg = v;
+        this.ecuAlsRetardVal.textContent = `${v}°`;
+      });
+
+      this.ecuOverrunToggle.addEventListener('change', () => {
+        this.physics.ecu.overrun.enabled = this.ecuOverrunToggle.checked;
+      });
+      this.ecuOverrunCrackle.addEventListener('input', () => {
+        const v = Number(this.ecuOverrunCrackle.value) / 100;
+        this.physics.ecu.overrun.crackleIntensity = v;
+        this.physics.tuning.crackleIntensity = v;
+        this.ecuOverrunCrackleVal.textContent = `${Math.round(v * 100)} %`;
+        if (this.callbacks.onSyncQuickTuning) this.callbacks.onSyncQuickTuning();
+      });
+      this.ecuOverrunTiming.addEventListener('input', () => {
+        const v = Number(this.ecuOverrunTiming.value);
+        this.physics.ecu.overrun.timingDeg = v;
+        this.ecuOverrunTimingVal.textContent = `${v}°`;
+      });
+
+      // Diesel strategy bindings (Rolling Coal / Smoke Switch / Popcorn)
+      if (this.ecuRollingCoalToggle) {
+        this.ecuRollingCoalToggle.addEventListener('change', () => {
+          const d = this.physics.ecu.diesel;
+          d.rollingCoal = this.ecuRollingCoalToggle.checked;
+          if (d.rollingCoal && d.smokeIntensity < 0.2) {
+            d.smokeIntensity = 0.85;
+            this.ecuSmokeIntensity.value = 85;
+            this.ecuSmokeIntensityVal.textContent = '85 %';
+          }
+          if (this.callbacks.onSyncQuickTuning) this.callbacks.onSyncQuickTuning();
+        });
+      }
+      if (this.ecuSmokeIntensity) {
+        this.ecuSmokeIntensity.addEventListener('input', () => {
+          const v = Number(this.ecuSmokeIntensity.value) / 100;
+          const d = this.physics.ecu.diesel;
+          d.smokeIntensity = v;
+          d.rollingCoal = v > 0.02;
+          this.ecuRollingCoalToggle.checked = d.rollingCoal;
+          this.ecuSmokeIntensityVal.textContent = `${Math.round(v * 100)} %`;
+          if (this.callbacks.onSyncQuickTuning) this.callbacks.onSyncQuickTuning();
+        });
+      }
+      if (this.ecuLowEndFuel) {
+        this.ecuLowEndFuel.addEventListener('input', () => {
+          const v = Number(this.ecuLowEndFuel.value) / 100;
+          this.physics.ecu.diesel.lowEndFueling = v;
+          this.ecuLowEndFuelVal.textContent = `${Math.round(v * 100)} %`;
+        });
+      }
+      if (this.ecuPopcornToggle) {
+        this.ecuPopcornToggle.addEventListener('change', () => {
+          const on = this.ecuPopcornToggle.checked;
+          this.physics.ecu.diesel.popcornLimiter = on;
+          this.physics.ecu.revLimiterType = on ? 'hard' : 'soft';
+          this.physics.tuning.revLimiterType = this.physics.ecu.revLimiterType;
+          this.ecuLimiterMode.value = this.physics.ecu.revLimiterType;
+          if (this.callbacks.onSyncQuickTuning) this.callbacks.onSyncQuickTuning();
+        });
+      }
+
+      // Two-Stroke strategy bindings
+      if (this.ecuPowerValveToggle) {
+        this.ecuPowerValveToggle.addEventListener('change', () => {
+          this.physics.ecu.twostroke.powerValveEnabled = this.ecuPowerValveToggle.checked;
+        });
+      }
+      if (this.ecuTwoStrokeSmoke) {
+        this.ecuTwoStrokeSmoke.addEventListener('input', () => {
+          const pct = Number(this.ecuTwoStrokeSmoke.value);
+          this.physics.ecu.twostroke.oilSmokeIntensity = pct / 100;
+          const ratio = Math.round(55 - (pct / 100) * 35);
+          this.physics.ecu.twostroke.premixRatio = ratio;
+          this.ecuTwoStrokeSmokeVal.textContent = `1:${ratio} (${pct} %)`;
+        });
+      }
+
+      if (this.workshopSearchInput) {
+        this.workshopSearchInput.addEventListener('input', () => {
+          this.workshopSearch = this.workshopSearchInput.value.trim().toLowerCase();
+          this.renderWorkshop();
+        });
+      }
+      if (this.workshopTierFilter) {
+        this.workshopTierFilter.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-tier]');
+          if (!btn) return;
+          this.workshopTier = btn.dataset.tier || 'all';
+          Array.from(this.workshopTierFilter.querySelectorAll('[data-tier]')).forEach((b) =>
+            b.classList.toggle('active', b === btn)
+          );
+          this.renderWorkshop();
+        });
+      }
+
+      // Rotary strategy binding
+      if (this.ecuRotaryPort) {
+        this.ecuRotaryPort.addEventListener('change', () => {
+          this.physics.ecu.rotary.portStyle = this.ecuRotaryPort.value;
+        });
+      }
+
+      // Carburetor switcher + full jetting bindings
+      if (this.ecuCarbSwitch) {
+        this.ecuCarbSwitch.addEventListener('change', () => {
+          this.physics.equipPart('carbSystem', this.ecuCarbSwitch.value);
+          this.renderAll();
+          if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
+        });
+      }
+
+      const updateCarbUiBadge = () => {
+        const c = this.physics.ecu.carb;
+        if (!c || !this.carbStatusBadge) return;
+        const ratio = c.mainJet / Math.max(1, 138 * (c.venturiMm / 38));
+        if (c.chokePct >= 50) {
+          this.carbStatusBadge.textContent = `Choke ${c.chokePct}% (Fett/Kaltstart)`;
+          this.carbStatusBadge.style.color = '#fbbf24';
+        } else if (ratio < 0.86) {
+          this.carbStatusBadge.textContent = 'Hauptdüse Mager ⚠';
+          this.carbStatusBadge.style.color = '#f87171';
+        } else if (ratio > 1.15) {
+          this.carbStatusBadge.textContent = 'Abstimmung Fett';
+          this.carbStatusBadge.style.color = '#38bdf8';
+        } else {
+          this.carbStatusBadge.textContent = 'Bedüsung: Optimal ✓';
+          this.carbStatusBadge.style.color = '#4ade80';
+        }
+      };
+
+      const bindCarbRange = (el, key, fmtFn, recompute = false) => {
+        if (!el) return;
+        el.addEventListener('input', () => {
+          const val = Number(el.value);
+          this.physics.ecu.carb[key] = val;
+          if (recompute) this.physics.recomputeHardwareStats();
+          fmtFn(val);
+          updateCarbUiBadge();
+        });
+      };
+
+      bindCarbRange(this.carbMainJet, 'mainJet', (v) => { this.carbMainJetVal.textContent = `#${v}`; });
+      bindCarbRange(this.carbPilotJet, 'pilotJet', (v) => { this.carbPilotJetVal.textContent = `#${v}`; });
+      bindCarbRange(this.carbNeedle, 'needleClip', (v) => {
+        const names = { 1: 'Pos 1 (Mager)', 2: 'Pos 2', 3: 'Pos 3 (Mitte)', 4: 'Pos 4', 5: 'Pos 5 (Fett)' };
+        this.carbNeedleVal.textContent = names[v] || `Pos ${v}`;
+      });
+      bindCarbRange(this.carbMixture, 'mixtureTurns', (v) => { this.carbMixtureVal.textContent = `${v.toFixed(1)} Umdr.`; });
+      bindCarbRange(this.carbAccelPump, 'accelPumpPct', (v) => { this.carbAccelPumpVal.textContent = `${v} %`; });
+      bindCarbRange(this.carbVenturi, 'venturiMm', (v) => { this.carbVenturiVal.textContent = `${v} mm`; }, true);
+      bindCarbRange(this.carbFloat, 'floatLevelMm', (v) => { this.carbFloatVal.textContent = `${v > 0 ? '+' : ''}${v.toFixed(1)} mm`; });
+      bindCarbRange(this.carbChoke, 'chokePct', (v) => {
+        this.carbChokeVal.textContent = v === 0 ? '0 % (Aus)' : v === 100 ? '100 % (Voll)' : `${v} %`;
+      });
+      bindCarbRange(this.carbTiming, 'mechAdvanceDeg', (v) => { this.carbTimingVal.textContent = `${v}° v.OT`; });
+
+      if (this.carbPresetSelect) {
+        this.carbPresetSelect.addEventListener('change', () => {
+          const c = this.physics.ecu.carb;
+          const mode = this.carbPresetSelect.value;
+          const scale = c.venturiMm / 38;
+          if (mode === 'eco') {
+            c.mainJet = Math.round(118 * scale);
+            c.pilotJet = 38;
+            c.needleClip = 2;
+            c.mixtureTurns = 1.2;
+            c.accelPumpPct = 35;
+            c.floatLevelMm = -1.0;
+            c.chokePct = 0;
+            c.mechAdvanceDeg = 16;
+          } else if (mode === 'street') {
+            c.mainJet = Math.round(138 * scale);
+            c.pilotJet = 45;
+            c.needleClip = 3;
+            c.mixtureTurns = 1.5;
+            c.accelPumpPct = 50;
+            c.floatLevelMm = 0.0;
+            c.chokePct = 0;
+            c.mechAdvanceDeg = 14;
+          } else if (mode === 'race') {
+            c.mainJet = Math.round(166 * scale);
+            c.pilotJet = 56;
+            c.needleClip = 4;
+            c.mixtureTurns = 2.1;
+            c.accelPumpPct = 85;
+            c.floatLevelMm = 1.5;
+            c.chokePct = 0;
+            c.mechAdvanceDeg = 18;
+          } else if (mode === 'lean_bog') {
+            c.mainJet = 94;
+            c.pilotJet = 30;
+            c.needleClip = 1;
+            c.mixtureTurns = 0.7;
+            c.accelPumpPct = 0;
+            c.floatLevelMm = -2.5;
+            c.chokePct = 0;
+            c.mechAdvanceDeg = 12;
+          }
+          this.renderEcuStrategies();
+        });
+      }
+    }
+
+    setCategory(groupId) {
+      this.activeCategory = groupId;
+      this.renderWorkshop();
+    }
+
+    renderAll() {
+      this.renderWorkshop();
+      this.renderEcuPresets();
+      this.renderEcuTable();
+      this.renderEcuStrategies();
+    }
+
+    renderEcuPresets() {
+      if (!this.ecuPresetSelect) return;
+      const prev = this.ecuPresetSelect.value;
+      const list = EngineSim.getEcuPresetsForEngine(this.physics.preset, this.physics.hw, this.physics.parts);
+      this.ecuPresetSelect.innerHTML = list
+        .map((item) => `<option value="${item.id}">${item.label}</option>`)
+        .join('');
+      if (list.some((x) => x.id === prev)) {
+        this.ecuPresetSelect.value = prev;
+      }
+    }
+
+    renderWorkshop() {
+      const cats = EngineSim.PART_CATEGORIES;
+      const isCarb = Boolean(this.physics.hw && this.physics.hw.isCarbureted);
+      let totalPartsCount = 0;
+      this.catTabsEl.innerHTML = '';
+      for (const cat of cats) {
+        const visibleSlots = cat.slots.filter((s) => !(isCarb && (s.slotId === 'injectors' || s.slotId === 'fuelRegulator')));
+        const partCount = visibleSlots.reduce((sum, s) => sum + s.options.length, 0) + (cat.groupId === 'fuel' && isCarb ? 4 : 0);
+        totalPartsCount += partCount;
+        const btn = document.createElement('button');
+        btn.className = 'cat-tab' + (cat.groupId === this.activeCategory && !this.workshopSearch ? ' active' : '');
+        btn.innerHTML = `
+          <span class="cat-tab-main"><span>${cat.icon}</span><span>${cat.groupName}</span></span>
+          <span class="cat-tab-count">${visibleSlots.length + (cat.groupId === 'fuel' && isCarb ? 1 : 0)} • ${partCount}</span>
+        `;
+        btn.addEventListener('click', () => {
+          this.activeCategory = cat.groupId;
+          if (this.workshopSearch) {
+            this.workshopSearch = '';
+            if (this.workshopSearchInput) this.workshopSearchInput.value = '';
+          }
+          this.renderWorkshop();
+        });
+        this.catTabsEl.appendChild(btn);
+      }
+
+      if (this.workshopCountBadge) {
+        this.workshopCountBadge.textContent = `${cats.length} Kat. • ${totalPartsCount} Teile`;
+      }
+
+      const query = this.workshopSearch;
+      const tier = this.workshopTier;
+      const activeCat = cats.find((c) => c.groupId === this.activeCategory) || cats[0];
+
+      // Quick slot-jump pills inside current category (hidden when cross-category search is active)
+      if (this.workshopSlotJumps) {
+        this.workshopSlotJumps.innerHTML = '';
+        if (!query) {
+          for (const slot of activeCat.slots) {
+            if (isCarb && (slot.slotId === 'injectors' || slot.slotId === 'fuelRegulator')) continue;
+            const pill = document.createElement('button');
+            pill.className = 'slot-jump-pill';
+            pill.textContent = `${slot.label.split('(')[0].trim()} (${slot.options.length})`;
+            pill.addEventListener('click', () => {
+              const target = document.getElementById(`slotBlock_${slot.slotId}`);
+              if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+            this.workshopSlotJumps.appendChild(pill);
+            if (slot.slotId === 'carbSystem' && isCarb) {
+              const jPill = document.createElement('button');
+              jPill.className = 'slot-jump-pill';
+              jPill.textContent = 'Vergaser-Bedüsung (9 Regler)';
+              jPill.addEventListener('click', () => {
+                const target = document.getElementById('slotBlock_carbJetting');
+                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              });
+              this.workshopSlotJumps.appendChild(jPill);
+            }
+          }
+        }
+      }
+
+      this.slotsEl.innerHTML = '';
+      const catsToRender = query ? cats : [activeCat];
+      let matchedAny = false;
+
+      const buildWorkshopCarbBlock = () => {
+        const c = this.physics.ecu.carb;
+        const block = document.createElement('div');
+        block.className = 'part-slot-block';
+        block.id = 'slotBlock_carbJetting';
+
+        const head = document.createElement('div');
+        head.className = 'part-slot-head';
+        head.innerHTML = `
+          <h4>Vergaser-Bedüsung, Venturi &amp; Mechanik (Einspritzung ausgeblendet)</h4>
+          <span class="part-equipped-pill">HD #${c.mainJet} • LD #${c.pilotJet} • ${c.venturiMm} mm</span>
+        `;
+        block.appendChild(head);
+
+        // Quick clickable jetting kits
+        const kits = [
+          { id: 'eco', name: 'Spar-/Eco-Bedüsung (Mager)', badge: 'Eco', main: 118, pilot: 38, needle: 2, mix: 1.2, pump: 35, fl: -1.0, choke: 0, ign: 16, desc: 'Kleine Hauptdüse & magerer Nadelclip für niedrigen Verbrauch.' },
+          { id: 'street', name: 'Straßen-Abstimmung (Optimal)', badge: 'Optimal', main: 138, pilot: 45, needle: 3, mix: 1.5, pump: 50, fl: 0.0, choke: 0, ign: 14, desc: 'Sauberes Ansprechen in allen Lastbereichen (~12.6 AFR Volllast).' },
+          { id: 'race', name: 'Race-Bedüsung (Fett & Bissig)', badge: 'Race', main: 166, pilot: 56, needle: 4, mix: 2.1, pump: 85, fl: 1.5, choke: 0, ign: 18, desc: 'Große Hauptdüse, 85 % Beschleunigerpumpe & frühe Verteiler-Kurve.' },
+          { id: 'turbo_jet', name: 'Heavy/Turbo-Bedüsung (Sehr Fett)', badge: 'Pro #195', main: 196, pilot: 62, needle: 5, mix: 2.4, pump: 100, fl: 2.0, choke: 0, ign: 12, desc: 'Maximale Innenkühlung für Blow-Through Turbo & hohe Drehzahlen.' }
+        ];
+        const kitGrid = document.createElement('div');
+        kitGrid.className = 'part-options-grid';
+        kitGrid.style.marginBottom = '10px';
+        for (const k of kits) {
+          const isMatch = Math.abs(c.mainJet - Math.round(k.main * (c.venturiMm / 38))) <= 4;
+          const card = document.createElement('button');
+          card.className = 'part-card' + (isMatch ? ' equipped' : '');
+          card.innerHTML = `
+            <div class="part-card-top">
+              <span class="part-name">${k.name}</span>
+              <span class="part-badge tier-sport">${k.badge}</span>
+            </div>
+            <p class="part-desc">${k.desc}</p>
+          `;
+          card.addEventListener('click', () => {
+            const sc = c.venturiMm / 38;
+            c.mainJet = Math.round(k.main * sc);
+            c.pilotJet = k.pilot;
+            c.needleClip = k.needle;
+            c.mixtureTurns = k.mix;
+            c.accelPumpPct = k.pump;
+            c.floatLevelMm = k.fl;
+            c.chokePct = k.choke;
+            c.mechAdvanceDeg = k.ign;
+            this.renderWorkshop();
+            this.renderEcuStrategies();
+            if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
+          });
+          kitGrid.appendChild(card);
+        }
+        block.appendChild(kitGrid);
+
+        // Live manual jet sliders right inside Workshop
+        const sliderBox = document.createElement('div');
+        sliderBox.className = 'strategy-card ecu-carb-card';
+        const sliders = [
+          { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 70, max: 240, step: 2, fmt: (v) => `#${v}` },
+          { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 25, max: 85, step: 1, fmt: (v) => `#${v}` },
+          { key: 'needleClip', label: 'Nadelclip-Position', min: 1, max: 5, step: 1, fmt: (v) => `Pos ${v}` },
+          { key: 'mixtureTurns', label: 'Gemischschraube', min: 0.5, max: 3.5, step: 0.1, fmt: (v) => `${v.toFixed(1)} Umdr.` },
+          { key: 'accelPumpPct', label: 'Beschleunigerpumpe', min: 0, max: 100, step: 2, fmt: (v) => `${v} %` },
+          { key: 'venturiMm', label: 'Venturi-Durchmesser', min: 24, max: 50, step: 1, fmt: (v) => `${v} mm`, recompute: true },
+          { key: 'floatLevelMm', label: 'Schwimmerstand', min: -3, max: 3, step: 0.5, fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} mm` },
+          { key: 'chokePct', label: 'Choke (Kaltstart)', min: 0, max: 100, step: 10, fmt: (v) => `${v} %` },
+          { key: 'mechAdvanceDeg', label: 'Zündverteiler (Statisch)', min: 4, max: 24, step: 1, fmt: (v) => `${v}° v.OT` }
+        ];
+        const sGrid = document.createElement('div');
+        sGrid.className = 'carb-grid';
+        for (const s of sliders) {
+          const item = document.createElement('div');
+          item.className = 'tuning-item';
+          const cur = c[s.key];
+          item.innerHTML = `
+            <div class="slider-header">
+              <label>${s.label}</label>
+              <span>${s.fmt(cur)}</span>
+            </div>
+            <input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${cur}" />
+          `;
+          const inp = item.querySelector('input');
+          const lbl = item.querySelector('span');
+          inp.addEventListener('input', () => {
+            const val = Number(inp.value);
+            c[s.key] = val;
+            lbl.textContent = s.fmt(val);
+            if (s.recompute) this.physics.recomputeHardwareStats();
+            this.renderEcuStrategies();
+            this.renderBuildHealth();
+          });
+          sGrid.appendChild(item);
+        }
+        sliderBox.appendChild(sGrid);
+        block.appendChild(sliderBox);
+        return block;
+      };
+
+      for (const cat of catsToRender) {
+        const catBlocks = [];
+        for (const slot of cat.slots) {
+          // Strictly hide EFI Injectors & Fuel Pressure Regulator when Carburetor is selected!
+          if (isCarb && (slot.slotId === 'injectors' || slot.slotId === 'fuelRegulator')) continue;
+
+          const equippedId = this.physics.parts[slot.slotId];
+          const filteredOpts = slot.options.filter((opt) => {
+            const tierOk = tier === 'all' || opt.tier === tier;
+            if (!tierOk) return false;
+            if (!query) return true;
+            const hay = `${opt.name} ${opt.badge} ${opt.desc} ${slot.label} ${cat.groupName}`.toLowerCase();
+            return hay.includes(query);
+          });
+
+          if (filteredOpts.length > 0) {
+            matchedAny = true;
+            const block = document.createElement('div');
+            block.className = 'part-slot-block';
+            block.id = `slotBlock_${slot.slotId}`;
+
+            const equippedOpt = slot.options.find((o) => o.id === equippedId) || slot.options[0];
+            const head = document.createElement('div');
+            head.className = 'part-slot-head';
+            head.innerHTML = `
+              <h4>${slot.label}</h4>
+              <span class="part-equipped-pill">Verbaut: ${equippedOpt ? equippedOpt.badge : '-'}</span>
+            `;
+            block.appendChild(head);
+
+            const grid = document.createElement('div');
+            grid.className = 'part-options-grid';
+
+            for (const opt of filteredOpts) {
+              const tierClass = opt.tier ? `tier-${opt.tier}` : 'tier-stock';
+              const card = document.createElement('button');
+              card.className = 'part-card' + (opt.id === equippedId ? ' equipped' : '');
+              card.innerHTML = `
+                <div class="part-card-top">
+                  <span class="part-name">${opt.name}</span>
+                  <span class="part-badge ${tierClass}">${opt.badge}</span>
+                </div>
+                <p class="part-desc">${opt.desc}</p>
+              `;
+              card.addEventListener('click', () => {
+                this.physics.equipPart(slot.slotId, opt.id);
+                this.renderWorkshop();
+                this.renderEcuPresets();
+                this.renderEcuTable();
+                this.renderEcuStrategies();
+                if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
+              });
+              grid.appendChild(card);
+            }
+
+            block.appendChild(grid);
+            catBlocks.push(block);
+          }
+
+          if (slot.slotId === 'carbSystem' && isCarb) {
+            const carbSearchMatch = !query || 'vergaser bedüsung hauptdüse leerlaufdüse nadel choke venturi schwimmer'.includes(query);
+            if (carbSearchMatch) {
+              matchedAny = true;
+              catBlocks.push(buildWorkshopCarbBlock());
+            }
+          }
+        }
+
+        if (catBlocks.length > 0 && query) {
+          const banner = document.createElement('div');
+          banner.className = 'workshop-search-cat-banner';
+          banner.textContent = `${cat.icon} ${cat.groupName}`;
+          this.slotsEl.appendChild(banner);
+        }
+        for (const b of catBlocks) {
+          this.slotsEl.appendChild(b);
+        }
+      }
+
+      if (!matchedAny) {
+        this.slotsEl.innerHTML =
+          '<div style="padding:20px;color:#64748b;font-size:13px;">Keine passenden Tuningteile gefunden – Suchbegriff oder Stufen-Filter anpassen.</div>';
+      }
+
+      this.renderBuildHealth();
+    }
+
+    renderBuildHealth() {
+      const p = this.physics;
+      const hw = p.hw;
+      const alerts = [];
+
+      if (p.ecu.revLimiterRpm > hw.safeRpmLimit) {
+        alerts.push({
+          type: 'warn',
+          text: `⚠ Begrenzer (${p.ecu.revLimiterRpm} U/min) liegt über Ventilfeder-Limit (${hw.safeRpmLimit} U/min) – Ventilflattern möglich!`
+        });
+      } else {
+        alerts.push({ type: 'ok', text: `✓ Ventiltrieb sicher bis ${hw.safeRpmLimit} U/min` });
+      }
+
+      if ((hw.hasTurbo || hw.hasSuper) && p.tuning.maxBoostBar > hw.maxSafeBoost) {
+        alerts.push({
+          type: 'warn',
+          text: `⚠ Ziel-Ladedruck (${p.tuning.maxBoostBar.toFixed(2)} bar) übersteigt Kolben/Pleuel-Freigabe (${hw.maxSafeBoost.toFixed(1)} bar)`
+        });
+      } else {
+        alerts.push({ type: 'ok', text: `✓ Kurbeltrieb/Pleuel ausgelegt bis ${hw.maxSafeBoost.toFixed(1)} bar Boost` });
+      }
+
+      if (hw.isCarbureted) {
+        const c = p.ecu.carb;
+        alerts.push({
+          type: 'ok',
+          text: `✓ Vergaser-Bedüsung: HD #${c.mainJet} • LD #${c.pilotJet} • Nadel Pos ${c.needleClip} • Venturi ${c.venturiMm} mm`
+        });
+      } else if (p.fuelStarved || p.injectorDutyPct > 95) {
+        alerts.push({
+          type: 'warn',
+          text: `⚠ Einspritzdüsen / Benzinpumpe am Limit (${Math.round(p.injectorDutyPct)}% IDC) – größere Injektoren einbauen!`
+        });
+      } else {
+        alerts.push({ type: 'ok', text: `✓ Kraftstoffversorgung: ${hw.injectorCc} cc Düsen • ${hw.fuelPumpLph} l/h Pumpe` });
+      }
+
+      if (hw.nosPs > 0) {
+        alerts.push({
+          type: 'ok',
+          text: `✓ Lachgas (N2O): +${hw.nosPs} PS ${hw.nosWet ? 'Wet-Shot' : 'Dry-Shot'} ab 72 % Gas (-${hw.nosChargeCool}°C IAT)`
+        });
+      }
+
+      if (hw.isCarbureted && hw.hasTurbo && !hw.carbPressureProof) {
+        alerts.push({
+          type: 'warn',
+          text: '⚠ Standard-Vergaser unter Turboladedruck – Blow-Through Turbo-Vergaser empfohlen!'
+        });
+      }
+
+      if ((hw.hasTurbo || hw.hasSuper) && p.parts.intercooler === 'none') {
+        alerts.push({
+          type: 'warn',
+          text: `⚠ Aufladung ohne Ladeluftkühler – hohe IAT (${Math.round(p.iatTempC)} °C) & Klopfgefahr!`
+        });
+      }
+
+      if (p.knockCount > 0) {
+        alerts.push({
+          type: 'warn',
+          text: `⚠ ${p.knockCount} Klopf-Ereignisse erkannt – Zündung zurücknehmen oder höheres Oktan / E85 / Methanol wählen!`
+        });
+      }
+
+      if (hw.transmission) {
+        alerts.push({
+          type: 'ok',
+          text: `✓ Getriebe: ${hw.transmission.badge} (${hw.transmission.shiftTimeMs} ms Schaltzeit • Achsübersetzung ${hw.finalDriveRatio})`
+        });
+      }
+
+      this.healthEl.innerHTML = alerts
+        .map((a) => `<div class="health-item ${a.type}">${a.text}</div>`)
+        .join('');
+    }
+
+    _getCurrentMap() {
+      const ecu = this.physics.ecu;
+      if (this.activeMapTab === 'afr') return ecu.afrMap;
+      if (this.activeMapTab === 'ign') return ecu.ignMap;
+      if (this.activeMapTab === 'aux') return ecu.auxMap;
+      if (this.activeMapTab === 'pedal') return ecu.pedalMap;
+      return ecu.boostMap;
+    }
+
+    _getStepSize() {
+      if (this.activeMapTab === 'afr') return 0.2;
+      if (this.activeMapTab === 'ign') return 1;
+      if (this.activeMapTab === 'aux') {
+        const auxKind = this.physics.ecu.auxKind;
+        if (auxKind === 'rail') return 50;
+        if (auxKind === 'pv' || auxKind === 'omp') return 5;
+        return 2;
+      }
+      if (this.activeMapTab === 'pedal') return 5;
+      return 0.05;
+    }
+
+    _clampMapValue(val) {
+      if (this.activeMapTab === 'afr') return Number(Math.max(9.0, Math.min(30.0, val)).toFixed(1));
+      if (this.activeMapTab === 'ign') return Math.round(Math.max(-20, Math.min(45, val)));
+      if (this.activeMapTab === 'aux') {
+        const auxKind = this.physics.ecu.auxKind;
+        if (auxKind === 'rail') return Math.round(Math.max(250, Math.min(2800, val)));
+        if (auxKind === 'pv') return Math.round(Math.max(0, Math.min(100, val)));
+        if (auxKind === 'omp') return Math.round(Math.max(10, Math.min(100, val)));
+        return Math.round(Math.max(-10, Math.min(45, val)));
+      }
+      if (this.activeMapTab === 'pedal') return Math.round(Math.max(0, Math.min(100, val)));
+      return Number(Math.max(0, Math.min(3.5, val)).toFixed(2));
+    }
+
+    _cellColor(val) {
+      if (this.activeMapTab === 'afr') {
+        const family = this.physics.getEngineFamily();
+        const t = family === 'diesel'
+          ? Math.max(0, Math.min(1, (val - 11.0) / 15.0))
+          : Math.max(0, Math.min(1, (val - 10.5) / 6.0));
+        const hue = Math.round(205 - t * 195);
+        return `hsla(${hue}, 72%, 34%, 0.72)`;
+      }
+      if (this.activeMapTab === 'ign') {
+        const t = Math.max(0, Math.min(1, (val + 5) / 42));
+        const hue = Math.round(195 - t * 165);
+        return `hsla(${hue}, 75%, 35%, 0.72)`;
+      }
+      if (this.activeMapTab === 'aux') {
+        const auxKind = this.physics.ecu.auxKind;
+        const t =
+          auxKind === 'rail'
+            ? Math.max(0, Math.min(1, (val - 350) / 2150))
+            : auxKind === 'pv' || auxKind === 'omp'
+            ? Math.max(0, Math.min(1, val / 100))
+            : Math.max(0, Math.min(1, (val + 5) / 42));
+        const hue = Math.round(205 - t * 175);
+        return `hsla(${hue}, 76%, 35%, 0.74)`;
+      }
+      if (this.activeMapTab === 'pedal') {
+        const t = Math.max(0, Math.min(1, val / 100));
+        const hue = Math.round(210 - t * 185);
+        return `hsla(${hue}, 78%, 35%, 0.74)`;
+      }
+      const maxB = Math.max(0.5, this.physics.hw.hardwareMaxBoostBar || 2.0);
+      const t = Math.max(0, Math.min(1, val / maxB));
+      const hue = Math.round(200 - t * 180);
+      return `hsla(${hue}, 80%, 36%, 0.75)`;
+    }
+
+    renderEcuTable() {
+      const ecu = this.physics.ecu;
+      const hw = this.physics.hw;
+      const family = this.physics.getEngineFamily();
+      const auxKind = ecu.auxKind || EngineSim.getAuxKindForFamily(family);
+      ecu.auxKind = auxKind;
+      const hasBooster = hw.hasTurbo || hw.hasSuper;
+
+      // Adapt map tab labels cleanly to the active engine
+      if (this.ecuTabAfr) {
+        this.ecuTabAfr.textContent = family === 'diesel' ? 'Diesel-AFR (Ruß-Grenze)' : 'Ziel-AFR';
+      }
+      if (this.ecuTabIgn) {
+        this.ecuTabIgn.textContent = family === 'diesel' ? 'Spritzbeginn (SOI °)' : 'Zündwinkel (°)';
+      }
+      if (this.ecuTabBoost) {
+        this.ecuTabBoost.textContent = hasBooster
+          ? family === 'diesel'
+            ? 'VTG / Ladedruck (bar)'
+            : 'Ladedruck (bar)'
+          : 'Ladedruck (Sauger)';
+      }
+      if (this.ecuTabAux) {
+        this.ecuTabAux.textContent =
+          auxKind === 'rail'
+            ? 'Raildruck (bar)'
+            : auxKind === 'pv'
+            ? 'Auslassschieber (%)'
+            : auxKind === 'omp'
+            ? 'OMP Öldosierung (%)'
+            : 'VVT Nockenwelle (°)';
+      }
+      if (this.ecuTabPedal) {
+        this.ecuTabPedal.textContent = 'Gaspedal (%)';
+      }
+
+      const map = this._getCurrentMap();
+
+      Array.from(this.ecuMapTabs.querySelectorAll('[data-map]')).forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.map === this.activeMapTab);
+      });
+
+      const rowAxis =
+        this.activeMapTab === 'boost'
+          ? ecu.throttleRowsPct
+          : this.activeMapTab === 'pedal'
+          ? ecu.pedalRowsPct
+          : ecu.loadRowsKpa;
+      const rowUnit =
+        this.activeMapTab === 'boost' || this.activeMapTab === 'pedal' ? '%' : 'kPa';
+      const cornerLabel =
+        this.activeMapTab === 'pedal' ? 'Pedal \\ RPM' : this.activeMapTab === 'boost' ? 'Gas \\ RPM' : 'Last \\ RPM';
+
+      let html = `<thead><tr><th>${cornerLabel}</th>`;
+      for (let c = 0; c < 8; c++) {
+        html += `<th>${ecu.rpmCols[c]}</th>`;
+      }
+      html += '</tr></thead><tbody>';
+
+      // Display high load at top (row 7 down to 0)
+      for (let r = 7; r >= 0; r--) {
+        html += `<tr><th>${rowAxis[r]} ${rowUnit}</th>`;
+        for (let c = 0; c < 8; c++) {
+          const val = map[r][c];
+          const isSel = this.selectedCell.r === r && this.selectedCell.c === c;
+          const display =
+            this.activeMapTab === 'boost' ? val.toFixed(2) : this.activeMapTab === 'afr' ? val.toFixed(1) : val;
+          html += `<td data-r="${r}" data-c="${c}" class="ecu-cell${isSel ? ' selected' : ''}" style="background:${this._cellColor(val)}">${display}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</tbody>';
+      this.ecuTableEl.innerHTML = html;
+
+      // Cell click handlers
+      this.ecuTableEl.querySelectorAll('.ecu-cell').forEach((td) => {
+        td.addEventListener('click', () => {
+          this.selectedCell = { r: Number(td.dataset.r), c: Number(td.dataset.c) };
+          this.renderEcuTable();
+        });
+      });
+
+      const { r, c } = this.selectedCell;
+      const curVal = map[r][c];
+      let mapTitle = 'Ziel-AFR';
+      if (this.activeMapTab === 'afr') {
+        mapTitle = family === 'diesel' ? 'Diesel-AFR (Ruß-Grenze)' : 'Ziel-AFR';
+      } else if (this.activeMapTab === 'ign') {
+        mapTitle = family === 'diesel' ? 'Spritzbeginn SOI (° v.OT)' : 'Zündwinkel (° v.OT)';
+      } else if (this.activeMapTab === 'boost') {
+        mapTitle = hasBooster ? 'Ziel-Boost (bar)' : 'Ziel-Boost (Sauger = 0)';
+      } else if (this.activeMapTab === 'aux') {
+        mapTitle =
+          auxKind === 'rail'
+            ? 'Raildruck (bar)'
+            : auxKind === 'pv'
+            ? 'Auslassschieber (%)'
+            : auxKind === 'omp'
+            ? 'OMP Öldosierung (%)'
+            : 'VVT Nockenwelle (°)';
+      } else if (this.activeMapTab === 'pedal') {
+        mapTitle = 'E-Gas Gaspedal (%)';
+      }
+      this.ecuCellLabel.textContent = `${mapTitle} @ ${ecu.rpmCols[c]} U/min • ${rowAxis[r]} ${rowUnit}`;
+      this.ecuCellInput.step = String(this._getStepSize());
+      this.ecuCellInput.value = String(curVal);
+    }
+
+    _nudgeSelectedCell(dir) {
+      const map = this._getCurrentMap();
+      const { r, c } = this.selectedCell;
+      map[r][c] = this._clampMapValue(map[r][c] + dir * this._getStepSize());
+      this.renderEcuTable();
+    }
+
+    _nudgeRow(dir) {
+      const map = this._getCurrentMap();
+      const r = this.selectedCell.r;
+      const step = this._getStepSize();
+      for (let c = 0; c < 8; c++) {
+        map[r][c] = this._clampMapValue(map[r][c] + dir * step);
+      }
+      this.renderEcuTable();
+    }
+
+    _smoothCurrentMap() {
+      const map = this._getCurrentMap();
+      const copy = map.map((row) => row.slice());
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          let sum = copy[r][c] * 2;
+          let count = 2;
+          if (r > 0) { sum += copy[r - 1][c]; count++; }
+          if (r < 7) { sum += copy[r + 1][c]; count++; }
+          if (c > 0) { sum += copy[r][c - 1]; count++; }
+          if (c < 7) { sum += copy[r][c + 1]; count++; }
+          map[r][c] = this._clampMapValue(sum / count);
+        }
+      }
+      this.renderEcuTable();
+    }
+
+    _applyEcuMacroPreset(mode) {
+      const p = this.physics;
+      const ecu = p.ecu;
+      const hw = p.hw;
+      const family = p.getEngineFamily();
+      const fresh = EngineSim.createDefaultEcu(p.preset);
+      const maxB = hw.hardwareMaxBoostBar || 0;
+      const maxLimitCap = Math.max(hw.safeRpmLimit + 1400, p.preset.maxRpm + 1000);
+      const bumpRpm = (delta) => {
+        ecu.revLimiterRpm = Math.min(maxLimitCap, Math.round((p.preset.redlineRpm + delta) / 100) * 100);
+        p.tuning.redlineRpm = ecu.revLimiterRpm;
+      };
+      const setBoostTarget = (mult, overboost, exp) => {
+        const allow = maxB > 0 ? overboost : 0;
+        ecu.overboostAllow = allow;
+        const peak = maxB > 0 ? Number((maxB * mult + allow).toFixed(2)) : 0;
+        p.tuning.maxBoostBar = peak;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const rpmFrac = c / 7;
+            const spoolShape = 0.52 + 0.48 * Math.sin(Math.min(1, rpmFrac * 1.35) * (Math.PI / 2));
+            ecu.boostMap[r][c] = Number((peak * Math.pow(r / 7, exp) * spoolShape).toFixed(2));
+          }
+        }
+      };
+
+      // Reset base tables first cleanly
+      ecu.afrMap = fresh.afrMap.map((row) => row.slice());
+      ecu.ignMap = fresh.ignMap.map((row) => row.slice());
+      ecu.auxMap = fresh.auxMap.map((row) => row.slice());
+      ecu.pedalMap = fresh.pedalMap.map((row) => row.slice());
+      ecu.revLimiterRpm = p.preset.redlineRpm;
+      p.tuning.redlineRpm = ecu.revLimiterRpm;
+      ecu.calibrationGain = 1.0;
+      ecu.overboostAllow = 0.0;
+
+      if (mode === 'stock') {
+        Object.assign(ecu, fresh);
+        setBoostTarget(0.92, 0.0, 1.15);
+      } else if (family === 'diesel') {
+        ecu.launchControl.enabled = false;
+        ecu.overrun.enabled = false;
+        ecu.antilag.mode = 'off';
+        if (mode === 'eco_tow') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.min(28.0, fresh.afrMap[r][c] + 1.4).toFixed(1));
+              ecu.ignMap[r][c] = fresh.ignMap[r][c] + 2;
+              ecu.auxMap[r][c] = Math.min(2400, fresh.auxMap[r][c] + 120);
+              ecu.pedalMap[r][c] = Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 1.04) * 100);
+            }
+          }
+          setBoostTarget(0.9, 0.0, 1.1);
+          ecu.calibrationGain = 0.98;
+          ecu.diesel = { rollingCoal: false, smokeIntensity: 0.0, popcornLimiter: false, lowEndFueling: 0.1 };
+          ecu.revLimiterType = 'soft';
+        } else if (mode === 'stage1') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(14.2, fresh.afrMap[r][c] - 1.5).toFixed(1));
+              ecu.ignMap[r][c] = fresh.ignMap[r][c] + 3;
+              ecu.auxMap[r][c] = Math.min(2400, Math.round(fresh.auxMap[r][c] * 1.08));
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.88) * 100));
+            }
+          }
+          bumpRpm(100);
+          setBoostTarget(1.0, 0.12, 1.02);
+          ecu.calibrationGain = 1.08;
+          ecu.diesel = { rollingCoal: false, smokeIntensity: 0.14, popcornLimiter: false, lowEndFueling: 0.25 };
+          ecu.revLimiterType = 'soft';
+        } else if (mode === 'stage2') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(13.2, fresh.afrMap[r][c] - 2.6).toFixed(1));
+              ecu.ignMap[r][c] = fresh.ignMap[r][c] + 4;
+              ecu.auxMap[r][c] = Math.min(2500, Math.round(fresh.auxMap[r][c] * 1.14));
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.82) * 100));
+            }
+          }
+          bumpRpm(250);
+          setBoostTarget(1.0, 0.25, 0.96);
+          ecu.calibrationGain = 1.16;
+          ecu.diesel = { rollingCoal: true, smokeIntensity: 0.3, popcornLimiter: false, lowEndFueling: 0.42 };
+          ecu.revLimiterType = 'soft';
+        } else if (mode === 'stage3') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(12.2, fresh.afrMap[r][c] - 3.6).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(28, fresh.ignMap[r][c] + 5);
+              ecu.auxMap[r][c] = Math.min(2650, Math.round(fresh.auxMap[r][c] * 1.2));
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.78) * 100));
+            }
+          }
+          bumpRpm(500);
+          setBoostTarget(1.0, 0.42, 0.92);
+          ecu.calibrationGain = 1.26;
+          ecu.diesel = { rollingCoal: true, smokeIntensity: 0.48, popcornLimiter: true, lowEndFueling: 0.58 };
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'stage4') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(11.3, fresh.afrMap[r][c] - 4.5).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(30, fresh.ignMap[r][c] + 6);
+              ecu.auxMap[r][c] = Math.min(2800, Math.round(fresh.auxMap[r][c] * 1.28));
+              ecu.pedalMap[r][c] = ecu.pedalRowsPct[r];
+            }
+          }
+          bumpRpm(750);
+          setBoostTarget(1.0, 0.6, 0.88);
+          ecu.calibrationGain = 1.38;
+          ecu.diesel = { rollingCoal: true, smokeIntensity: 0.72, popcornLimiter: true, lowEndFueling: 0.75 };
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'popcorn') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(12.8, fresh.afrMap[r][c] - 2.8).toFixed(1));
+              ecu.ignMap[r][c] = fresh.ignMap[r][c] + 4;
+              ecu.auxMap[r][c] = Math.min(2550, Math.round(fresh.auxMap[r][c] * 1.12));
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.8) * 100));
+            }
+          }
+          bumpRpm(200);
+          setBoostTarget(1.0, 0.25, 0.95);
+          ecu.calibrationGain = 1.16;
+          ecu.diesel = { rollingCoal: true, smokeIntensity: 0.62, popcornLimiter: true, lowEndFueling: 0.65 };
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'rolling_coal') {
+          for (let r = 0; r < 8; r++) {
+            const loadFrac = r / 7;
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(10.6, 17.5 - loadFrac * 6.8).toFixed(1));
+              ecu.ignMap[r][c] = Math.max(-2, fresh.ignMap[r][c] - 2);
+              ecu.auxMap[r][c] = Math.round(fresh.auxMap[r][c] * (c < 3 ? 0.82 : 1.08));
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.72) * 100));
+            }
+          }
+          bumpRpm(250);
+          setBoostTarget(1.0, 0.3, 0.92);
+          ecu.calibrationGain = 1.2;
+          ecu.diesel = { rollingCoal: true, smokeIntensity: 1.0, popcornLimiter: true, lowEndFueling: 0.95 };
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'pulling') {
+          bumpRpm(850);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(11.0, fresh.afrMap[r][c] - 4.8).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(30, fresh.ignMap[r][c] + 6);
+              ecu.auxMap[r][c] = Math.min(2800, Math.round(fresh.auxMap[r][c] * 1.32));
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.75) * 100));
+            }
+          }
+          setBoostTarget(1.0, 0.75, 0.86);
+          ecu.calibrationGain = 1.46;
+          ecu.diesel = { rollingCoal: true, smokeIntensity: 0.92, popcornLimiter: true, lowEndFueling: 0.9 };
+          ecu.revLimiterType = 'hard';
+        }
+      } else if (family === 'twostroke') {
+        if (mode === 'enduro') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number((fresh.afrMap[r][c] + 0.3).toFixed(1));
+              ecu.auxMap[r][c] = Math.min(100, fresh.auxMap[r][c] + (c >= 2 && c <= 5 ? 25 : 5));
+              ecu.pedalMap[r][c] = Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.96) * 100);
+            }
+          }
+          ecu.twostroke = { premixRatio: 45, oilSmokeIntensity: 0.32, powerValveEnabled: true };
+        } else if (mode === 'stage1') {
+          bumpRpm(300);
+          setBoostTarget(1.0, 0.1, 1.0);
+          ecu.calibrationGain = 1.08;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(12.0, fresh.afrMap[r][c] - 0.3).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(34, fresh.ignMap[r][c] + 2);
+              ecu.auxMap[r][c] = Math.min(100, fresh.auxMap[r][c] + 10);
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.84) * 100));
+            }
+          }
+          ecu.twostroke = { premixRatio: 40, oilSmokeIntensity: 0.38, powerValveEnabled: true };
+        } else if (mode === 'stage2') {
+          bumpRpm(550);
+          setBoostTarget(1.0, 0.2, 0.95);
+          ecu.calibrationGain = 1.16;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(11.7, fresh.afrMap[r][c] - 0.5).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(36, fresh.ignMap[r][c] + (c < 6 ? 4 : 1));
+              ecu.auxMap[r][c] = c >= 4 ? 100 : c >= 3 ? 68 : 0;
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.8) * 100));
+            }
+          }
+          ecu.twostroke = { premixRatio: 36, oilSmokeIntensity: 0.45, powerValveEnabled: true };
+          ecu.overrun.crackleIntensity = 0.7;
+        } else if (mode === 'stage3') {
+          bumpRpm(850);
+          setBoostTarget(1.0, 0.32, 0.92);
+          ecu.calibrationGain = 1.26;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(11.4, fresh.afrMap[r][c] - 0.7).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(38, fresh.ignMap[r][c] + (c < 6 ? 5 : 3));
+              ecu.auxMap[r][c] = c >= 3 ? 100 : 25;
+              ecu.pedalMap[r][c] = ecu.pedalRowsPct[r];
+            }
+          }
+          ecu.twostroke = { premixRatio: 32, oilSmokeIntensity: 0.55, powerValveEnabled: true };
+          ecu.overrun.crackleIntensity = 0.85;
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'stage4') {
+          bumpRpm(1200);
+          setBoostTarget(1.0, 0.45, 0.88);
+          ecu.calibrationGain = 1.38;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(11.2, fresh.afrMap[r][c] - 0.9).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(39, fresh.ignMap[r][c] + 6);
+              ecu.auxMap[r][c] = c >= 2 ? 100 : 35;
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.75) * 100));
+            }
+          }
+          ecu.twostroke = { premixRatio: 28, oilSmokeIntensity: 0.65, powerValveEnabled: true };
+          ecu.overrun.crackleIntensity = 0.95;
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'mx_race') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(11.6, fresh.afrMap[r][c] - 0.5).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(34, fresh.ignMap[r][c] + (c < 6 ? 4 : -2));
+              ecu.auxMap[r][c] = c >= 4 ? 100 : c >= 3 ? 65 : 0;
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.78) * 100));
+            }
+          }
+          ecu.calibrationGain = 1.18;
+          ecu.twostroke = { premixRatio: 35, oilSmokeIntensity: 0.52, powerValveEnabled: true };
+          ecu.overrun.crackleIntensity = 0.72;
+        } else if (mode === 'overrev') {
+          bumpRpm(700);
+          ecu.calibrationGain = 1.14;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(32, fresh.ignMap[r][c] + (c >= 5 ? 6 : 2));
+              ecu.auxMap[r][c] = c >= 3 ? 100 : 15;
+            }
+          }
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'oil_smoke') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(11.0, fresh.afrMap[r][c] - 1.2).toFixed(1));
+            }
+          }
+          ecu.twostroke = { premixRatio: 22, oilSmokeIntensity: 0.94, powerValveEnabled: true };
+        }
+      } else if (family === 'rotary') {
+        if (mode === 'stage1') {
+          bumpRpm(300);
+          setBoostTarget(1.0, 0.12, 1.0);
+          ecu.calibrationGain = 1.08;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(10.8, fresh.afrMap[r][c] - 0.2).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(34, fresh.ignMap[r][c] + 2);
+              ecu.auxMap[r][c] = Math.min(100, fresh.auxMap[r][c] + 6);
+            }
+          }
+        } else if (mode === 'stage2') {
+          bumpRpm(500);
+          ecu.rotary.portStyle = 'street';
+          setBoostTarget(1.0, 0.25, 0.96);
+          ecu.calibrationGain = 1.16;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(10.8, fresh.afrMap[r][c] - 0.3).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(36, fresh.ignMap[r][c] + 4);
+              ecu.auxMap[r][c] = Math.min(100, fresh.auxMap[r][c] + 12);
+            }
+          }
+          ecu.overrun = { enabled: true, crackleIntensity: 0.85, minRpm: p.preset.idleRpm + 700, timingDeg: -16 };
+        } else if (mode === 'stage3') {
+          bumpRpm(800);
+          ecu.rotary.portStyle = 'bridge';
+          setBoostTarget(1.0, 0.4, 0.92);
+          ecu.calibrationGain = 1.26;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(10.5, fresh.afrMap[r][c] - 0.5).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(38, fresh.ignMap[r][c] + 5);
+              ecu.auxMap[r][c] = Math.min(100, fresh.auxMap[r][c] + 18);
+              ecu.pedalMap[r][c] = ecu.pedalRowsPct[r];
+            }
+          }
+          ecu.overrun = { enabled: true, crackleIntensity: 0.95, minRpm: p.preset.idleRpm + 550, timingDeg: -18 };
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'stage4') {
+          bumpRpm(1200);
+          ecu.rotary.portStyle = 'bridge';
+          setBoostTarget(1.0, 0.58, 0.88);
+          ecu.calibrationGain = 1.38;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.afrMap[r][c] = Number(Math.max(10.4, fresh.afrMap[r][c] - 0.7).toFixed(1));
+              ecu.ignMap[r][c] = Math.min(40, fresh.ignMap[r][c] + 6);
+              ecu.auxMap[r][c] = Math.min(100, fresh.auxMap[r][c] + 26);
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.76) * 100));
+            }
+          }
+          ecu.overrun = { enabled: true, crackleIntensity: 1.0, minRpm: p.preset.idleRpm + 450, timingDeg: -22 };
+          ecu.antilag.mode = hw.hasTurbo ? 'street' : 'off';
+          ecu.flatFootShift = true;
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'e85') {
+          p.equipPart('fuelType', 'e85');
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(40, fresh.ignMap[r][c] + 5);
+              ecu.afrMap[r][c] = Number(Math.max(9.2, fresh.afrMap[r][c] * 0.72).toFixed(1));
+            }
+          }
+          setBoostTarget(1.0, 0.35, 0.94);
+          ecu.calibrationGain = 1.24;
+        } else if (mode === 'pops' || mode === 'als_rally') {
+          ecu.overrun = { enabled: true, crackleIntensity: 1.0, minRpm: p.preset.idleRpm + 600, timingDeg: -18 };
+          ecu.antilag.mode = mode === 'als_rally' && hw.hasTurbo ? 'rally' : hw.hasTurbo ? 'street' : 'off';
+          ecu.revLimiterType = 'hard';
+        }
+      } else {
+        // Gasoline 4-stroke modes (Stage 1..4 + Eco/E85/Pops/ALS/Valet)
+        if (mode === 'eco') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              if (ecu.loadRowsKpa[r] <= 80) ecu.afrMap[r][c] = 15.5;
+              ecu.pedalMap[r][c] = Math.round(ecu.pedalRowsPct[r] * 0.85);
+              ecu.auxMap[r][c] = Math.round(fresh.auxMap[r][c] * 0.75);
+            }
+          }
+          setBoostTarget(0.65, 0.0, 1.3);
+          ecu.calibrationGain = 0.95;
+          ecu.overrun.crackleIntensity = 0;
+          ecu.antilag.mode = 'off';
+        } else if (mode === 'stage1') {
+          bumpRpm(200);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(40, fresh.ignMap[r][c] + 2);
+              ecu.afrMap[r][c] = Number(Math.max(11.0, fresh.afrMap[r][c] - 0.3).toFixed(1));
+              ecu.auxMap[r][c] = Math.min(40, fresh.auxMap[r][c] + 4);
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.86) * 100));
+            }
+          }
+          setBoostTarget(1.0, 0.14, 1.02);
+          ecu.calibrationGain = 1.08;
+        } else if (mode === 'stage2') {
+          bumpRpm(450);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(42, fresh.ignMap[r][c] + 4);
+              ecu.afrMap[r][c] = Number(Math.max(10.8, fresh.afrMap[r][c] - 0.5).toFixed(1));
+              ecu.auxMap[r][c] = Math.min(42, fresh.auxMap[r][c] + 6);
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.82) * 100));
+            }
+          }
+          setBoostTarget(1.0, 0.28, 0.96);
+          ecu.calibrationGain = 1.16;
+          ecu.flatFootShift = true;
+          ecu.overrun.crackleIntensity = Math.max(0.55, ecu.overrun.crackleIntensity);
+        } else if (mode === 'stage3') {
+          bumpRpm(800);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(43, fresh.ignMap[r][c] + 5);
+              ecu.afrMap[r][c] = Number(Math.max(10.6, fresh.afrMap[r][c] - 0.7).toFixed(1));
+              ecu.auxMap[r][c] = Math.min(44, fresh.auxMap[r][c] + 9);
+              ecu.pedalMap[r][c] = ecu.pedalRowsPct[r];
+            }
+          }
+          setBoostTarget(1.0, 0.42, 0.92);
+          ecu.calibrationGain = 1.26;
+          ecu.flatFootShift = true;
+          ecu.launchControl.enabled = true;
+          ecu.launchControl.boostTargetBar = Math.min(p.tuning.maxBoostBar || 0.8, Math.max(0.5, (p.tuning.maxBoostBar || 0.8) * 0.82));
+          ecu.overrun.enabled = true;
+          ecu.overrun.crackleIntensity = Math.max(0.7, ecu.overrun.crackleIntensity);
+        } else if (mode === 'stage4') {
+          bumpRpm(1200);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(44, fresh.ignMap[r][c] + 7);
+              ecu.afrMap[r][c] = Number(Math.max(10.4, fresh.afrMap[r][c] - 0.9).toFixed(1));
+              ecu.auxMap[r][c] = Math.min(45, fresh.auxMap[r][c] + 12);
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.76) * 100));
+            }
+          }
+          setBoostTarget(1.0, 0.6, 0.88);
+          ecu.calibrationGain = 1.38;
+          ecu.flatFootShift = true;
+          ecu.antilag.mode = hw.hasTurbo ? 'street' : 'off';
+          ecu.launchControl.enabled = true;
+          ecu.launchControl.boostTargetBar = Math.min(p.tuning.maxBoostBar || 1.0, Math.max(0.6, (p.tuning.maxBoostBar || 1.0) * 0.9));
+          ecu.overrun.enabled = true;
+          ecu.overrun.crackleIntensity = 0.92;
+          ecu.overrun.timingDeg = -16;
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'stage4_e85') {
+          p.equipPart('fuelType', 'e85');
+          bumpRpm(1300);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(45, fresh.ignMap[r][c] + 8);
+              ecu.afrMap[r][c] = Number(Math.max(9.2, fresh.afrMap[r][c] * 0.71).toFixed(1));
+              ecu.auxMap[r][c] = Math.min(45, fresh.auxMap[r][c] + 14);
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.75) * 100));
+            }
+          }
+          setBoostTarget(1.0, 0.72, 0.86);
+          ecu.calibrationGain = 1.46;
+          ecu.flatFootShift = true;
+          ecu.antilag.mode = hw.hasTurbo ? 'rally' : 'off';
+          ecu.launchControl.enabled = true;
+          ecu.launchControl.boostTargetBar = Math.min(p.tuning.maxBoostBar || 1.0, Math.max(0.6, (p.tuning.maxBoostBar || 1.0) * 0.92));
+          ecu.overrun.enabled = true;
+          ecu.overrun.crackleIntensity = 1.0;
+          ecu.overrun.timingDeg = -18;
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'e85') {
+          p.equipPart('fuelType', 'e85');
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(42, fresh.ignMap[r][c] + 6);
+              ecu.afrMap[r][c] = Number(Math.max(9.2, fresh.afrMap[r][c] * 0.72).toFixed(1));
+            }
+          }
+          setBoostTarget(1.0, 0.25, 0.95);
+          ecu.calibrationGain = 1.22;
+        } else if (mode === 'pops') {
+          ecu.overrun.enabled = true;
+          ecu.overrun.crackleIntensity = 1.0;
+          ecu.overrun.timingDeg = -18;
+          ecu.antilag.mode = hw.hasTurbo ? 'street' : 'off';
+          ecu.revLimiterType = 'hard';
+        } else if (mode === 'als_rally') {
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.ignMap[r][c] = Math.min(42, fresh.ignMap[r][c] + 3);
+              ecu.pedalMap[r][c] = Math.min(100, Math.round(Math.pow(ecu.pedalRowsPct[r] / 100, 0.78) * 100));
+            }
+          }
+          setBoostTarget(1.0, 0.35, 0.92);
+          ecu.calibrationGain = 1.2;
+          ecu.antilag.mode = hw.hasTurbo ? 'rally' : 'off';
+          ecu.antilag.retardDeg = -22;
+          ecu.flatFootShift = true;
+          ecu.launchControl.enabled = true;
+          ecu.launchControl.boostTargetBar = Math.min(p.tuning.maxBoostBar || 0.8, Math.max(0.5, (p.tuning.maxBoostBar || 0.8) * 0.9));
+          ecu.overrun.enabled = true;
+          ecu.overrun.crackleIntensity = 0.95;
+        } else if (mode === 'valet') {
+          ecu.revLimiterRpm = Math.min(p.preset.redlineRpm, 4000);
+          p.tuning.redlineRpm = ecu.revLimiterRpm;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              ecu.pedalMap[r][c] = Math.round(ecu.pedalRowsPct[r] * 0.55);
+            }
+          }
+          setBoostTarget(0.0, 0.25, 1.0);
+          ecu.calibrationGain = 0.58;
+          ecu.launchControl.enabled = false;
+          ecu.overrun.enabled = false;
+          ecu.overrun.crackleIntensity = 0;
+          ecu.antilag.mode = 'off';
+        }
+      }
+
+      p.tuning.crackleIntensity = ecu.overrun.crackleIntensity;
+      p.tuning.revLimiterType = ecu.revLimiterType;
+      this.renderAll();
+      if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
+    }
+
+    renderEcuStrategies() {
+      const ecu = this.physics.ecu;
+      const hw = this.physics.hw;
+      const family = this.physics.getEngineFamily();
+      const isDiesel = family === 'diesel';
+      const isTwoStroke = family === 'twostroke';
+      const isRotary = family === 'rotary';
+      const hasBooster = hw.hasTurbo || hw.hasSuper;
+
+      const isCarb = Boolean(hw.isCarbureted);
+
+      // Cleanly hide EFI-only 8x8 ECU map workbench & presets when Carburetor is selected
+      if (this.ecuGrid) this.ecuGrid.classList.toggle('carb-mode', isCarb);
+      if (this.ecuPresetSelect) this.ecuPresetSelect.style.display = isCarb ? 'none' : '';
+      if (this.ecuApplyPresetBtn) this.ecuApplyPresetBtn.style.display = isCarb ? 'none' : '';
+
+      this.ecuRevLimit.min = Math.max(1200, Math.round((this.physics.preset.idleRpm + 600) / 100) * 100);
+      this.ecuRevLimit.max = Math.max(hw.safeRpmLimit + 1500, this.physics.preset.maxRpm + 1000);
+      this.ecuRevLimit.value = ecu.revLimiterRpm;
+      this.ecuRevLimitVal.textContent = `${ecu.revLimiterRpm} U/min`;
+
+      // Update limiter mode labels for Diesel vs Spark
+      const hardOpt = this.ecuLimiterMode.querySelector('option[value="hard"]');
+      if (hardOpt) {
+        hardOpt.textContent = isDiesel
+          ? 'Hardcut (Diesel Popcorn + Rußstoß)'
+          : 'Hart (Zündunterbrechung + Flammen)';
+      }
+      this.ecuLimiterMode.value = ecu.revLimiterType;
+      if (this.ecuFlatFoot) this.ecuFlatFoot.checked = Boolean(ecu.flatFootShift);
+
+      // Toggle engine-specific strategy cards cleanly
+      if (this.ecuDieselPanel) {
+        this.ecuDieselPanel.style.display = isDiesel ? '' : 'none';
+        if (isDiesel && ecu.diesel) {
+          this.ecuRollingCoalToggle.checked = Boolean(ecu.diesel.rollingCoal);
+          const sPct = Math.round((ecu.diesel.smokeIntensity || 0) * 100);
+          this.ecuSmokeIntensity.value = sPct;
+          this.ecuSmokeIntensityVal.textContent = `${sPct} %`;
+          const lPct = Math.round((ecu.diesel.lowEndFueling || 0) * 100);
+          this.ecuLowEndFuel.value = lPct;
+          this.ecuLowEndFuelVal.textContent = `${lPct} %`;
+          this.ecuPopcornToggle.checked = Boolean(ecu.diesel.popcornLimiter || ecu.revLimiterType === 'hard');
+        }
+      }
+
+      if (this.ecuTwoStrokePanel) {
+        this.ecuTwoStrokePanel.style.display = isTwoStroke ? '' : 'none';
+        if (isTwoStroke && ecu.twostroke) {
+          this.ecuPowerValveToggle.checked = Boolean(ecu.twostroke.powerValveEnabled);
+          const oPct = Math.round((ecu.twostroke.oilSmokeIntensity || 0.36) * 100);
+          this.ecuTwoStrokeSmoke.value = oPct;
+          const ratio = Math.round(55 - (oPct / 100) * 35);
+          this.ecuTwoStrokeSmokeVal.textContent = `1:${ratio} (${oPct} %)`;
+        }
+      }
+
+      if (this.ecuRotaryPanel) {
+        this.ecuRotaryPanel.style.display = isRotary ? '' : 'none';
+        if (isRotary && ecu.rotary) {
+          this.ecuRotaryPort.value = ecu.rotary.portStyle || 'stock';
+        }
+      }
+
+      // Sync Carburetor switcher & full jetting controls
+      if (this.ecuCarbSwitch) {
+        this.ecuCarbSwitch.value = this.physics.parts.carbSystem || 'efi';
+      }
+      if (this.ecuCarbPanel) {
+        this.ecuCarbPanel.style.display = hw.isCarbureted ? '' : 'none';
+        if (hw.isCarbureted && ecu.carb) {
+          const c = ecu.carb;
+          if (this.carbMainJet) { this.carbMainJet.value = c.mainJet; this.carbMainJetVal.textContent = `#${c.mainJet}`; }
+          if (this.carbPilotJet) { this.carbPilotJet.value = c.pilotJet; this.carbPilotJetVal.textContent = `#${c.pilotJet}`; }
+          if (this.carbNeedle) {
+            const names = { 1: 'Pos 1 (Mager)', 2: 'Pos 2', 3: 'Pos 3 (Mitte)', 4: 'Pos 4', 5: 'Pos 5 (Fett)' };
+            this.carbNeedle.value = c.needleClip;
+            this.carbNeedleVal.textContent = names[c.needleClip] || `Pos ${c.needleClip}`;
+          }
+          if (this.carbMixture) { this.carbMixture.value = c.mixtureTurns; this.carbMixtureVal.textContent = `${c.mixtureTurns.toFixed(1)} Umdr.`; }
+          if (this.carbAccelPump) { this.carbAccelPump.value = c.accelPumpPct; this.carbAccelPumpVal.textContent = `${c.accelPumpPct} %`; }
+          if (this.carbVenturi) { this.carbVenturi.value = c.venturiMm; this.carbVenturiVal.textContent = `${c.venturiMm} mm`; }
+          if (this.carbFloat) { this.carbFloat.value = c.floatLevelMm; this.carbFloatVal.textContent = `${c.floatLevelMm > 0 ? '+' : ''}${c.floatLevelMm.toFixed(1)} mm`; }
+          if (this.carbChoke) {
+            this.carbChoke.value = c.chokePct;
+            this.carbChokeVal.textContent = c.chokePct === 0 ? '0 % (Aus)' : c.chokePct === 100 ? '100 % (Voll)' : `${c.chokePct} %`;
+          }
+          if (this.carbTiming) { this.carbTiming.value = c.mechAdvanceDeg; this.carbTimingVal.textContent = `${c.mechAdvanceDeg}° v.OT`; }
+          if (this.carbStatusBadge) {
+            const ratio = c.mainJet / Math.max(1, 138 * (c.venturiMm / 38));
+            this.carbStatusBadge.textContent =
+              c.chokePct >= 50
+                ? `Choke ${c.chokePct}% (Fett)`
+                : ratio < 0.86
+                ? 'Hauptdüse Mager ⚠'
+                : ratio > 1.15
+                ? 'Abstimmung Fett'
+                : 'Bedüsung: Optimal ✓';
+          }
+        }
+      }
+
+      if (this.ecuLaunchCard) this.ecuLaunchCard.style.display = isDiesel || hw.isCarbureted ? 'none' : '';
+      if (this.ecuAlsOverrunCard) this.ecuAlsOverrunCard.style.display = isDiesel || hw.isCarbureted ? 'none' : '';
+
+      this.ecuLaunchToggle.disabled = isDiesel;
+      this.ecuLaunchToggle.checked = !isDiesel && ecu.launchControl.enabled;
+      this.ecuLaunchRpm.disabled = isDiesel;
+      this.ecuLaunchRpm.max = Math.max(3000, ecu.revLimiterRpm - 400);
+      this.ecuLaunchRpm.value = ecu.launchControl.rpm;
+      this.ecuLaunchRpmVal.textContent = isDiesel ? 'Aus (Diesel)' : `${ecu.launchControl.rpm} U/min`;
+      this.ecuLaunchRetard.disabled = isDiesel;
+      this.ecuLaunchRetard.value = ecu.launchControl.retardDeg;
+      this.ecuLaunchRetardVal.textContent = `${ecu.launchControl.retardDeg}°`;
+      this.ecuLaunchBoost.disabled = isDiesel || !hasBooster;
+      this.ecuLaunchBoost.max = Math.max(0.5, hw.hardwareMaxBoostBar || 0.5);
+      this.ecuLaunchBoost.value = hasBooster ? Math.min(hw.hardwareMaxBoostBar, ecu.launchControl.boostTargetBar) : 0;
+      this.ecuLaunchBoostVal.textContent = hasBooster ? `${Number(this.ecuLaunchBoost.value).toFixed(2)} bar` : 'Kein Lader';
+
+      this.ecuAlsMode.disabled = isDiesel || !hw.hasTurbo;
+      this.ecuAlsMode.value = isDiesel || !hw.hasTurbo ? 'off' : ecu.antilag.mode;
+      this.ecuAlsRetard.disabled = isDiesel || !hw.hasTurbo;
+      this.ecuAlsRetard.value = ecu.antilag.retardDeg;
+      this.ecuAlsRetardVal.textContent = `${ecu.antilag.retardDeg}°`;
+
+      this.ecuOverrunToggle.disabled = isDiesel;
+      this.ecuOverrunToggle.checked = !isDiesel && ecu.overrun.enabled;
+      this.ecuOverrunCrackle.disabled = isDiesel;
+      this.ecuOverrunCrackle.value = isDiesel ? 0 : Math.round(ecu.overrun.crackleIntensity * 100);
+      this.ecuOverrunCrackleVal.textContent = isDiesel ? 'Nicht bei Diesel' : `${Math.round(ecu.overrun.crackleIntensity * 100)} %`;
+      this.ecuOverrunTiming.disabled = isDiesel;
+      this.ecuOverrunTiming.value = ecu.overrun.timingDeg;
+      this.ecuOverrunTimingVal.textContent = `${ecu.overrun.timingDeg}°`;
+
+      // Boost-by-Gear sliders
+      this.boostByGearWrap.innerHTML = '';
+      if (!hasBooster) {
+        this.boostByGearWrap.innerHTML = '<div style="grid-column:1/-1;font-size:11px;color:#64748b;padding:6px 0;">Kein Lader verbaut – Saugmotor nutzt 100 % Drosselklappe pro Gang.</div>';
+      } else {
+        for (let g = 0; g < 6; g++) {
+          const pct = Math.round(ecu.boostByGear[g] * 100);
+          const item = document.createElement('div');
+          item.className = 'bbg-item';
+          item.innerHTML = `
+            <div class="slider-header">
+              <label>${g + 1}. Gang</label>
+              <span>${pct} %</span>
+            </div>
+            <input type="range" min="30" max="100" step="5" value="${pct}" />
+          `;
+          const slider = item.querySelector('input');
+          const labelVal = item.querySelector('span');
+          slider.addEventListener('input', () => {
+            const val = Number(slider.value);
+            ecu.boostByGear[g] = val / 100;
+            labelVal.textContent = `${val} %`;
+          });
+          this.boostByGearWrap.appendChild(item);
+        }
+      }
+    }
+
+    updateLiveEcuTelemetry() {
+      const p = this.physics;
+      const ecu = p.ecu;
+      const hw = p.hw;
+      const family = p.getEngineFamily();
+      const auxKind = ecu.auxKind || EngineSim.getAuxKindForFamily(family);
+
+      if (this.ecuLiveRpm) {
+        this.ecuLiveRpm.textContent = `${Math.round(p.rpm)} U/min`;
+        this.ecuLiveMap.textContent = `${Math.round(p.manifoldPressureBar * 100)} kPa`;
+        if (this.ecuLiveIgnLabel) {
+          this.ecuLiveIgnLabel.textContent = hw.isCarbureted ? 'Zündverteiler' : family === 'diesel' ? 'Spritzbeginn' : 'Zündwinkel';
+        }
+        this.ecuLiveIgn.textContent = `${p.currentTimingDeg.toFixed(1)}° v.OT`;
+        this.ecuLiveAfr.textContent = `${p.afr.toFixed(1)} AFR`;
+        if (this.ecuLiveAux && this.ecuLiveAuxLabel) {
+          if (p.hw.isCarbureted && ecu.carb) {
+            this.ecuLiveAuxLabel.textContent = 'Venturi / Choke';
+            this.ecuLiveAux.textContent = `${ecu.carb.venturiMm}mm / ${ecu.carb.chokePct}%`;
+          } else if (auxKind === 'rail') {
+            this.ecuLiveAuxLabel.textContent = 'Raildruck';
+            this.ecuLiveAux.textContent = `${Math.round(p.currentAuxVal)} bar`;
+          } else if (auxKind === 'pv') {
+            this.ecuLiveAuxLabel.textContent = 'Auslassschieber';
+            this.ecuLiveAux.textContent = `${Math.round(p.currentAuxVal)} %`;
+          } else if (auxKind === 'omp') {
+            this.ecuLiveAuxLabel.textContent = 'OMP Öl';
+            this.ecuLiveAux.textContent = `${Math.round(p.currentAuxVal)} %`;
+          } else {
+            this.ecuLiveAuxLabel.textContent = 'VVT Nocken';
+            this.ecuLiveAux.textContent = `${Math.round(p.currentAuxVal)}°`;
+          }
+        }
+        if (this.ecuLiveEgt) {
+          this.ecuLiveEgt.textContent = `${Math.round(p.exhaustTempC)} °C`;
+          this.ecuLiveEgt.style.color = p.exhaustTempC > 880 ? '#f97316' : '#e2e8f0';
+        }
+        if (this.ecuLiveIdcLabel) {
+          this.ecuLiveIdcLabel.textContent = p.hw.isCarbureted ? 'Hauptdüse' : 'Düsen (IDC)';
+        }
+        this.ecuLiveIdc.textContent = p.hw.isCarbureted && ecu.carb ? `#${ecu.carb.mainJet} HD` : `${Math.round(p.injectorDutyPct)} %`;
+        this.ecuLiveIat.textContent = `${Math.round(p.iatTempC)} °C`;
+        this.ecuLiveKnock.textContent = family === 'diesel' ? 'Selbstz.' : `${p.knockCount}`;
+        this.ecuLiveKnock.style.color = family === 'diesel' ? '#94a3b8' : (p.knockLevel > 0.2 || p.knockCount > 0 ? '#ef4444' : '#22c55e');
+        this.ecuLiveIdc.style.color = !p.hw.isCarbureted && p.injectorDutyPct > 92 ? '#ef4444' : '#38bdf8';
+      }
+
+      // Highlight live tracer cell in 8x8 heatmap
+      const rpmIdx = this._closestIndex(ecu.rpmCols, p.rpm);
+      const rowAxis =
+        this.activeMapTab === 'boost'
+          ? ecu.throttleRowsPct
+          : this.activeMapTab === 'pedal'
+          ? ecu.pedalRowsPct
+          : ecu.loadRowsKpa;
+      const rowVal =
+        this.activeMapTab === 'boost'
+          ? p.effectiveThrottle * 100
+          : this.activeMapTab === 'pedal'
+          ? p.throttleInput * 100
+          : p.manifoldPressureBar * 100;
+      const rowIdx = this._closestIndex(rowAxis, rowVal);
+
+      this.ecuTableEl.querySelectorAll('.ecu-cell.live-tracer').forEach((el) => el.classList.remove('live-tracer'));
+      const activeTd = this.ecuTableEl.querySelector(`.ecu-cell[data-r="${rowIdx}"][data-c="${rpmIdx}"]`);
+      if (activeTd) activeTd.classList.add('live-tracer');
+    }
+
+    _closestIndex(axis, val) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < axis.length; i++) {
+        const d = Math.abs(axis[i] - val);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+  }
+
+  EngineSim.WorkshopECUController = WorkshopECUController;
+})(window);

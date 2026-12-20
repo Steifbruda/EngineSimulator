@@ -1,0 +1,869 @@
+(function (global) {
+  'use strict';
+
+  const EngineSim = (global.EngineSim = global.EngineSim || {});
+  const STORAGE_KEY = 'res_custom_engines_v1';
+
+  class CustomEngineBuilder {
+    constructor(physics, callbacks) {
+      this.physics = physics;
+      this.callbacks = callbacks || {};
+      this.draft = this._clonePreset(physics.preset);
+
+      this._bindElements();
+      this._setupInlineNumberEditors();
+      this._populateTemplates();
+      this._bindEvents();
+      this.loadFromPreset(physics.preset);
+    }
+
+    _setupInlineNumberEditors() {
+      this._editors = [];
+      const attach = (spanEl, rangeEl, cfg) => {
+        if (!spanEl || !rangeEl) return;
+        spanEl.innerHTML = '';
+        spanEl.className = 'bld-val-wrap';
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.className = 'bld-val-input';
+        inp.step = cfg.step || rangeEl.step || 'any';
+        inp.title = 'Klicken und Wert direkt per Tastatur eingeben';
+        const unitEl = document.createElement('span');
+        unitEl.className = 'bld-unit';
+        unitEl.textContent = cfg.unit || '';
+
+        spanEl.appendChild(inp);
+        if (cfg.unit) spanEl.appendChild(unitEl);
+
+        const commit = () => {
+          const raw = Number(inp.value);
+          if (Number.isNaN(raw)) {
+            this.syncUI();
+            return;
+          }
+          const clamped = Math.max(cfg.hardMin, Math.min(cfg.hardMax, raw));
+          // Expand slider range dynamically if user entered an extreme custom value!
+          if (clamped > Number(rangeEl.max)) rangeEl.max = clamped;
+          if (clamped < Number(rangeEl.min)) rangeEl.min = clamped;
+          cfg.apply(clamped);
+          this.syncUI();
+        };
+
+        inp.addEventListener('focus', () => inp.select());
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+            inp.blur();
+          }
+        });
+        inp.addEventListener('change', commit);
+
+        this._editors.push({ inp, unitEl, rangeEl, cfg });
+      };
+
+      attach(this.valCylinders, this.rngCylinders, {
+        unit: 'Zyl.',
+        step: 1,
+        hardMin: 1,
+        hardMax: 24,
+        get: () => this.draft.cylinders,
+        unitFn: () => (this.draft.type === 'rotary' ? 'Rot.' : 'Zyl.'),
+        apply: (v) => {
+          let c = Math.round(v);
+          if (this.draft.type === 'rotary') c = Math.max(1, Math.min(6, c));
+          if ((this.draft.type === 'v' || this.draft.type === 'boxer') && c < 2) c = 2;
+          if (this.draft.type === 'radial' && c < 3) c = 3;
+          this.draft.cylinders = c;
+          this._regenerateFiringOrder(this.selCrankPattern.value === 'custom' ? 'even' : this.selCrankPattern.value);
+        }
+      });
+
+      attach(this.valBankAngle, this.rngBankAngle, {
+        unit: '°',
+        step: 1,
+        hardMin: 5,
+        hardMax: 180,
+        get: () => this.draft.bankAngleDeg || 90,
+        apply: (v) => { this.draft.bankAngleDeg = v; }
+      });
+
+      attach(this.valDisp, this.rngDisp, {
+        unit: 'cc',
+        step: 1,
+        hardMin: 10,
+        hardMax: 150000,
+        get: () => Math.round(EngineSim.getPresetDisplacementLiters(this.draft) * 1000),
+        unitFn: () => `cc (${EngineSim.getPresetDisplacementLiters(this.draft).toFixed(2)} L)`,
+        apply: (v) => { this._scaleGeometryToDisplacement(v); }
+      });
+
+      attach(this.valBore, this.rngBore, {
+        unit: 'mm',
+        step: 0.1,
+        hardMin: 10,
+        hardMax: 500,
+        get: () => Number(this.draft.boreMm).toFixed(1),
+        apply: (v) => {
+          this.draft.boreMm = v;
+          this.draft.customRotaryLiters = null;
+        }
+      });
+
+      attach(this.valStroke, this.rngStroke, {
+        unit: 'mm',
+        step: 0.1,
+        hardMin: 5,
+        hardMax: 500,
+        get: () => Number(this.draft.strokeMm).toFixed(1),
+        apply: (v) => {
+          this.draft.strokeMm = v;
+          this.draft.customRotaryLiters = null;
+        }
+      });
+
+      attach(this.valRod, this.rngRod, {
+        unit: 'mm',
+        step: 1,
+        hardMin: 15,
+        hardMax: 1000,
+        get: () => this.draft.rodLengthMm,
+        apply: (v) => { this.draft.rodLengthMm = v; }
+      });
+
+      attach(this.valComp, this.rngComp, {
+        unit: ':1',
+        step: 0.1,
+        hardMin: 3.0,
+        hardMax: 40.0,
+        get: () => Number(this.draft.compressionRatio).toFixed(1),
+        apply: (v) => { this.draft.compressionRatio = v; }
+      });
+
+      attach(this.valInertia, this.rngInertia, {
+        unit: 'kg·m²',
+        step: 0.01,
+        hardMin: 0.005,
+        hardMax: 15.0,
+        get: () => Number(this.draft.flywheelInertia).toFixed(2),
+        apply: (v) => { this.draft.flywheelInertia = v; }
+      });
+
+      attach(this.valIdle, this.rngIdle, {
+        unit: 'U/min',
+        step: 10,
+        hardMin: 100,
+        hardMax: 10000,
+        get: () => this.draft.idleRpm,
+        apply: (v) => { this.draft.idleRpm = Math.round(v); }
+      });
+
+      attach(this.valRedline, this.rngRedline, {
+        unit: 'U/min',
+        step: 50,
+        hardMin: 500,
+        hardMax: 30000,
+        get: () => this.draft.redlineRpm,
+        apply: (v) => {
+          this.draft.redlineRpm = Math.round(v);
+          this.draft.maxRpm = Math.round(v) + 600;
+        }
+      });
+
+      attach(this.valTorque, this.rngTorque, {
+        unit: 'Nm',
+        step: 1,
+        hardMin: 1,
+        hardMax: 25000,
+        get: () => this.draft.peakTorqueNm,
+        apply: (v) => { this.draft.peakTorqueNm = v; }
+      });
+
+      attach(this.valTorquePeak, this.rngTorquePeak, {
+        unit: 'U/min',
+        step: 50,
+        hardMin: 200,
+        hardMax: 28000,
+        get: () => this.draft.torquePeakRpm,
+        apply: (v) => { this.draft.torquePeakRpm = Math.round(v); }
+      });
+
+      attach(this.valCam, this.rngCam, {
+        unit: '%',
+        step: 1,
+        hardMin: 0,
+        hardMax: 100,
+        get: () => Math.round(this.draft.camOverlap * 100),
+        apply: (v) => { this.draft.camOverlap = v / 100; }
+      });
+
+      attach(this.valResHz, this.rngResHz, {
+        unit: 'Hz',
+        step: 1,
+        hardMin: 25,
+        hardMax: 600,
+        get: () => this.draft.soundProfile.exhaustResonanceHz,
+        apply: (v) => { this.draft.soundProfile.exhaustResonanceHz = v; }
+      });
+
+      attach(this.valBass, this.rngBass, {
+        unit: '%',
+        step: 1,
+        hardMin: 0,
+        hardMax: 150,
+        get: () => Math.round(this.draft.soundProfile.bassGain * 100),
+        apply: (v) => { this.draft.soundProfile.bassGain = v / 100; }
+      });
+
+      attach(this.valRasp, this.rngRasp, {
+        unit: '%',
+        step: 1,
+        hardMin: 0,
+        hardMax: 150,
+        get: () => Math.round(this.draft.soundProfile.rasp * 100),
+        apply: (v) => { this.draft.soundProfile.rasp = v / 100; }
+      });
+
+      attach(this.valMech, this.rngMech, {
+        unit: '%',
+        step: 1,
+        hardMin: 0,
+        hardMax: 150,
+        get: () => Math.round(this.draft.soundProfile.mechanicalNoise * 100),
+        apply: (v) => { this.draft.soundProfile.mechanicalNoise = v / 100; }
+      });
+
+      attach(this.valUelMs, this.rngUelMs, {
+        unit: 'ms',
+        step: 0.1,
+        hardMin: 0,
+        hardMax: 25,
+        get: () => Number(this.draft.bankPhaseOffsetMs ? this.draft.bankPhaseOffsetMs[1] || 0 : 0).toFixed(1),
+        apply: (v) => { this.draft.bankPhaseOffsetMs = [0.0, v]; }
+      });
+    }
+
+    _clonePreset(p) {
+      return JSON.parse(JSON.stringify(p));
+    }
+
+    _bindElements() {
+      this.templateSelect = document.getElementById('bldTemplateSelect');
+      this.btnLoadTemplate = document.getElementById('btnBldLoadTemplate');
+      this.btnLoadActive = document.getElementById('btnBldLoadActive');
+      this.btnNewScratch = document.getElementById('btnBldNewScratch');
+      this.btnApply = document.getElementById('btnBldApply');
+      this.btnSave = document.getElementById('btnBldSave');
+      this.btnExport = document.getElementById('btnBldExport');
+      this.importInput = document.getElementById('bldImportInput');
+
+      this.inpName = document.getElementById('bldName');
+      this.selType = document.getElementById('bldType');
+      this.selFuel = document.getElementById('bldFuel');
+      this.selCycle = document.getElementById('bldCycle');
+      this.rngCylinders = document.getElementById('bldCylinders');
+      this.valCylinders = document.getElementById('bldCylindersVal');
+      this.rngBankAngle = document.getElementById('bldBankAngle');
+      this.valBankAngle = document.getElementById('bldBankAngleVal');
+      this.bankAngleWrap = document.getElementById('bldBankAngleWrap');
+
+      this.rngDisp = document.getElementById('bldDisplacement');
+      this.valDisp = document.getElementById('bldDisplacementVal');
+      this.rngBore = document.getElementById('bldBore');
+      this.valBore = document.getElementById('bldBoreVal');
+      this.rngStroke = document.getElementById('bldStroke');
+      this.valStroke = document.getElementById('bldStrokeVal');
+      this.rngRod = document.getElementById('bldRod');
+      this.valRod = document.getElementById('bldRodVal');
+      this.rngComp = document.getElementById('bldComp');
+      this.valComp = document.getElementById('bldCompVal');
+      this.rngInertia = document.getElementById('bldInertia');
+      this.valInertia = document.getElementById('bldInertiaVal');
+
+      this.selCrankPattern = document.getElementById('bldCrankPattern');
+      this.crankCanvas = document.getElementById('bldCrankCanvas');
+      this.btnEvenFiring = document.getElementById('btnBldEvenFiring');
+      this.firingGrid = document.getElementById('bldFiringGrid');
+
+      this.btnAutoTorque = document.getElementById('btnBldAutoTorque');
+      this.rngIdle = document.getElementById('bldIdle');
+      this.valIdle = document.getElementById('bldIdleVal');
+      this.rngRedline = document.getElementById('bldRedline');
+      this.valRedline = document.getElementById('bldRedlineVal');
+      this.rngTorque = document.getElementById('bldTorque');
+      this.valTorque = document.getElementById('bldTorqueVal');
+      this.rngTorquePeak = document.getElementById('bldTorquePeak');
+      this.valTorquePeak = document.getElementById('bldTorquePeakVal');
+      this.rngCam = document.getElementById('bldCam');
+      this.valCam = document.getElementById('bldCamVal');
+      this.rngResHz = document.getElementById('bldResHz');
+      this.valResHz = document.getElementById('bldResHzVal');
+      this.rngBass = document.getElementById('bldBass');
+      this.valBass = document.getElementById('bldBassVal');
+      this.rngRasp = document.getElementById('bldRasp');
+      this.valRasp = document.getElementById('bldRaspVal');
+      this.rngMech = document.getElementById('bldMech');
+      this.valMech = document.getElementById('bldMechVal');
+      this.rngUelMs = document.getElementById('bldUelMs');
+      this.valUelMs = document.getElementById('bldUelMsVal');
+
+      this.summaryGrid = document.getElementById('bldSummaryGrid');
+    }
+
+    _populateTemplates() {
+      if (!this.templateSelect) return;
+      this.templateSelect.innerHTML = EngineSim.PRESETS
+        .map((p) => `<option value="${p.id}">${p.category}: ${p.name}</option>`)
+        .join('');
+    }
+
+    refreshTemplates() {
+      this._populateTemplates();
+    }
+
+    _bindEvents() {
+      this.btnLoadTemplate.addEventListener('click', () => {
+        const found = EngineSim.PRESETS.find((p) => p.id === this.templateSelect.value);
+        if (found) this.loadFromPreset(found);
+      });
+
+      this.btnLoadActive.addEventListener('click', () => {
+        this.loadFromPreset(this.physics.preset);
+      });
+
+      this.btnNewScratch.addEventListener('click', () => {
+        this.loadFromPreset({
+          id: 'custom-' + Date.now(),
+          name: 'Mein Custom-Motor',
+          shortName: 'Custom',
+          category: 'Eigene Motoren',
+          description: 'Frei konstruierter Custom-Motor.',
+          type: 'inline',
+          isTwoStroke: false,
+          cylinders: 4,
+          bankAngleDeg: 90,
+          boreMm: 86,
+          strokeMm: 86,
+          rodLengthMm: 144,
+          compressionRatio: 11.0,
+          crankThrowsDeg: [0, 180, 180, 0],
+          firingOffsetsDeg: [0, 540, 180, 360],
+          bankIndices: [0, 0, 0, 0],
+          bankPhaseOffsetMs: [0.0, 0.0],
+          idleRpm: 850,
+          redlineRpm: 8000,
+          maxRpm: 8600,
+          flywheelInertia: 0.16,
+          peakTorqueNm: 240,
+          torquePeakRpm: 5800,
+          camOverlap: 0.32,
+          fuelType: 'gasoline',
+          aspiration: 'na',
+          maxBoostBar: 0.0,
+          soundProfile: {
+            exhaustResonanceHz: 140,
+            exhaustOpenness: 0.72,
+            bassGain: 0.74,
+            rasp: 0.58,
+            mechanicalNoise: 0.34,
+            crackleIntensity: 0.48,
+            turboWhistle: 0.0
+          }
+        });
+      });
+
+      this.inpName.addEventListener('input', () => {
+        this.draft.name = this.inpName.value.trim() || 'Mein Custom-Motor';
+        this.draft.shortName = this.draft.name.slice(0, 16);
+      });
+
+      this.selType.addEventListener('change', () => {
+        const val = this.selType.value;
+        this.draft._uiArch = val;
+        if (val === 'w') {
+          this.draft.type = 'v';
+          if (this.draft.cylinders < 6) this.draft.cylinders = 12;
+        } else {
+          this.draft.type = val;
+        }
+        if ((val === 'v' || val === 'boxer') && this.draft.cylinders < 2) {
+          this.draft.cylinders = 2;
+        }
+        if (val === 'radial' && this.draft.cylinders < 3) {
+          this.draft.cylinders = 5;
+        }
+        if (val === 'rotary') {
+          this.draft.cylinders = Math.max(1, Math.min(4, this.draft.cylinders));
+          this.draft.isTwoStroke = false;
+        }
+        if (val === 'boxer') {
+          this.draft.bankAngleDeg = 180;
+        } else if (val === 'v' && this.draft.bankAngleDeg === 180) {
+          this.draft.bankAngleDeg = 90;
+        }
+        this._regenerateFiringOrder(this.selCrankPattern.value === 'custom' ? 'even' : this.selCrankPattern.value);
+        this.syncUI();
+      });
+
+      this.selFuel.addEventListener('change', () => {
+        this.draft.fuelType = this.selFuel.value;
+        this.syncUI();
+      });
+
+      this.selCycle.addEventListener('change', () => {
+        this.draft.isTwoStroke = this.selCycle.value === '2' && this.draft.type !== 'rotary';
+        this._regenerateFiringOrder('even');
+        this.syncUI();
+      });
+
+      this.rngCylinders.addEventListener('input', () => {
+        let c = Number(this.rngCylinders.value);
+        if (this.draft.type === 'rotary') c = Math.max(1, Math.min(6, c));
+        if ((this.draft.type === 'v' || this.draft.type === 'boxer') && c < 2) c = 2;
+        if (this.draft.type === 'radial' && c < 3) c = 3;
+        this.draft.cylinders = c;
+        this._regenerateFiringOrder(this.selCrankPattern.value === 'custom' ? 'even' : this.selCrankPattern.value);
+        this.syncUI();
+      });
+
+      this.rngBankAngle.addEventListener('input', () => {
+        this.draft.bankAngleDeg = Number(this.rngBankAngle.value);
+        this.syncUI();
+      });
+
+      // Direct Displacement Scaling (scales bore & stroke proportionally!)
+      this.rngDisp.addEventListener('input', () => {
+        const targetCc = Number(this.rngDisp.value);
+        this._scaleGeometryToDisplacement(targetCc);
+        this.syncUI();
+      });
+
+      this.rngBore.addEventListener('input', () => {
+        this.draft.boreMm = Number(this.rngBore.value);
+        this.draft.customRotaryLiters = null;
+        this.syncUI();
+      });
+
+      this.rngStroke.addEventListener('input', () => {
+        this.draft.strokeMm = Number(this.rngStroke.value);
+        this.draft.customRotaryLiters = null;
+        this.syncUI();
+      });
+
+      this.rngRod.addEventListener('input', () => {
+        this.draft.rodLengthMm = Number(this.rngRod.value);
+        this.syncUI();
+      });
+
+      this.rngComp.addEventListener('input', () => {
+        this.draft.compressionRatio = Number(this.rngComp.value);
+        this.syncUI();
+      });
+
+      this.rngInertia.addEventListener('input', () => {
+        this.draft.flywheelInertia = Number(this.rngInertia.value);
+        this.syncUI();
+      });
+
+      this.selCrankPattern.addEventListener('change', () => {
+        if (this.selCrankPattern.value !== 'custom') {
+          this._regenerateFiringOrder(this.selCrankPattern.value);
+          this.syncUI();
+        }
+      });
+
+      this.btnEvenFiring.addEventListener('click', () => {
+        this.selCrankPattern.value = 'even';
+        this._regenerateFiringOrder('even');
+        this.syncUI();
+      });
+
+      this.btnAutoTorque.addEventListener('click', () => {
+        this._autoEstimateTorque();
+        this.syncUI();
+      });
+
+      const bindSimpleRange = (el, setter) => {
+        el.addEventListener('input', () => {
+          setter(Number(el.value));
+          this.syncUI();
+        });
+      };
+
+      bindSimpleRange(this.rngIdle, (v) => { this.draft.idleRpm = v; });
+      bindSimpleRange(this.rngRedline, (v) => {
+        this.draft.redlineRpm = v;
+        this.draft.maxRpm = v + 600;
+      });
+      bindSimpleRange(this.rngTorque, (v) => { this.draft.peakTorqueNm = v; });
+      bindSimpleRange(this.rngTorquePeak, (v) => { this.draft.torquePeakRpm = v; });
+      bindSimpleRange(this.rngCam, (v) => { this.draft.camOverlap = v / 100; });
+      bindSimpleRange(this.rngResHz, (v) => { this.draft.soundProfile.exhaustResonanceHz = v; });
+      bindSimpleRange(this.rngBass, (v) => { this.draft.soundProfile.bassGain = v / 100; });
+      bindSimpleRange(this.rngRasp, (v) => { this.draft.soundProfile.rasp = v / 100; });
+      bindSimpleRange(this.rngMech, (v) => { this.draft.soundProfile.mechanicalNoise = v / 100; });
+      bindSimpleRange(this.rngUelMs, (v) => { this.draft.bankPhaseOffsetMs = [0.0, v]; });
+
+      this.btnApply.addEventListener('click', () => {
+        const built = this.buildPresetCopy();
+        if (this.callbacks.onApplyCustomEngine) {
+          this.callbacks.onApplyCustomEngine(built, true);
+        }
+      });
+
+      this.btnSave.addEventListener('click', () => {
+        const built = this.buildPresetCopy();
+        built.id = 'custom-' + Date.now();
+        built.category = 'Eigene Motoren';
+        built.isCustom = true;
+        this._saveCustomEngine(built);
+        if (this.callbacks.onApplyCustomEngine) {
+          this.callbacks.onApplyCustomEngine(built, false);
+        }
+        this._populateTemplates();
+      });
+
+      this.btnExport.addEventListener('click', () => {
+        const built = this.buildPresetCopy();
+        const blob = new Blob([JSON.stringify(built, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `engine-${(built.shortName || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      this.importInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (parsed && parsed.cylinders && parsed.boreMm && parsed.strokeMm) {
+            this.loadFromPreset(parsed);
+          }
+        } catch (_err) {
+          // Ignore malformed JSON
+        } finally {
+          this.importInput.value = '';
+        }
+      });
+    }
+
+    loadFromPreset(preset) {
+      this.draft = this._clonePreset(preset);
+      this.draft._uiArch = preset.category === 'W-Motor' ? 'w' : preset.type;
+      if (!this.draft.bankPhaseOffsetMs) this.draft.bankPhaseOffsetMs = [0, 0];
+      if (!this.draft.bankIndices) {
+        this.draft.bankIndices = new Array(this.draft.cylinders).fill(0);
+      }
+      this.selCrankPattern.value = 'custom';
+      this.syncUI();
+    }
+
+    _scaleGeometryToDisplacement(targetCc) {
+      const d = this.draft;
+      if (d.type === 'rotary') {
+        d.customRotaryLiters = targetCc / 1000;
+        const scale = Math.cbrt((targetCc / 1000) / (0.654 * d.cylinders));
+        d.boreMm = Number(Math.max(15, Math.min(450, 105 * scale)).toFixed(1));
+        d.strokeMm = Number(Math.max(10, Math.min(450, 60 * scale)).toFixed(1));
+        return;
+      }
+
+      const ratio = d.boreMm / Math.max(5, d.strokeMm);
+      const cylVolMm3 = (targetCc * 1000) / Math.max(1, d.cylinders);
+      let stroke = Math.cbrt((cylVolMm3 * 4) / (Math.PI * ratio * ratio));
+      let bore = stroke * ratio;
+
+      bore = Math.max(10, Math.min(500, bore));
+      stroke = Math.max(5, Math.min(500, stroke));
+      d.boreMm = Number(bore.toFixed(1));
+      d.strokeMm = Number(stroke.toFixed(1));
+    }
+
+    _regenerateFiringOrder(pattern) {
+      const d = this.draft;
+      const n = d.cylinders;
+      const cycleDeg = d.type === 'rotary' || d.isTwoStroke ? 360 : 720;
+
+      const firing = [];
+      const throws = [];
+      const banks = [];
+      const isSplitBank = d.type === 'v' || d.type === 'boxer';
+      const half = Math.ceil(n / 2);
+
+      for (let i = 0; i < n; i++) {
+        banks.push(isSplitBank && i >= half ? 1 : 0);
+      }
+
+      if (pattern === 'crossplane' && n === 8 && cycleDeg === 720) {
+        d.firingOffsetsDeg = [0, 270, 450, 180, 630, 540, 360, 90];
+        d.crankThrowsDeg = [0, 90, 270, 180, 0, 90, 270, 180];
+        d.bankPhaseOffsetMs = [0.0, 2.6];
+      } else if (pattern === 'flatplane' && n === 8 && cycleDeg === 720) {
+        d.firingOffsetsDeg = [0, 180, 360, 540, 90, 270, 450, 630];
+        d.crankThrowsDeg = [0, 180, 180, 0, 0, 180, 180, 0];
+        d.bankPhaseOffsetMs = [0.0, 0.3];
+      } else if (pattern === 'uneven') {
+        const step = cycleDeg / n;
+        for (let i = 0; i < n; i++) {
+          const jitter = i % 2 === 1 ? -step * 0.36 : 0;
+          firing.push(Math.round((i * step + jitter + cycleDeg) % cycleDeg));
+          throws.push(Math.round((i * (360 / n)) % 360));
+        }
+        d.firingOffsetsDeg = firing;
+        d.crankThrowsDeg = throws;
+      } else {
+        // Even-fire across cycle
+        const step = cycleDeg / n;
+        for (let i = 0; i < n; i++) {
+          firing.push(Math.round((i * step) % cycleDeg));
+          throws.push(Math.round((i * (360 / n)) % 360));
+        }
+        d.firingOffsetsDeg = firing;
+        d.crankThrowsDeg = throws;
+      }
+      d.bankIndices = banks;
+    }
+
+    _autoEstimateTorque() {
+      const d = this.draft;
+      const dispL = EngineSim.getPresetDisplacementLiters(d);
+      const isDiesel = d.fuelType === 'diesel';
+      const twoStrokeMult = d.isTwoStroke ? 1.48 : 1.0;
+      const crBonus = 0.85 + (d.compressionRatio - 8.5) * 0.032;
+      // Naturally aspirated baseline ~102 Nm/L (gasoline) or ~135 Nm/L (diesel)
+      const baseNmPerL = isDiesel ? 145 : 104;
+      const est = Math.max(5, Math.min(3500, Math.round((dispL * baseNmPerL * crBonus * twoStrokeMult) / 5) * 5));
+      d.peakTorqueNm = est;
+      d.torquePeakRpm = isDiesel
+        ? Math.round(d.redlineRpm * 0.52 / 100) * 100
+        : Math.round(d.redlineRpm * 0.72 / 100) * 100;
+    }
+
+    buildPresetCopy() {
+      const d = this._clonePreset(this.draft);
+      d.description = `${d.cylinders}-Zylinder Custom-Motor (${EngineSim.getPresetDisplacementLiters(d).toFixed(2)} L)`;
+      d.maxRpm = Math.max(d.redlineRpm + 500, d.maxRpm || d.redlineRpm + 500);
+      return d;
+    }
+
+    _saveCustomEngine(preset) {
+      const list = CustomEngineBuilder.loadSavedEngines();
+      list.push(preset);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (_err) {
+        // Ignore storage quota issues
+      }
+      EngineSim.PRESETS.push(preset);
+    }
+
+    static loadSavedEngines() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_err) {
+        return [];
+      }
+    }
+
+    static removeSavedEngine(id) {
+      const list = CustomEngineBuilder.loadSavedEngines().filter((e) => e.id !== id);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (_err) {
+        // Ignore
+      }
+      const idx = EngineSim.PRESETS.findIndex((p) => p.id === id);
+      if (idx !== -1) EngineSim.PRESETS.splice(idx, 1);
+    }
+
+    syncUI() {
+      const d = this.draft;
+      if (document.activeElement !== this.inpName) this.inpName.value = d.name;
+      this.selType.value = d._uiArch || d.type;
+      this.selFuel.value = d.fuelType;
+      this.selCycle.value = d.isTwoStroke ? '2' : '4';
+      this.selCycle.disabled = d.type === 'rotary';
+
+      this.rngCylinders.max = Math.max(Number(this.rngCylinders.max), d.type === 'rotary' ? 6 : 16, d.cylinders);
+      this.rngCylinders.min = d.type === 'v' || d.type === 'boxer' ? 2 : d.type === 'radial' ? 3 : 1;
+      this.rngCylinders.value = d.cylinders;
+
+      const showBank = d.type === 'v';
+      this.bankAngleWrap.style.display = showBank ? 'block' : 'none';
+      this.rngBankAngle.max = Math.max(120, d.bankAngleDeg || 90);
+      this.rngBankAngle.min = Math.min(15, d.bankAngleDeg || 90);
+      this.rngBankAngle.value = d.bankAngleDeg || 90;
+
+      const dispL = EngineSim.getPresetDisplacementLiters(d);
+      const dispCc = Math.round(dispL * 1000);
+      this.rngDisp.max = Math.max(20000, dispCc);
+      this.rngDisp.min = Math.min(50, dispCc);
+      this.rngDisp.value = dispCc;
+
+      const syncRange = (rng, val) => {
+        if (val > Number(rng.max)) rng.max = val;
+        if (val < Number(rng.min)) rng.min = val;
+        rng.value = val;
+      };
+
+      syncRange(this.rngBore, d.boreMm);
+      syncRange(this.rngStroke, d.strokeMm);
+      syncRange(this.rngRod, d.rodLengthMm);
+      syncRange(this.rngComp, d.compressionRatio);
+      syncRange(this.rngInertia, d.flywheelInertia);
+      syncRange(this.rngIdle, d.idleRpm);
+      syncRange(this.rngRedline, d.redlineRpm);
+      syncRange(this.rngTorque, d.peakTorqueNm);
+      syncRange(this.rngTorquePeak, d.torquePeakRpm);
+      syncRange(this.rngCam, Math.round(d.camOverlap * 100));
+      syncRange(this.rngResHz, d.soundProfile.exhaustResonanceHz);
+      syncRange(this.rngBass, Math.round(d.soundProfile.bassGain * 100));
+      syncRange(this.rngRasp, Math.round(d.soundProfile.rasp * 100));
+      syncRange(this.rngMech, Math.round(d.soundProfile.mechanicalNoise * 100));
+      const uel = d.bankPhaseOffsetMs ? d.bankPhaseOffsetMs[1] || 0 : 0;
+      syncRange(this.rngUelMs, uel);
+
+      if (this._editors) {
+        for (const ed of this._editors) {
+          if (document.activeElement !== ed.inp) {
+            ed.inp.value = ed.cfg.get();
+          }
+          if (ed.cfg.unitFn) {
+            ed.unitEl.textContent = ed.cfg.unitFn();
+          }
+        }
+      }
+
+      this._renderFiringGrid();
+      this._renderCrankDiagram();
+      this._renderSummary(dispL, dispCc);
+    }
+
+    _renderFiringGrid() {
+      const d = this.draft;
+      const cycleDeg = d.type === 'rotary' || d.isTwoStroke ? 360 : 720;
+      this.firingGrid.innerHTML = '';
+      for (let i = 0; i < d.cylinders; i++) {
+        const label = d.type === 'rotary' ? `R${i + 1}` : `Z${i + 1}`;
+        const bank = d.bankIndices && d.bankIndices[i] === 1 ? 'B' : 'A';
+        const wrap = document.createElement('div');
+        wrap.className = 'firing-cell';
+        wrap.innerHTML = `
+          <span>${label} (${bank})</span>
+          <input type="number" min="0" max="${cycleDeg - 1}" step="5" value="${Math.round(d.firingOffsetsDeg[i] || 0)}" />
+        `;
+        const inp = wrap.querySelector('input');
+        inp.addEventListener('change', () => {
+          const val = ((Number(inp.value) || 0) % cycleDeg + cycleDeg) % cycleDeg;
+          d.firingOffsetsDeg[i] = val;
+          this.selCrankPattern.value = 'custom';
+          this._renderCrankDiagram();
+        });
+        this.firingGrid.appendChild(wrap);
+      }
+    }
+
+    _renderCrankDiagram() {
+      if (!this.crankCanvas) return;
+      const dpr = Math.min(global.devicePixelRatio || 1, 2);
+      const rect = this.crankCanvas.getBoundingClientRect();
+      const w = Math.max(180, Math.round(rect.width || 280));
+      const h = Math.max(160, Math.round(rect.height || 180));
+      if (this.crankCanvas.width !== w * dpr || this.crankCanvas.height !== h * dpr) {
+        this.crankCanvas.width = w * dpr;
+        this.crankCanvas.height = h * dpr;
+      }
+      const ctx = this.crankCanvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const r = Math.min(w, h) * 0.36;
+      const d = this.draft;
+      const cycleDeg = d.type === 'rotary' || d.isTwoStroke ? 360 : 720;
+
+      ctx.save();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - r - 8, cy);
+      ctx.lineTo(cx + r + 8, cy);
+      ctx.moveTo(cx, cy - r - 8);
+      ctx.lineTo(cx, cy + r + 8);
+      ctx.stroke();
+
+      ctx.font = '600 9.5px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (let i = 0; i < d.cylinders; i++) {
+        const deg = d.firingOffsetsDeg[i] || 0;
+        const ang = (deg / cycleDeg) * Math.PI * 2 - Math.PI / 2;
+        const isBankB = d.bankIndices && d.bankIndices[i] === 1;
+        const color = isBankB ? '#f97316' : '#38bdf8';
+        const px = cx + Math.cos(ang) * r;
+        const py = cy + Math.sin(ang) * r;
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(px, py, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        const lx = cx + Math.cos(ang) * (r + 14);
+        const ly = cy + Math.sin(ang) * (r + 14);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(d.type === 'rotary' ? `R${i + 1}` : `Z${i + 1}`, lx, ly);
+      }
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'left';
+      ctx.font = '600 10px Inter, system-ui, sans-serif';
+      ctx.fillText(`${cycleDeg}° Zyklus`, 10, 14);
+      ctx.restore();
+    }
+
+    _renderSummary(dispL, dispCc) {
+      const d = this.draft;
+      const estPs = Math.round(((d.peakTorqueNm * d.torquePeakRpm * Math.PI * 2) / 60000) * 1.35962 * 0.96);
+      const pistonSpeed = (2 * (d.strokeMm / 1000) * (d.redlineRpm / 60)).toFixed(1);
+      const ratio = d.strokeMm / Math.max(1, d.boreMm);
+      const charTxt = ratio < 0.94 ? 'Kurzhuber' : ratio > 1.06 ? 'Langhuber' : 'Quadratisch';
+      const rodRatio = ((d.strokeMm * 0.5) / Math.max(1, d.rodLengthMm)).toFixed(2);
+      const cycleDeg = d.type === 'rotary' || d.isTwoStroke ? 360 : 720;
+
+      const rows = [
+        ['Hubraum', `${dispL.toFixed(2)} L (${dispCc} cc)`],
+        ['Geschätzte Leistung', `ca. ${estPs} PS`],
+        ['Kolbengeschwindigkeit', `${pistonSpeed} m/s${Number(pistonSpeed) > 25 ? ' ⚠' : ''}`],
+        ['Charakteristik', `${charTxt} (${ratio.toFixed(2)})`],
+        ['Pleuelverhältnis r/L', rodRatio],
+        ['Zündabstand (Ø)', `${Math.round(cycleDeg / d.cylinders)}°`]
+      ];
+      this.summaryGrid.innerHTML = rows
+        .map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`)
+        .join('');
+    }
+  }
+
+  EngineSim.CustomEngineBuilder = CustomEngineBuilder;
+})(window);

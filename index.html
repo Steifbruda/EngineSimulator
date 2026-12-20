@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">RES</div>
+        <div>
+          <h1>REAL ENGINE SIMULATOR</h1>
+          <p class="subtitle">Echtzeit-Verbrennungsphysik, Teile-Werkstatt &amp; Freiprogrammierbares Steuergerät</p>
+        </div>
+      </div>
+
+      <nav class="main-nav" id="mainNav">
+        <button data-view="cockpit" class="nav-tab active">🔧 Cockpit &amp; Prüfstand</button>
+        <button data-view="builder" class="nav-tab">🧬 Motorenbauer</button>
+        <button data-view="workshop" class="nav-tab">🛠️ Werkstatt (Teilebau)</button>
+        <button data-view="ecu" class="nav-tab">💻 Steuergerät (ECU)</button>
+        <button data-view="obd" id="navTabObd" class="nav-tab">🔌 OBD-II Diagnose <span id="obdMilBadge" class="obd-mil-badge" style="display:none;">0</span></button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="audio-controls">
+          <button id="btnMute" class="btn btn-ghost" title="Ton stummschalten [M]">🔊 Ton</button>
+          <label class="volume-wrap" title="Lautstärke">
+            <span>Lautstärke</span>
+            <input id="sliderVolume" type="range" min="0" max="100" value="65" />
+          </label>
+        </div>
+
+        <div class="ignition-group">
+          <button id="btnDamageToggle" class="btn btn-secondary dmg-on" title="Motorschäden &amp; Komponenten-Verschleiß ein- oder ausschalten">💥 Schäden: EIN</button>
+          <button id="btnFuelToggle" class="btn btn-secondary fuel-on" title="Kraftstoffzufuhr (Benzinpumpe / Injektoren) ein- oder ausschalten [K]">⛽ Kraftstoff: EIN</button>
+          <button id="btnIgnition" class="btn btn-secondary">Zündung: AUS</button>
+          <button id="btnStarter" class="btn btn-primary">▶ Motor starten [E]</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- VIEW 1: COCKPIT -->
+    <main id="viewCockpit" class="cockpit view-section active">
+      <!-- Left: Engine Presets & Specs -->
+      <aside class="panel panel-left">
+        <div class="panel-header">
+          <h2>Motoren-Auswahl</h2>
+          <span class="badge" id="presetCountBadge">32</span>
+        </div>
+        <div class="preset-filter-row">
+          <select id="presetCatFilter" class="ecu-select" title="Nach Kategorie filtern">
+            <option value="all">Alle Kategorien (nach Hubraum)</option>
+          </select>
+        </div>
+        <div id="presetList" class="preset-list"></div>
+
+        <div class="specs-card">
+          <div class="panel-header" style="margin-bottom:6px;">
+            <h3>Technische Daten</h3>
+            <button id="btnEditCurrentEngine" class="btn btn-accent btn-sm" style="white-space:nowrap;" title="Aktuellen Motor im Motorenbauer modifizieren">🧬 Umbauen</button>
+          </div>
+          <div id="specsGrid" class="specs-grid"></div>
+        </div>
+      </aside>
+
+      <!-- Center: Side-by-Side Cutaway + Dyno, and Ordered Components + Scope below -->
+      <section class="panel-center">
+        <div class="center-top-grid">
+          <div class="panel cutaway-panel">
+            <div class="panel-header">
+              <h2>Mechanisches Schnittmodell</h2>
+              <div class="legend-pills">
+                <span class="pill pill-in">Einlass</span>
+                <span class="pill pill-comp">Verdichtung</span>
+                <span class="pill pill-fire">Zündung</span>
+                <span class="pill pill-exh">Auslass</span>
+              </div>
+            </div>
+            <div class="canvas-wrap cutaway-wrap">
+              <canvas id="cutawayCanvas"></canvas>
+            </div>
+            <div class="slowmo-bar">
+              <label for="sliderSlowMo">⏱ Zeitlupe:</label>
+              <input id="sliderSlowMo" type="range" min="2" max="100" step="1" value="100" title="Zeit stufenlos verlangsamen (2 % bis 100 % Echtzeit)" />
+              <span id="valSlowMo" class="slowmo-val">100 % (1.00×)</span>
+              <div class="slowmo-presets" id="slowMoPresets">
+                <button type="button" data-slow="100" class="seg-btn active">100%</button>
+                <button type="button" data-slow="25" class="seg-btn">25%</button>
+                <button type="button" data-slow="10" class="seg-btn">10%</button>
+                <button type="button" data-slow="3" class="seg-btn">3%</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel dyno-panel">
+            <div class="panel-header">
+              <h2>Prüfstand (Dyno)</h2>
+              <div class="dyno-actions">
+                <button id="btnDynoSweep" class="btn btn-accent btn-sm">⚡ Dyno-Lauf [D]</button>
+                <button id="btnDynoSave" class="btn btn-secondary btn-sm" title="Aktuelle Kurve in den 3er-Vergleich speichern">💾 Merken</button>
+                <button id="btnDynoClear" class="btn btn-ghost btn-sm">Löschen</button>
+              </div>
+            </div>
+            <div class="canvas-wrap dyno-wrap">
+              <canvas id="dynoCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="center-bottom-grid">
+          <div class="panel hardware-panel">
+            <div class="panel-header">
+              <h2>Verbaute Komponenten</h2>
+              <button id="btnHardwareEdit" class="btn btn-accent btn-sm">🛠️ Umbauen</button>
+            </div>
+            <div id="installedPartsList" class="installed-parts-list"></div>
+          </div>
+
+          <div class="panel scope-panel">
+            <div class="panel-header">
+              <h2>Abgas-Wellenform</h2>
+              <span class="audio-mode-tag" id="audioModeBadge">Klicken für Audio</span>
+            </div>
+            <div class="canvas-wrap scope-wrap">
+              <canvas id="scopeCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Gauges, Controls & Live Tuning -->
+      <aside class="panel panel-right">
+        <div class="panel-header">
+          <h2>Cockpit &amp; Telemetrie</h2>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button id="cockpitMilBtn" class="mil-pill ok" title="Motorkontrollleuchte – Klicken für OBD-II Diagnose">✓ MKL</button>
+            <div class="shift-lights" id="shiftLights">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="gauge-wrap">
+          <canvas id="gaugeCanvas"></canvas>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="tele-card tele-speed-card">
+            <div class="tele-speed-top">
+              <div>
+                <span class="tele-label">Geschwindigkeit</span>
+                <div class="tele-speed-main">
+                  <span class="tele-speed-value" id="valSpeed">0 km/h</span>
+                </div>
+              </div>
+              <div class="tele-speed-meta">
+                <span class="tele-sub" id="valGearSub">Gang N</span>
+                <span class="tele-sub" id="valTopSpeed">Vmax: 0 km/h</span>
+              </div>
+            </div>
+            <div class="speed-bar-track">
+              <div class="speed-bar-fill" id="speedBarFill"></div>
+            </div>
+          </div>
+          <div class="tele-card">
+            <span class="tele-label">Leistung</span>
+            <span class="tele-value" id="valPower">0 PS</span>
+            <span class="tele-sub" id="valPowerKw">0 kW</span>
+          </div>
+          <div class="tele-card">
+            <span class="tele-label">Drehmoment</span>
+            <span class="tele-value" id="valTorque">0 Nm</span>
+            <span class="tele-sub" id="valTorquePeak">Kurbelwelle</span>
+          </div>
+          <div class="tele-card">
+            <span class="tele-label">Saugrohr / Boost</span>
+            <span class="tele-value" id="valBoost">-0.7 bar</span>
+            <span class="tele-sub" id="valMap">MAP 0.30 bar</span>
+          </div>
+          <div class="tele-card">
+            <span class="tele-label" id="teleFuelLabel">ECU / Düsen</span>
+            <span class="tele-value" id="valAfr">14.7 AFR</span>
+            <span class="tele-sub" id="valTemp">IDC 0% • 15° v.OT</span>
+          </div>
+        </div>
+
+        <!-- Driver Controls -->
+        <div class="driver-controls">
+          <div class="throttle-row">
+            <div class="slider-header">
+              <label for="sliderThrottle">Gaspedal (Drosselklappe)</label>
+              <span id="valThrottlePct">0 %</span>
+            </div>
+            <div class="throttle-bar-row">
+              <input id="sliderThrottle" type="range" min="0" max="100" value="0" />
+              <button id="btnRevHold" class="btn btn-rev">GAS [W]</button>
+              <button id="btnLaunchHold" class="btn btn-launch" title="Launch Control halten + Gas geben">🚀 [L]</button>
+            </div>
+          </div>
+
+          <div class="gear-row">
+            <div class="gear-header-row">
+              <select id="quickTransSelect" class="ecu-select" title="Getriebeart schnell wählen"></select>
+              <button id="btnAutoShift" class="btn btn-ghost btn-sm" title="Automatisches Schalten ein/aus">Manuell</button>
+            </div>
+            <div class="gear-controls-line">
+              <button id="btnShiftDown" class="btn btn-secondary btn-sm" title="Runterschalten [Q]">-</button>
+              <div class="gear-buttons" id="gearButtons"></div>
+              <button id="btnShiftUp" class="btn btn-secondary btn-sm" title="Hochschalten [R]">+</button>
+            </div>
+            <div class="pedals-row">
+              <button id="btnClutchHold" class="btn btn-ghost btn-sm" style="flex:1">Kupplung [C]</button>
+              <button id="btnBrakeHold" class="btn btn-ghost btn-sm" style="flex:1">Bremse [S]</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Tuning Sliders -->
+        <div class="tuning-section">
+          <div class="panel-header tuning-header">
+            <h3>Schnell-Tuning</h3>
+            <div class="quick-links">
+              <button id="btnGoWorkshop" class="btn btn-accent btn-sm">Teile</button>
+              <button id="btnGoEcu" class="btn btn-accent btn-sm">ECU</button>
+              <button id="btnResetTuning" class="btn btn-ghost btn-sm">Reset</button>
+            </div>
+          </div>
+
+          <div class="tuning-list">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="tuneRedline">Drehzahlbegrenzer</label>
+                <span id="tuneRedlineVal">8200 U/min</span>
+              </div>
+              <input id="tuneRedline" type="range" min="2500" max="12500" step="100" value="8200" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="tuneBoost">Max. Ladedruck-Limit</label>
+                <span id="tuneBoostVal">0.00 bar</span>
+              </div>
+              <input id="tuneBoost" type="range" min="0" max="3.0" step="0.05" value="0" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="tuneExhaust">Auspuff-Offenheit</label>
+                <span id="tuneExhaustVal">68 %</span>
+              </div>
+              <input id="tuneExhaust" type="range" min="15" max="100" step="1" value="68" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="tuneCrackle" id="tuneCrackleLabel">Schubknallen (Pops &amp; Bangs)</label>
+                <span id="tuneCrackleVal">45 %</span>
+              </div>
+              <input id="tuneCrackle" type="range" min="0" max="100" step="1" value="45" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="tuneBrake">Prüfstand-Bremslast</label>
+                <span id="tuneBrakeVal">0 %</span>
+              </div>
+              <input id="tuneBrake" type="range" min="0" max="100" step="1" value="0" />
+            </div>
+
+            <div class="tuning-row-inline">
+              <span>Begrenzer-Typ:</span>
+              <div class="segmented" id="limiterToggle">
+                <button data-type="hard" id="limiterHardBtn" class="seg-btn active">Hart (Zündung)</button>
+                <button data-type="soft" class="seg-btn">Weich</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- VIEW 2: WERKSTATT / TEILEBAU -->
+    <section id="viewWorkshop" class="view-section workshop-layout">
+      <aside class="panel workshop-sidebar">
+        <div class="panel-header">
+          <h2>Baugruppen</h2>
+          <span class="badge" id="workshopCountBadge">0 Teile</span>
+        </div>
+        <div id="workshopCatTabs" class="cat-tabs"></div>
+
+        <div class="panel-header" style="margin-top: 8px;">
+          <h2>Motorschutz &amp; Setup-Check</h2>
+        </div>
+        <div id="workshopHealth" class="health-list"></div>
+      </aside>
+
+      <div class="panel workshop-main">
+        <div class="panel-header">
+          <h2>Komponenten per Klick auf den Motor bauen</h2>
+          <div class="quick-links">
+            <button id="btnWorkshopRev" class="btn btn-rev btn-sm">GAS TESTEN [W]</button>
+            <button id="btnWorkshopBack" class="btn btn-accent btn-sm">← Zurück zum Cockpit</button>
+          </div>
+        </div>
+        <div class="workshop-toolbar">
+          <div class="workshop-search-row">
+            <input id="workshopSearchInput" type="search" class="ecu-select workshop-search-input" placeholder="🔍 Teil suchen über alle Kategorien (z. B. Garrett, NOS, E85, Trockensumpf, Titan)..." />
+            <div class="segmented" id="workshopTierFilter">
+              <button data-tier="all" class="seg-btn active">Alle</button>
+              <button data-tier="stock" class="seg-btn">Serie</button>
+              <button data-tier="sport" class="seg-btn">Sport</button>
+              <button data-tier="race" class="seg-btn">Race</button>
+              <button data-tier="pro" class="seg-btn">Pro/Drag</button>
+            </div>
+          </div>
+          <div id="workshopSlotJumps" class="workshop-slot-jumps"></div>
+        </div>
+        <div id="workshopSlots" class="workshop-slots"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: STANDALONE ECU -->
+    <section id="viewEcu" class="view-section ecu-layout">
+      <div class="ecu-topbar panel">
+        <div class="ecu-live-strip">
+          <div class="ecu-stat"><span>Drehzahl</span><strong id="ecuLiveRpm">0 U/min</strong></div>
+          <div class="ecu-stat"><span>Saugrohr (MAP)</span><strong id="ecuLiveMap">100 kPa</strong></div>
+          <div class="ecu-stat"><span id="ecuLiveIgnLabel">Zündwinkel</span><strong id="ecuLiveIgn">15.0° v.OT</strong></div>
+          <div class="ecu-stat"><span>Gemisch (AFR)</span><strong id="ecuLiveAfr">14.7 AFR</strong></div>
+          <div class="ecu-stat"><span id="ecuLiveAuxLabel">VVT / Rail</span><strong id="ecuLiveAux">0°</strong></div>
+          <div class="ecu-stat"><span>Abgas (EGT)</span><strong id="ecuLiveEgt">320 °C</strong></div>
+          <div class="ecu-stat"><span id="ecuLiveIdcLabel">Düsen (IDC)</span><strong id="ecuLiveIdc">0 %</strong></div>
+          <div class="ecu-stat"><span>Ansaugluft (IAT)</span><strong id="ecuLiveIat">28 °C</strong></div>
+          <div class="ecu-stat"><span>Klopfen</span><strong id="ecuLiveKnock">0</strong></div>
+        </div>
+        <div class="ecu-io-actions">
+          <select id="ecuCarbSwitch" class="ecu-select" title="Zwischen Einspritzung (EFI) und Vergaser wechseln">
+            <option value="efi">EFI (Einspritzung)</option>
+            <option value="carb_single">1× Vergaser (Weber 34)</option>
+            <option value="carb_twinchoke">Doppel-Vergaser (DCOE / Holley)</option>
+            <option value="carb_tri_power">Tri-Power 3×2-BBL (Muscle)</option>
+            <option value="carb_4bbl_holley">Holley 4-Fach-Vergaser (4-BBL)</option>
+            <option value="carb_quad_itb">Flachstrom-Vergaserbatterie</option>
+            <option value="mfi_kugelfischer">Mech. MFI (Kugelfischer/Hilborn)</option>
+            <option value="carb_blowthrough">Blow-Through Turbo-Vergaser</option>
+          </select>
+          <select id="ecuPresetSelect" class="ecu-select" title="Motorenspezifisches ECU-Kennfeld wählen"></select>
+          <button id="ecuApplyPresetBtn" class="btn btn-accent btn-sm">Map laden</button>
+          <button id="ecuExportBtn" class="btn btn-secondary btn-sm">Export JSON</button>
+          <label class="btn btn-ghost btn-sm" style="display:inline-flex;align-items:center;">
+            Import JSON
+            <input id="ecuImportInput" type="file" accept=".json" hidden />
+          </label>
+          <button id="btnEcuRev" class="btn btn-rev btn-sm">GAS [W]</button>
+          <button id="btnEcuLaunch" class="btn btn-launch btn-sm">🚀 LAUNCH [L]</button>
+        </div>
+      </div>
+
+      <div class="ecu-grid" id="ecuGrid">
+        <!-- Left: 8x8 Heatmap Tables -->
+        <div class="panel ecu-map-panel" id="ecuMapPanel">
+          <div class="panel-header ecu-map-header">
+            <div class="segmented ecu-map-tabs" id="ecuMapTabs">
+              <button data-map="afr" id="ecuTabAfr" class="seg-btn active">Ziel-AFR</button>
+              <button data-map="ign" id="ecuTabIgn" class="seg-btn">Zündwinkel (°)</button>
+              <button data-map="boost" id="ecuTabBoost" class="seg-btn">Ladedruck (bar)</button>
+              <button data-map="aux" id="ecuTabAux" class="seg-btn">VVT / Spezial</button>
+              <button data-map="pedal" id="ecuTabPedal" class="seg-btn">Gaspedal (%)</button>
+            </div>
+            <button id="ecuSmoothBtn" class="btn btn-ghost btn-sm">Kennfeld glätten</button>
+          </div>
+
+          <div class="ecu-table-wrap">
+            <table id="ecuHeatmapTable" class="ecu-table"></table>
+          </div>
+
+          <div class="ecu-cell-editor">
+            <span id="ecuCellLabel">Zelle</span>
+            <div class="ecu-editor-controls">
+              <button id="ecuCellDec" class="btn btn-secondary btn-sm">- Zelle</button>
+              <input id="ecuCellInput" type="number" class="ecu-num-input" />
+              <button id="ecuCellInc" class="btn btn-secondary btn-sm">+ Zelle</button>
+              <button id="ecuRowDec" class="btn btn-ghost btn-sm">- Zeile</button>
+              <button id="ecuRowInc" class="btn btn-ghost btn-sm">+ Zeile</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Motorsport Strategies & Boost-by-Gear -->
+        <div class="panel ecu-strategies-panel">
+          <div class="panel-header">
+            <h2>Steuergerät-Strategien &amp; Boost-Control</h2>
+          </div>
+
+          <div class="strategy-cards">
+            <!-- Mechanical Carburetor Setup & Jetting Card (spans 2 cols when Vergaser equipped) -->
+            <div class="strategy-card ecu-carb-card" id="ecuCarbPanel" style="display:none;">
+              <div class="strategy-head" style="flex-wrap:wrap;gap:6px;">
+                <h4>🔧 Vergaser-Abstimmung (Bedüsung &amp; Mechanik)</h4>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span id="carbStatusBadge" class="badge">Gemisch: Optimal</span>
+                  <select id="carbPresetSelect" class="ecu-select" title="Schnell-Setup für Vergaser wählen">
+                    <option value="street">Straße (Optimal)</option>
+                    <option value="eco">Eco / Mager</option>
+                    <option value="race">Race-Fett &amp; Offene Trichter</option>
+                    <option value="lean_bog">Mageres Verschlucken (Test)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="carb-grid">
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Hauptdüse (Main Jet)</label>
+                    <span id="carbMainJetVal">#138</span>
+                  </div>
+                  <input id="carbMainJet" type="range" min="70" max="240" step="2" />
+                </div>
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Leerlaufdüse (Pilot Jet)</label>
+                    <span id="carbPilotJetVal">#45</span>
+                  </div>
+                  <input id="carbPilotJet" type="range" min="25" max="85" step="1" />
+                </div>
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Nadelclip-Position (Teillast)</label>
+                    <span id="carbNeedleVal">Pos 3 (Mitte)</span>
+                  </div>
+                  <input id="carbNeedle" type="range" min="1" max="5" step="1" />
+                </div>
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Gemischregulierschraube</label>
+                    <span id="carbMixtureVal">1.5 Umdr.</span>
+                  </div>
+                  <input id="carbMixture" type="range" min="0.5" max="3.5" step="0.1" />
+                </div>
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Beschleunigerpumpe (Snap-Gas)</label>
+                    <span id="carbAccelPumpVal">48 %</span>
+                  </div>
+                  <input id="carbAccelPump" type="range" min="0" max="100" step="2" />
+                </div>
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Venturi-Durchmesser</label>
+                    <span id="carbVenturiVal">38 mm</span>
+                  </div>
+                  <input id="carbVenturi" type="range" min="24" max="50" step="1" />
+                </div>
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Schwimmerstand (Float Level)</label>
+                    <span id="carbFloatVal">0.0 mm</span>
+                  </div>
+                  <input id="carbFloat" type="range" min="-3" max="3" step="0.5" />
+                </div>
+                <div class="tuning-item">
+                  <div class="slider-header">
+                    <label>Choke (Kaltstart-Klappe)</label>
+                    <span id="carbChokeVal">0 % (Aus)</span>
+                  </div>
+                  <input id="carbChoke" type="range" min="0" max="100" step="10" />
+                </div>
+                <div class="tuning-item" style="grid-column:1/-1;">
+                  <div class="slider-header">
+                    <label>Zündverteiler (Statische Vorzündung)</label>
+                    <span id="carbTimingVal">14° v.OT</span>
+                  </div>
+                  <input id="carbTiming" type="range" min="4" max="24" step="1" />
+                </div>
+              </div>
+            </div>
+
+            <div class="strategy-card">
+              <h4>Drehzahlbegrenzer (Rev Limiter)</h4>
+              <div class="slider-header">
+                <label>Max. Drehzahl</label>
+                <span id="ecuRevLimitVal">8200 U/min</span>
+              </div>
+              <input id="ecuRevLimit" type="range" min="2500" max="12500" step="100" />
+              <div class="tuning-row-inline">
+                <span>Abschaltung:</span>
+                <select id="ecuLimiterMode" class="ecu-select">
+                  <option value="hard">Hart (Zündunterbrechung + Flammen)</option>
+                  <option value="soft">Weich (Zündrücknahme)</option>
+                  <option value="fuel">Fuel Cut (Kraftstoffabschaltung)</option>
+                </select>
+              </div>
+              <div class="strategy-head" style="margin-top:4px;">
+                <span class="control-label">Flat-Foot Shift (Schalten unter Vollgas)</span>
+                <label class="switch-label"><input id="ecuFlatFoot" type="checkbox" checked /> Aktiv</label>
+              </div>
+            </div>
+
+            <!-- Engine-Specific Special Strategies (Diesel Rolling Coal / 2T / Rotary) -->
+            <div class="strategy-card ecu-special-card" id="ecuDieselPanel" style="display:none;">
+              <div class="strategy-head">
+                <h4>🛢 Diesel Smoke &amp; Rolling Coal</h4>
+                <label class="switch-label"><input id="ecuRollingCoalToggle" type="checkbox" /> Rolling Coal</label>
+              </div>
+              <div class="slider-header">
+                <label>Ruß- / Überfettungs-Intensität</label>
+                <span id="ecuSmokeIntensityVal">0 %</span>
+              </div>
+              <input id="ecuSmokeIntensity" type="range" min="0" max="100" step="1" />
+              <div class="slider-header">
+                <label>Low-End Spool-Anreicherung</label>
+                <span id="ecuLowEndFuelVal">25 %</span>
+              </div>
+              <input id="ecuLowEndFuel" type="range" min="0" max="100" step="1" />
+              <div class="strategy-head" style="margin-top:6px;">
+                <span class="control-label">Diesel Popcorn Hardcut-Begrenzer</span>
+                <label class="switch-label"><input id="ecuPopcornToggle" type="checkbox" /> Aktiv</label>
+              </div>
+            </div>
+
+            <div class="strategy-card ecu-special-card" id="ecuTwoStrokePanel" style="display:none;">
+              <div class="strategy-head">
+                <h4>💨 Zweitakt Auslass &amp; Gemisch</h4>
+                <label class="switch-label"><input id="ecuPowerValveToggle" type="checkbox" checked /> Power-Valve</label>
+              </div>
+              <div class="slider-header">
+                <label>Zweitakt Öl-Gemisch / Blaurauch</label>
+                <span id="ecuTwoStrokeSmokeVal">1:40 (36 %)</span>
+              </div>
+              <input id="ecuTwoStrokeSmoke" type="range" min="10" max="100" step="1" />
+            </div>
+
+            <div class="strategy-card ecu-special-card" id="ecuRotaryPanel" style="display:none;">
+              <h4>🔺 Wankel Porting &amp; Brap-Charakter</h4>
+              <div class="tuning-row-inline">
+                <span>Porting-Typ:</span>
+                <select id="ecuRotaryPort" class="ecu-select">
+                  <option value="stock">Serie (Sauberer Leerlauf)</option>
+                  <option value="street">Street-Port (Sport + Flammen)</option>
+                  <option value="bridge">Bridgeport (Brap-Idle &amp; Feuer)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="strategy-card" id="ecuLaunchCard">
+              <div class="strategy-head">
+                <h4>Launch Control (2-Step)</h4>
+                <label class="switch-label"><input id="ecuLaunchToggle" type="checkbox" checked /> Aktiv</label>
+              </div>
+              <div class="slider-header">
+                <label>Launch-Drehzahl</label>
+                <span id="ecuLaunchRpmVal">4200 U/min</span>
+              </div>
+              <input id="ecuLaunchRpm" type="range" min="1800" max="7500" step="100" />
+              <div class="slider-header">
+                <label>2-Step Zündrücknahme</label>
+                <span id="ecuLaunchRetardVal">-12°</span>
+              </div>
+              <input id="ecuLaunchRetard" type="range" min="-25" max="5" step="1" />
+              <div class="slider-header">
+                <label>Ziel-Boost im Stand</label>
+                <span id="ecuLaunchBoostVal">0.80 bar</span>
+              </div>
+              <input id="ecuLaunchBoost" type="range" min="0" max="2.2" step="0.05" />
+            </div>
+
+            <div class="strategy-card" id="ecuAlsOverrunCard">
+              <h4>Anti-Lag System (ALS) &amp; Schubknallen</h4>
+              <div class="tuning-row-inline">
+                <span>ALS-Modus:</span>
+                <select id="ecuAlsMode" class="ecu-select">
+                  <option value="off">Aus</option>
+                  <option value="street">Straße (Mildes Spoolen)</option>
+                  <option value="rally">Rallye (Aggressiv + Flammen)</option>
+                </select>
+              </div>
+              <div class="slider-header" style="margin-top:6px;">
+                <label>ALS Spätzündung</label>
+                <span id="ecuAlsRetardVal">-16°</span>
+              </div>
+              <input id="ecuAlsRetard" type="range" min="-30" max="0" step="1" />
+
+              <div class="strategy-head" style="margin-top:8px;">
+                <span class="control-label">Schubknallen (Pops &amp; Bangs)</span>
+                <label class="switch-label"><input id="ecuOverrunToggle" type="checkbox" checked /> Aktiv</label>
+              </div>
+              <div class="slider-header">
+                <label>Knall-Intensität</label>
+                <span id="ecuOverrunCrackleVal">45 %</span>
+              </div>
+              <input id="ecuOverrunCrackle" type="range" min="0" max="100" step="1" />
+              <div class="slider-header">
+                <label>Schub-Zündwinkel</label>
+                <span id="ecuOverrunTimingVal">-10°</span>
+              </div>
+              <input id="ecuOverrunTiming" type="range" min="-25" max="5" step="1" />
+            </div>
+
+            <div class="strategy-card">
+              <h4>Boost-by-Gear (Ladedruck pro Gang)</h4>
+              <div id="boostByGearGrid" class="bbg-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: CUSTOM ENGINE BUILDER (MOTORENBAUER) -->
+    <section id="viewBuilder" class="view-section builder-layout">
+      <!-- Top Action & Template Bar -->
+      <div class="panel builder-topbar">
+        <div class="builder-template-bar">
+          <label for="bldTemplateSelect" class="control-label">Vorlage laden / umbauen:</label>
+          <select id="bldTemplateSelect" class="ecu-select"></select>
+          <button id="btnBldLoadTemplate" class="btn btn-secondary btn-sm">Laden</button>
+          <button id="btnBldLoadActive" class="btn btn-ghost btn-sm">Aktuellen Motor übernehmen</button>
+          <button id="btnBldNewScratch" class="btn btn-ghost btn-sm">✨ Neu von Grund auf</button>
+        </div>
+        <div class="builder-actions-bar">
+          <button id="btnBldApply" class="btn btn-primary btn-sm">⚡ Motor simulieren</button>
+          <button id="btnBldSave" class="btn btn-accent btn-sm">💾 Als eigenen Motor speichern</button>
+          <button id="btnBldExport" class="btn btn-ghost btn-sm">Export JSON</button>
+          <label class="btn btn-ghost btn-sm" style="display:inline-flex;align-items:center;">
+            Import
+            <input id="bldImportInput" type="file" accept=".json" hidden />
+          </label>
+          <button id="btnBldRev" class="btn btn-rev btn-sm">GAS TESTEN [W]</button>
+        </div>
+      </div>
+
+      <div class="builder-grid">
+        <!-- Column 1: Architecture & Geometry (Hubraum, Bohrung, Hub, Pleuel) -->
+        <div class="panel builder-col">
+          <div class="panel-header">
+            <h2>1. Bauart &amp; Hubraum-Geometrie</h2>
+          </div>
+
+          <div class="builder-form-group">
+            <label for="bldName">Eigener Motorname</label>
+            <input id="bldName" type="text" class="builder-text-input" value="Mein Custom-Motor" maxlength="40" />
+          </div>
+
+          <div class="builder-two-col">
+            <div class="builder-form-group">
+              <label for="bldType">Bauform</label>
+              <select id="bldType" class="ecu-select">
+                <option value="inline">Reihenmotor (Inline)</option>
+                <option value="v">V-Motor</option>
+                <option value="w">W-Motor</option>
+                <option value="boxer">Boxermotor (180°)</option>
+                <option value="radial">Sternmotor (Radial)</option>
+                <option value="rotary">Kreiskolben (Wankel)</option>
+              </select>
+            </div>
+
+            <div class="builder-form-group">
+              <label for="bldFuel">Kraftstoffprinzip</label>
+              <select id="bldFuel" class="ecu-select">
+                <option value="gasoline">Benzin (Otto)</option>
+                <option value="diesel">Diesel (Selbstzünder)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="builder-two-col">
+            <div class="builder-form-group">
+              <label for="bldCycle">Arbeitsverfahren</label>
+              <select id="bldCycle" class="ecu-select">
+                <option value="4">4-Takt (720°)</option>
+                <option value="2">2-Takt (360°)</option>
+              </select>
+            </div>
+
+            <div class="builder-form-group">
+              <div class="slider-header">
+                <label for="bldCylinders">Zylinder / Rotoren</label>
+                <span id="bldCylindersVal">4</span>
+              </div>
+              <input id="bldCylinders" type="range" min="1" max="16" step="1" value="4" />
+            </div>
+          </div>
+
+          <div class="tuning-item" id="bldBankAngleWrap">
+            <div class="slider-header">
+              <label for="bldBankAngle">Bankwinkel (V / W)</label>
+              <span id="bldBankAngleVal">90°</span>
+            </div>
+            <input id="bldBankAngle" type="range" min="15" max="120" step="5" value="90" />
+          </div>
+
+          <div class="builder-divider"></div>
+
+          <div class="tuning-item highlight-box">
+            <div class="slider-header">
+              <label for="bldDisplacement">Gesamt-Hubraum (Direkt-Skalierung)</label>
+              <span id="bldDisplacementVal">2.00 L (1998 cc)</span>
+            </div>
+            <input id="bldDisplacement" type="range" min="50" max="20000" step="25" value="2000" />
+          </div>
+
+          <div class="builder-two-col">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldBore">Bohrung</label>
+                <span id="bldBoreVal">86.0 mm</span>
+              </div>
+              <input id="bldBore" type="range" min="36" max="165" step="0.5" value="86" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldStroke">Kolbenhub</label>
+                <span id="bldStrokeVal">86.0 mm</span>
+              </div>
+              <input id="bldStroke" type="range" min="36" max="180" step="0.5" value="86" />
+            </div>
+          </div>
+
+          <div class="builder-two-col">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldRod">Pleuellänge</label>
+                <span id="bldRodVal">144 mm</span>
+              </div>
+              <input id="bldRod" type="range" min="75" max="310" step="1" value="144" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldComp">Verdichtung</label>
+                <span id="bldCompVal">11.5:1</span>
+              </div>
+              <input id="bldComp" type="range" min="6.5" max="22.0" step="0.1" value="11.5" />
+            </div>
+          </div>
+
+          <div class="tuning-item">
+            <div class="slider-header">
+              <label for="bldInertia">Schwungmasse</label>
+              <span id="bldInertiaVal">0.16 kg·m²</span>
+            </div>
+            <input id="bldInertia" type="range" min="0.02" max="2.40" step="0.01" value="0.16" />
+          </div>
+        </div>
+
+        <!-- Column 2: Crankshaft, Firing Order & Live Phase Diagram -->
+        <div class="panel builder-col">
+          <div class="panel-header">
+            <h2>2. Kurbelwelle &amp; Zündfolge</h2>
+            <select id="bldCrankPattern" class="ecu-select">
+              <option value="even">Gleichmäßig (Even-Fire)</option>
+              <option value="crossplane">Cross-Plane (90° V8-Blubbern)</option>
+              <option value="flatplane">Flat-Plane (180° Racing)</option>
+              <option value="uneven">Big-Bang / Ungleichmäßig</option>
+              <option value="custom">Manuell bearbeiten</option>
+            </select>
+          </div>
+
+          <div class="crank-diagram-wrap">
+            <canvas id="bldCrankCanvas"></canvas>
+          </div>
+
+          <div class="builder-subhead">
+            <span>Zündwinkel je Zylinder (Grad im Arbeitszyklus)</span>
+            <button id="btnBldEvenFiring" class="btn btn-ghost btn-sm">Gleichmäßig verteilen</button>
+          </div>
+          <div id="bldFiringGrid" class="firing-grid"></div>
+        </div>
+
+        <!-- Column 3: Performance, Acoustics & Live Summary -->
+        <div class="panel builder-col">
+          <div class="panel-header">
+            <h2>3. Leistung, Drehzahl &amp; Klang</h2>
+            <button id="btnBldAutoTorque" class="btn btn-accent btn-sm" title="Drehmoment realistisch aus Hubraum, Verdichtung und Kraftstoff berechnen">Drehmoment berechnen</button>
+          </div>
+
+          <div class="builder-two-col">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldIdle">Leerlaufdrehzahl</label>
+                <span id="bldIdleVal">850 U/min</span>
+              </div>
+              <input id="bldIdle" type="range" min="400" max="2800" step="20" value="850" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldRedline">Max. Drehzahl</label>
+                <span id="bldRedlineVal">8200 U/min</span>
+              </div>
+              <input id="bldRedline" type="range" min="2000" max="16000" step="100" value="8200" />
+            </div>
+          </div>
+
+          <div class="builder-two-col">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldTorque">Spitzendrehmoment</label>
+                <span id="bldTorqueVal">225 Nm</span>
+              </div>
+              <input id="bldTorque" type="range" min="5" max="3500" step="5" value="225" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldTorquePeak">Drehmoment-Peak</label>
+                <span id="bldTorquePeakVal">6200 U/min</span>
+              </div>
+              <input id="bldTorquePeak" type="range" min="1000" max="13500" step="100" value="6200" />
+            </div>
+          </div>
+
+          <div class="builder-two-col">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldCam">Nockenwelle</label>
+                <span id="bldCamVal">35 %</span>
+              </div>
+              <input id="bldCam" type="range" min="5" max="85" step="1" value="35" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldResHz">Auspuff-Resonanz</label>
+                <span id="bldResHzVal">145 Hz</span>
+              </div>
+              <input id="bldResHz" type="range" min="45" max="340" step="5" value="145" />
+            </div>
+          </div>
+
+          <div class="builder-two-col">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldBass">Bass-Anteil</label>
+                <span id="bldBassVal">72 %</span>
+              </div>
+              <input id="bldBass" type="range" min="20" max="100" step="1" value="72" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldRasp">Schärfe / Rasp</label>
+                <span id="bldRaspVal">55 %</span>
+              </div>
+              <input id="bldRasp" type="range" min="10" max="100" step="1" value="55" />
+            </div>
+          </div>
+
+          <div class="builder-two-col">
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldMech">Mechanik-Geräusch</label>
+                <span id="bldMechVal">35 %</span>
+              </div>
+              <input id="bldMech" type="range" min="10" max="100" step="1" value="35" />
+            </div>
+
+            <div class="tuning-item">
+              <div class="slider-header">
+                <label for="bldUelMs">Bank-Phasenversatz</label>
+                <span id="bldUelMsVal">0.0 ms</span>
+              </div>
+              <input id="bldUelMs" type="range" min="0" max="8.0" step="0.2" value="0" />
+            </div>
+          </div>
+
+          <div class="builder-summary-card">
+            <h3>Live-Kalkulation</h3>
+            <div id="bldSummaryGrid" class="specs-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: OBD-II DIAGNOSTICS & COMPONENT DAMAGE -->
+    <section id="viewObd" class="view-section obd-layout">
+      <div class="panel obd-topbar">
+        <div class="obd-status-strip">
+          <div class="ecu-stat"><span>Protokoll</span><strong>ISO 15765-4 CAN (11/500)</strong></div>
+          <div class="ecu-stat"><span>Motorkontrollleuchte (MKL)</span><strong id="obdMilState">AUS (Bereit)</strong></div>
+          <div class="ecu-stat"><span>Gespeicherte Fehler</span><strong id="obdDtcCount">0 Codes</strong></div>
+          <div class="ecu-stat"><span>Motor-Gesamtzustand</span><strong id="obdEngineState">100 % OK</strong></div>
+          <div class="ecu-stat"><span>Letzter Scan</span><strong id="obdLastScan">Live</strong></div>
+        </div>
+        <div class="ecu-io-actions">
+          <button id="btnObdDamageToggle" class="btn btn-secondary dmg-on">💥 Schäden &amp; Verschleiß: EIN</button>
+          <button id="btnObdScan" class="btn btn-accent btn-sm">🔍 Fehlerspeicher auslesen</button>
+          <button id="btnObdClear" class="btn btn-secondary btn-sm">🧹 Fehler löschen</button>
+          <button id="btnObdRepairAll" class="btn btn-primary btn-sm">🔧 Alles reparieren (100 %)</button>
+          <button id="btnObdRev" class="btn btn-rev btn-sm">GAS [W]</button>
+        </div>
+      </div>
+
+      <div class="obd-grid">
+        <!-- Left: DTCs & Readiness -->
+        <div class="panel obd-dtc-panel">
+          <div class="panel-header">
+            <h2>OBD-II Fehlercodes (DTCs &amp; Freeze-Frame)</h2>
+            <span class="badge" id="obdScanBadge">CAN-Bus Verbunden</span>
+          </div>
+          <div id="obdDtcList" class="obd-dtc-list"></div>
+
+          <div class="panel-header" style="margin-top:8px;">
+            <h2>Readiness-Monitore &amp; Live-PIDs</h2>
+          </div>
+          <div id="obdReadinessGrid" class="obd-readiness-grid"></div>
+          <div id="obdLivePids" class="obd-live-pids"></div>
+        </div>
+
+        <!-- Right: Subsystem Health & Wear -->
+        <div class="panel obd-health-panel">
+          <div class="panel-header">
+            <h2>Baugruppen-Zustand &amp; Verschleiß</h2>
+            <span class="badge" id="obdDamageModeBadge">Schäden AKTIV</span>
+          </div>
+          <p class="obd-hint">Überboost, starkes Motorklopfen, Ventilflattern oberhalb des Federlimits, Überhitzung oder Katalysator-Schmelze beschädigen Baugruppen real. Oben oder in der Topbar jederzeit an-/abschaltbar.</p>
+          <div id="obdHealthGrid" class="obd-health-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="statusbar">
+      <span>Steuerung: <strong>[E]</strong> Start/Stop</span>
+      <span><strong>[K]</strong> Kraftstoff</span>
+      <span><strong>[W / Leertaste]</strong> Gas</span>
+      <span><strong>[S]</strong> Bremse</span>
+      <span><strong>[C]</strong> Kupplung</span>
+      <span><strong>[R / Q]</strong> Hoch/Runter</span>
+      <span><strong>[0 / N, 1–8]</strong> Gang</span>
+      <span><strong>[L]</strong> Launch Control</span>
+      <span><strong>[D]</strong> Prüfstand</span>
+      <span><strong>[M]</strong> Ton</span>
+    </footer>
+  </div>
+
+  <script defer src="js/presets.js"></script>
+  <script defer src="js/parts.js"></script>
+  <script defer src="js/obd2.js"></script>
+  <script defer src="js/physics.js"></script>
+  <script defer src="js/audio-dsp.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/workshop-ecu.js"></script>
+  <script defer src="js/builder.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1126 @@
+(function (global) {
+  'use strict';
+
+  const EngineSim = global.EngineSim;
+
+  function initApp() {
+    const savedCustom = EngineSim.CustomEngineBuilder ? EngineSim.CustomEngineBuilder.loadSavedEngines() : [];
+    for (const ce of savedCustom) {
+      if (!EngineSim.PRESETS.some((p) => p.id === ce.id)) {
+        EngineSim.PRESETS.push(ce);
+      }
+    }
+
+    const presets = EngineSim.PRESETS;
+    const physics = new EngineSim.EnginePhysics(presets[0]);
+    const audio = new EngineSim.EngineAudio();
+
+    const cutawayCanvas = document.getElementById('cutawayCanvas');
+    const cutawayRenderer = new EngineSim.EngineRenderer(cutawayCanvas);
+    const gaugeRenderer = new EngineSim.GaugeRenderer(document.getElementById('gaugeCanvas'));
+    const dynoRenderer = new EngineSim.DynoRenderer(document.getElementById('dynoCanvas'));
+    const scopeRenderer = new EngineSim.ScopeRenderer(document.getElementById('scopeCanvas'));
+
+    // Navigation & Views
+    const mainNav = document.getElementById('mainNav');
+    const views = {
+      cockpit: document.getElementById('viewCockpit'),
+      builder: document.getElementById('viewBuilder'),
+      workshop: document.getElementById('viewWorkshop'),
+      ecu: document.getElementById('viewEcu'),
+      obd: document.getElementById('viewObd')
+    };
+    let activeView = 'cockpit';
+
+    function switchView(viewName) {
+      activeView = viewName;
+      Object.entries(views).forEach(([key, el]) => {
+        if (el) el.classList.toggle('active', key === viewName);
+      });
+      Array.from(mainNav.querySelectorAll('.nav-tab')).forEach((tab) => {
+        tab.classList.toggle('active', tab.dataset.view === viewName);
+      });
+      if (viewName === 'builder' && builder) {
+        builder.refreshTemplates();
+        builder.syncUI();
+      }
+      if (viewName === 'workshop') workshopEcu.renderWorkshop();
+      if (viewName === 'ecu') {
+        workshopEcu.renderEcuTable();
+        workshopEcu.renderEcuStrategies();
+      }
+      if (viewName === 'obd' && obdController) {
+        obdController.renderAll();
+      }
+    }
+
+    mainNav.addEventListener('click', (e) => {
+      const tab = e.target.closest('.nav-tab');
+      if (tab) switchView(tab.dataset.view);
+    });
+
+    // DOM elements
+    const presetListEl = document.getElementById('presetList');
+    const presetCatFilter = document.getElementById('presetCatFilter');
+    const specsGridEl = document.getElementById('specsGrid');
+    const btnFuelToggle = document.getElementById('btnFuelToggle');
+    const btnIgnition = document.getElementById('btnIgnition');
+    const btnStarter = document.getElementById('btnStarter');
+    const btnMute = document.getElementById('btnMute');
+    const sliderVolume = document.getElementById('sliderVolume');
+    const sliderThrottle = document.getElementById('sliderThrottle');
+    const btnRevHold = document.getElementById('btnRevHold');
+    const btnLaunchHold = document.getElementById('btnLaunchHold');
+    const btnWorkshopRev = document.getElementById('btnWorkshopRev');
+    const btnWorkshopBack = document.getElementById('btnWorkshopBack');
+    const btnEcuRev = document.getElementById('btnEcuRev');
+    const btnEcuLaunch = document.getElementById('btnEcuLaunch');
+    const btnObdRev = document.getElementById('btnObdRev');
+    const btnGoWorkshop = document.getElementById('btnGoWorkshop');
+    const btnGoEcu = document.getElementById('btnGoEcu');
+    const btnEditCurrentEngine = document.getElementById('btnEditCurrentEngine');
+    const btnBldRev = document.getElementById('btnBldRev');
+    const btnHardwareEdit = document.getElementById('btnHardwareEdit');
+    const installedPartsList = document.getElementById('installedPartsList');
+
+    const valThrottlePct = document.getElementById('valThrottlePct');
+    const btnDynoSweep = document.getElementById('btnDynoSweep');
+    const btnDynoSave = document.getElementById('btnDynoSave');
+    const btnDynoClear = document.getElementById('btnDynoClear');
+    const sliderSlowMo = document.getElementById('sliderSlowMo');
+    const valSlowMo = document.getElementById('valSlowMo');
+    const slowMoPresets = document.getElementById('slowMoPresets');
+    const audioModeBadge = document.getElementById('audioModeBadge');
+    const gearButtons = document.getElementById('gearButtons');
+    const quickTransSelect = document.getElementById('quickTransSelect');
+    const btnAutoShift = document.getElementById('btnAutoShift');
+    const btnShiftDown = document.getElementById('btnShiftDown');
+    const btnShiftUp = document.getElementById('btnShiftUp');
+    const btnClutchHold = document.getElementById('btnClutchHold');
+    const btnBrakeHold = document.getElementById('btnBrakeHold');
+    const shiftLights = Array.from(document.querySelectorAll('#shiftLights span'));
+
+    // Telemetry elements
+    const valPower = document.getElementById('valPower');
+    const valPowerKw = document.getElementById('valPowerKw');
+    const valTorque = document.getElementById('valTorque');
+    const valTorquePeak = document.getElementById('valTorquePeak');
+    const valSpeed = document.getElementById('valSpeed');
+    const valGearSub = document.getElementById('valGearSub');
+    const valTopSpeed = document.getElementById('valTopSpeed');
+    const speedBarFill = document.getElementById('speedBarFill');
+    const valBoost = document.getElementById('valBoost');
+    const valMap = document.getElementById('valMap');
+    const valAfr = document.getElementById('valAfr');
+    const valTemp = document.getElementById('valTemp');
+
+    // Quick Tuning elements
+    const tuneRedline = document.getElementById('tuneRedline');
+    const tuneRedlineVal = document.getElementById('tuneRedlineVal');
+    const tuneBoost = document.getElementById('tuneBoost');
+    const tuneBoostVal = document.getElementById('tuneBoostVal');
+    const tuneExhaust = document.getElementById('tuneExhaust');
+    const tuneExhaustVal = document.getElementById('tuneExhaustVal');
+    const tuneCrackle = document.getElementById('tuneCrackle');
+    const tuneCrackleLabel = document.getElementById('tuneCrackleLabel');
+    const tuneCrackleVal = document.getElementById('tuneCrackleVal');
+    const tuneBrake = document.getElementById('tuneBrake');
+    const tuneBrakeVal = document.getElementById('tuneBrakeVal');
+    const limiterToggle = document.getElementById('limiterToggle');
+    const limiterHardBtn = document.getElementById('limiterHardBtn');
+    const btnResetTuning = document.getElementById('btnResetTuning');
+
+    let revHoldActive = false;
+    let launchHoldActive = false;
+    let clutchHoldActive = false;
+    let brakeHoldActive = false;
+    let baseThrottle = 0;
+    let topSpeedKmh = 0;
+
+    function ensureAudioStarted() {
+      if (!audio.ready) {
+        audio.init().then(() => {
+          updateAudioBadge();
+        });
+      } else {
+        audio.resumeSync();
+        updateAudioBadge();
+      }
+    }
+
+    function updateAudioBadge() {
+      if (audio.muted) {
+        audioModeBadge.textContent = 'Stumm';
+        return;
+      }
+      if (!audio.ready) {
+        audioModeBadge.textContent = 'Klicken für Audio';
+        return;
+      }
+      if (audio.ctx && audio.ctx.state === 'suspended') {
+        audioModeBadge.textContent = 'Audio pausiert (Klicken)';
+        return;
+      }
+      audioModeBadge.textContent = audio.mode === 'worklet' ? 'AudioWorklet DSP' : 'WebAudio DSP';
+    }
+
+    window.addEventListener('pointerdown', () => {
+      ensureAudioStarted();
+    });
+
+    const workshopEcu = new EngineSim.WorkshopECUController(physics, {
+      onHardwareChanged: () => {
+        renderSpecs();
+        renderInstalledPartsList();
+        syncTuningUI();
+        buildGearButtons();
+        syncTransmissionUI();
+      },
+      onSyncQuickTuning: () => {
+        syncTuningUI();
+      }
+    });
+
+    const obdController = EngineSim.EngineOBDController
+      ? new EngineSim.EngineOBDController(physics, {
+          onOpenObd: () => switchView('obd'),
+          onStateChanged: () => {
+            updateIgnitionUI();
+            renderInstalledPartsList();
+            workshopEcu.renderBuildHealth();
+          }
+        })
+      : null;
+
+    const builder = new EngineSim.CustomEngineBuilder(physics, {
+      onApplyCustomEngine: (builtPreset, goCockpit) => {
+        selectPreset(builtPreset);
+        populateCategoryFilter();
+        renderPresetList();
+        if (goCockpit) switchView('cockpit');
+      }
+    });
+
+    if (btnEditCurrentEngine) {
+      btnEditCurrentEngine.addEventListener('click', () => {
+        builder.loadFromPreset(physics.preset);
+        switchView('builder');
+      });
+    }
+
+    if (btnHardwareEdit) {
+      btnHardwareEdit.addEventListener('click', () => switchView('workshop'));
+    }
+
+    function renderInstalledPartsList() {
+      if (!installedPartsList) return;
+      const parts = physics.parts;
+      const hw = physics.hw;
+      const getOpt = (slot) => EngineSim.findPartOption(slot, parts[slot]);
+
+      const rows = [
+        {
+          cat: 'Turbolader',
+          group: 'turbo',
+          name: getOpt('turboCharger').name,
+          badge: hw.hasTurbo ? `${getOpt('turboCharger').badge} • ${physics.boostBar.toFixed(2)} bar` : getOpt('turboCharger').badge,
+          cls: hw.hasTurbo ? 'boosted' : '',
+          liveId: 'badgeTurboRow'
+        },
+        {
+          cat: 'Kompressor',
+          group: 'supercharger',
+          name: getOpt('superCharger').name,
+          badge: hw.hasSuper ? getOpt('superCharger').badge : 'Ohne SC',
+          cls: hw.hasSuper ? 'boosted' : '',
+          liveId: 'badgeSuperRow'
+        },
+        {
+          cat: 'Ladeluftkühler',
+          group: 'intercooling',
+          name: getOpt('intercooler').name,
+          badge: getOpt('intercooler').badge,
+          cls: (hw.hasTurbo || hw.hasSuper) && parts.intercooler === 'none' ? 'warn' : ''
+        },
+        {
+          cat: 'Ansaugung',
+          group: 'intake',
+          name: `${getOpt('airFilter').badge} • ${getOpt('intakeManifold').badge}`,
+          badge: getOpt('throttleBody').badge,
+          cls: ''
+        },
+        {
+          cat: hw.isCarbureted ? 'Vergaser & Düsen' : 'Einspritzdüsen',
+          group: 'fuel',
+          name: hw.isCarbureted
+            ? `${getOpt('carbSystem').name} • #${physics.ecu.carb.mainJet} HD`
+            : `${getOpt('injectors').name} • ${getOpt('fuelPump').badge}`,
+          badge: hw.isCarbureted ? `${hw.venturiMm}mm • #${physics.ecu.carb.pilotJet}LD` : `IDC ${Math.round(physics.injectorDutyPct)}%`,
+          cls: !hw.isCarbureted && (physics.injectorDutyPct > 92 || physics.fuelStarved) ? 'warn' : '',
+          liveId: 'badgeIdcRow'
+        },
+        {
+          cat: 'Kraftstoff',
+          group: 'fuel',
+          name: getOpt('fuelType').name,
+          badge: hw.isCarbureted ? getOpt('fuelPump').badge : getOpt('fuelRegulator').badge,
+          cls: ''
+        },
+        {
+          cat: 'Kopf & Block',
+          group: 'internals',
+          name: `${hw.headBadge || 'DOHC'} • ${hw.blockBadge || 'Alu'} • ${getOpt('camshaft').badge}`,
+          badge: `${hw.vvlBadge || 'Fix'} • ${hw.safeRpmLimit}`,
+          cls: physics.ecu.revLimiterRpm > hw.safeRpmLimit ? 'warn' : ''
+        },
+        {
+          cat: 'Zündung & NOS',
+          group: 'ignition',
+          name: `${getOpt('ignitionSystem').name}${hw.nosPs > 0 ? ` • ${getOpt('nitrous').badge}` : ''}`,
+          badge: hw.nosPs > 0 ? `NOS +${hw.nosPs} PS` : `${physics.currentTimingDeg.toFixed(0)}° v.OT`,
+          cls: hw.nosPs > 0 ? 'boosted' : physics.knockLevel > 0.2 ? 'warn' : '',
+          liveId: 'badgeIgnRow'
+        },
+        {
+          cat: 'Kühlung & Öl',
+          group: 'coolingOil',
+          name: `${getOpt('coolingSystem').badge} • ${getOpt('oilSystem').badge}`,
+          badge: `${Math.round(physics.oilTempC)}°C Öl`,
+          cls: ''
+        },
+        {
+          cat: 'Abgasanlage',
+          group: 'exhaust',
+          name: `${getOpt('header').badge} • ${getOpt('downpipe').badge}`,
+          badge: getOpt('muffler').badge,
+          cls: ''
+        },
+        {
+          cat: 'Getriebe & Diff',
+          group: 'drivetrain',
+          name: `${getOpt('transmission').name}`,
+          badge: `${getOpt('finalDrive').badge}`,
+          cls: ''
+        }
+      ];
+
+      installedPartsList.innerHTML = rows
+        .map(
+          (r) => `
+          <button class="installed-row" data-group="${r.group}" title="Klicken zum Umbauen">
+            <div class="installed-row-left">
+              <span class="installed-cat">${r.cat}:</span>
+              <span class="installed-name">${r.name}</span>
+            </div>
+            <span class="installed-badge ${r.cls}" ${r.liveId ? `id="${r.liveId}"` : ''}>${r.badge}</span>
+          </button>`
+        )
+        .join('');
+
+      installedPartsList.querySelectorAll('.installed-row').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          workshopEcu.setCategory(btn.dataset.group);
+          switchView('workshop');
+        });
+      });
+    }
+
+    function populateQuickTransSelect() {
+      const cat = EngineSim.PART_CATEGORIES.find((c) => c.groupId === 'drivetrain');
+      const slot = cat && cat.slots.find((s) => s.slotId === 'transmission');
+      if (!slot || !quickTransSelect) return;
+      quickTransSelect.innerHTML = slot.options
+        .map((o) => `<option value="${o.id}">${o.name}</option>`)
+        .join('');
+    }
+
+    function buildGearButtons() {
+      const trans = physics.hw && physics.hw.transmission;
+      const maxG = physics.getMaxGear();
+      const isCvt = trans && trans.kind === 'cvt';
+      let html = '<button data-gear="0" class="gear-btn">N</button>';
+      for (let g = 1; g <= maxG; g++) {
+        html += `<button data-gear="${g}" class="gear-btn">${isCvt ? 'D' : g}</button>`;
+      }
+      gearButtons.innerHTML = html;
+      updateGearUI();
+    }
+
+    function syncTransmissionUI() {
+      if (quickTransSelect) {
+        quickTransSelect.value = physics.parts.transmission;
+      }
+      if (btnAutoShift) {
+        btnAutoShift.textContent = physics.autoShift ? 'Automatik: EIN' : 'Manuell';
+        btnAutoShift.classList.toggle('btn-accent', physics.autoShift);
+        btnAutoShift.classList.toggle('btn-ghost', !physics.autoShift);
+      }
+    }
+
+    // Cutaway canvas hotspot click & hover
+    cutawayCanvas.addEventListener('mousemove', (e) => {
+      const rect = cutawayCanvas.getBoundingClientRect();
+      const hit = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
+      cutawayCanvas.style.cursor = hit ? 'pointer' : 'default';
+    });
+
+    cutawayCanvas.addEventListener('click', (e) => {
+      const rect = cutawayCanvas.getBoundingClientRect();
+      const hit = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit) {
+        workshopEcu.setCategory(hit.groupId);
+        switchView('workshop');
+      }
+    });
+
+    btnGoWorkshop.addEventListener('click', () => switchView('workshop'));
+    btnGoEcu.addEventListener('click', () => switchView('ecu'));
+    btnWorkshopBack.addEventListener('click', () => switchView('cockpit'));
+
+    function populateCategoryFilter() {
+      if (!presetCatFilter) return;
+      const order = EngineSim.CATEGORY_ORDER || [];
+      let html = '<option value="all">Alle Kategorien (nach Hubraum)</option>';
+      for (const cat of order) {
+        const count = presets.filter((p) => p.category === cat).length;
+        if (count > 0) {
+          html += `<option value="${cat}">${cat} (${count})</option>`;
+        }
+      }
+      presetCatFilter.innerHTML = html;
+      presetCatFilter.addEventListener('change', renderPresetList);
+    }
+
+    function formatDispBadge(liters) {
+      if (liters < 0.99) return `${Math.round(liters * 1000)} cc`;
+      return `${liters.toFixed(2)} L`;
+    }
+
+    function renderPresetList() {
+      presetListEl.innerHTML = '';
+      const filterCat = presetCatFilter ? presetCatFilter.value : 'all';
+      const order = EngineSim.CATEGORY_ORDER || [];
+      const categories = filterCat === 'all' ? order : [filterCat];
+
+      let shownCount = 0;
+      for (const cat of categories) {
+        const items = presets
+          .filter((p) => p.category === cat)
+          .slice()
+          .sort((a, b) => EngineSim.getPresetDisplacementLiters(a) - EngineSim.getPresetDisplacementLiters(b));
+
+        if (items.length === 0) continue;
+        shownCount += items.length;
+
+        const minDisp = formatDispBadge(EngineSim.getPresetDisplacementLiters(items[0]));
+        const maxDisp = formatDispBadge(EngineSim.getPresetDisplacementLiters(items[items.length - 1]));
+        const rangeTxt = items.length > 1 ? `${minDisp} – ${maxDisp}` : minDisp;
+
+        const groupHeader = document.createElement('div');
+        groupHeader.className = 'preset-group-header';
+        groupHeader.innerHTML = `<span>${cat}</span><span class="preset-group-range">${rangeTxt}</span>`;
+        presetListEl.appendChild(groupHeader);
+
+        for (const p of items) {
+          const dispL = EngineSim.getPresetDisplacementLiters(p);
+          const btn = document.createElement('button');
+          btn.className = 'preset-item' + (p.id === physics.preset.id ? ' active' : '');
+          const cylText = p.type === 'rotary' ? `${p.cylinders}-Rotor` : `${p.cylinders}-Zyl`;
+          const strokeTag = p.isTwoStroke ? '2-Takt' : p.fuelType === 'diesel' ? 'Diesel' : '4-Takt';
+          const aspText = p.aspiration === 'turbo' ? 'Turbo' : p.aspiration === 'supercharger' ? 'Kompressor' : 'Sauger';
+          const delHtml = p.isCustom ? '<span class="preset-del" title="Eigenen Motor löschen">✕</span>' : '';
+          btn.innerHTML = `
+            <div class="preset-top">
+              <span class="preset-name">${p.name}</span>
+              <span style="display:flex;align-items:center;gap:4px;">
+                <span class="preset-cat">${formatDispBadge(dispL)}</span>
+                ${delHtml}
+              </span>
+            </div>
+            <div class="preset-meta">${cylText} ${strokeTag} • ${aspText} • Max ${p.redlineRpm} U/min</div>
+          `;
+          btn.addEventListener('click', (e) => {
+            if (e.target.closest('.preset-del')) {
+              e.stopPropagation();
+              EngineSim.CustomEngineBuilder.removeSavedEngine(p.id);
+              populateCategoryFilter();
+              renderPresetList();
+              builder.refreshTemplates();
+              return;
+            }
+            selectPreset(p);
+          });
+          presetListEl.appendChild(btn);
+        }
+      }
+      document.getElementById('presetCountBadge').textContent = String(shownCount);
+    }
+
+    function renderSpecs() {
+      const p = physics.preset;
+      const hw = physics.hw;
+      const tcOpt = EngineSim.findPartOption('turboCharger', physics.parts.turboCharger);
+      const scOpt = EngineSim.findPartOption('superCharger', physics.parts.superCharger);
+      const fuelOpt = EngineSim.findPartOption('fuelType', physics.parts.fuelType);
+      const injOpt = EngineSim.findPartOption('injectors', physics.parts.injectors);
+      const boostLabel =
+        hw.hasTurbo && hw.hasSuper
+          ? `${tcOpt.badge} + ${scOpt.badge}`
+          : hw.hasTurbo
+          ? tcOpt.badge
+          : hw.hasSuper
+          ? scOpt.badge
+          : 'Serie NA';
+
+      const rows = [
+        ['Hubraum', `${physics.getDisplacementLiters()} Liter`],
+        ['Bauart', `${p.category} (${p.type === 'rotary' ? p.cylinders + ' Scheiben' : p.cylinders + ' Zyl.'})`],
+        ['Bohrung × Hub', `${p.boreMm} × ${p.strokeMm} mm`],
+        ['Verdichtung', `${hw.compressionRatio.toFixed(1)}:1`],
+        ['Aufladung', boostLabel],
+        ['Kraftstoff', fuelOpt.badge],
+        [
+          hw.isCarbureted ? 'Vergaser-Bedüsung' : 'Einspritzdüsen',
+          hw.isCarbureted ? `#${physics.ecu.carb.mainJet} HD / #${physics.ecu.carb.pilotJet} LD` : `${injOpt.badge}`
+        ],
+        ['Ventiltrieb-Limit', `${hw.safeRpmLimit} U/min`]
+      ];
+      specsGridEl.innerHTML = rows
+        .map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`)
+        .join('');
+    }
+
+    function syncTuningUI() {
+      const ecu = physics.ecu;
+      const hw = physics.hw;
+      const isDiesel = physics.preset.fuelType === 'diesel';
+      const hasBooster = hw.hasTurbo || hw.hasSuper;
+
+      // 1. Redline adapts to engine idle & installed valve springs
+      const minRedline = Math.max(1200, Math.round((physics.preset.idleRpm + 600) / 100) * 100);
+      const maxRedline = Math.max(hw.safeRpmLimit + 1500, physics.preset.maxRpm + 1000);
+      tuneRedline.min = minRedline;
+      tuneRedline.max = maxRedline;
+      tuneRedline.value = ecu.revLimiterRpm;
+      const overValves = ecu.revLimiterRpm > hw.safeRpmLimit;
+      tuneRedlineVal.textContent = overValves ? `${ecu.revLimiterRpm} U/min ⚠` : `${ecu.revLimiterRpm} U/min`;
+      tuneRedlineVal.style.color = overValves ? '#f59e0b' : '';
+
+      // 2. Boost slider ONLY enabled when Turbo or Supercharger is installed
+      const boostWrap = tuneBoost.closest('.tuning-item');
+      const maxAllowBoost = Number((hw.hardwareMaxBoostBar + (ecu.overboostAllow || 0)).toFixed(2));
+      if (hasBooster) {
+        tuneBoost.disabled = false;
+        if (boostWrap) boostWrap.classList.remove('disabled');
+        tuneBoost.max = maxAllowBoost;
+        const boostVal = Math.min(maxAllowBoost, physics.tuning.maxBoostBar);
+        physics.tuning.maxBoostBar = boostVal;
+        tuneBoost.value = boostVal;
+        tuneBoostVal.textContent = `${boostVal.toFixed(2)} / ${maxAllowBoost.toFixed(2)} bar`;
+      } else {
+        tuneBoost.disabled = true;
+        if (boostWrap) boostWrap.classList.add('disabled');
+        tuneBoost.max = 3.0;
+        tuneBoost.value = 0;
+        physics.tuning.maxBoostBar = 0;
+        tuneBoostVal.textContent = 'Kein Lader verbaut';
+      }
+
+      // 3. Exhaust openness constrained by installed muffler/downpipe
+      const minExhaustPct = Math.round(Math.max(20, (hw.exhaustOpenness - 0.25) * 100));
+      tuneExhaust.min = minExhaustPct;
+      tuneExhaust.max = 100;
+      const curExhPct = Math.max(minExhaustPct, Math.round(hw.exhaustOpenness * 100));
+      tuneExhaust.value = curExhPct;
+      tuneExhaustVal.textContent = `${curExhPct} %`;
+
+      // 4. Engine-adaptive 4th Quick-Tuning slider: Rolling Coal (Diesel) vs Crackle (Spark/2T/Rotary)
+      const crackleWrap = tuneCrackle.closest('.tuning-item');
+      const family = physics.getEngineFamily();
+      const isDieselFamily = family === 'diesel';
+      if (crackleWrap) crackleWrap.classList.remove('disabled');
+      tuneCrackle.disabled = false;
+
+      if (isDieselFamily) {
+        if (tuneCrackleLabel) tuneCrackleLabel.textContent = 'Rolling Coal (Schwarzer Ruß)';
+        const coalPct = ecu.diesel && ecu.diesel.rollingCoal ? Math.round(ecu.diesel.smokeIntensity * 100) : 0;
+        tuneCrackle.value = coalPct;
+        tuneCrackleVal.textContent = coalPct > 0 ? `${coalPct} %` : 'Aus';
+      } else {
+        if (tuneCrackleLabel) {
+          tuneCrackleLabel.textContent =
+            family === 'twostroke'
+              ? '2T-Reso Knallen & Gemisch'
+              : 'Schubknallen (Pops & Bangs)';
+        }
+        tuneCrackle.value = Math.round(ecu.overrun.crackleIntensity * 100);
+        tuneCrackleVal.textContent = `${Math.round(ecu.overrun.crackleIntensity * 100)} %`;
+      }
+
+      tuneBrake.value = Math.round(physics.tuning.dynoBrakeLoad * 100);
+      tuneBrakeVal.textContent = `${Math.round(physics.tuning.dynoBrakeLoad * 100)} %`;
+
+      // 5. Limiter type: Diesel enables Popcorn Hardcut vs Soft; Spark uses Hart (Zündung) vs Weich
+      if (limiterHardBtn) {
+        limiterHardBtn.textContent = isDieselFamily ? 'Popcorn (Hardcut)' : 'Hart (Zündung)';
+        limiterHardBtn.disabled = false;
+        limiterHardBtn.style.opacity = '1';
+      }
+      Array.from(limiterToggle.querySelectorAll('.seg-btn')).forEach((b) => {
+        b.classList.toggle('active', b.dataset.type === (ecu.revLimiterType === 'soft' ? 'soft' : 'hard'));
+      });
+    }
+
+    function selectPreset(preset) {
+      const wasRunning = physics.ignitionOn && physics.rpm > 350;
+      physics.loadPreset(preset);
+      topSpeedKmh = 0;
+      if (wasRunning) {
+        physics.setIgnition(true);
+        physics.rpm = preset.idleRpm;
+        physics.omega = (preset.idleRpm * Math.PI) / 30;
+      }
+      renderPresetList();
+      renderSpecs();
+      renderInstalledPartsList();
+      syncTuningUI();
+      buildGearButtons();
+      syncTransmissionUI();
+      workshopEcu.renderAll();
+      if (obdController) obdController.renderAll();
+      updateGearUI();
+      updateIgnitionUI();
+    }
+
+    function updateIgnitionUI() {
+      if (btnFuelToggle) {
+        btnFuelToggle.textContent = physics.fuelEnabled ? '⛽ Kraftstoff: EIN' : '⛽ Kraftstoff: AUS';
+        btnFuelToggle.classList.toggle('fuel-on', physics.fuelEnabled);
+        btnFuelToggle.classList.toggle('fuel-off', !physics.fuelEnabled);
+      }
+
+      btnIgnition.textContent = physics.ignitionOn ? 'Zündung: EIN' : 'Zündung: AUS';
+      btnIgnition.classList.toggle('active', physics.ignitionOn);
+
+      const seized = physics.damageEnabled && physics.engineSeized;
+      const running = !seized && physics.ignitionOn && physics.fuelEnabled && physics.rpm > 300;
+      btnStarter.textContent = seized ? '💥 Motorschaden (OBD-II)' : running ? '■ Motor stoppen [E]' : '▶ Motor starten [E]';
+      btnStarter.classList.toggle('running', running || seized);
+    }
+
+    function updateGearUI() {
+      const targetShift = physics.shiftState && physics.shiftState.active ? physics.shiftState.toGear : -1;
+      Array.from(gearButtons.querySelectorAll('.gear-btn')).forEach((btn) => {
+        const g = Number(btn.dataset.gear);
+        btn.classList.toggle('active', g === physics.gear && targetShift === -1);
+        btn.classList.toggle('shifting', g === targetShift);
+      });
+    }
+
+    function toggleStartStop() {
+      ensureAudioStarted();
+      if (physics.ignitionOn && physics.fuelEnabled && physics.rpm > 300) {
+        physics.setIgnition(false);
+      } else {
+        physics.setIgnition(true);
+        physics.triggerStarter(true);
+      }
+      updateIgnitionUI();
+    }
+
+    if (btnFuelToggle) {
+      btnFuelToggle.addEventListener('click', () => {
+        ensureAudioStarted();
+        physics.setFuelEnabled(!physics.fuelEnabled);
+        updateIgnitionUI();
+      });
+    }
+
+    btnIgnition.addEventListener('click', () => {
+      ensureAudioStarted();
+      physics.setIgnition(!physics.ignitionOn);
+      updateIgnitionUI();
+    });
+
+    btnStarter.addEventListener('click', toggleStartStop);
+
+    btnMute.addEventListener('click', () => {
+      ensureAudioStarted();
+      audio.setMuted(!audio.muted);
+      btnMute.textContent = audio.muted ? '🔇 Stumm' : '🔊 Ton';
+      updateAudioBadge();
+    });
+
+    sliderVolume.addEventListener('input', () => {
+      ensureAudioStarted();
+      audio.setVolume(Number(sliderVolume.value) / 100);
+    });
+
+    sliderThrottle.addEventListener('input', () => {
+      baseThrottle = Number(sliderThrottle.value) / 100;
+    });
+
+    const startHoldRev = () => {
+      ensureAudioStarted();
+      if (!physics.ignitionOn) {
+        physics.setIgnition(true);
+        physics.triggerStarter(true);
+      }
+      revHoldActive = true;
+      btnRevHold.classList.add('active');
+      btnWorkshopRev.classList.add('active');
+      btnEcuRev.classList.add('active');
+      if (btnBldRev) btnBldRev.classList.add('active');
+      if (btnObdRev) btnObdRev.classList.add('active');
+    };
+    const endHoldRev = () => {
+      revHoldActive = false;
+      btnRevHold.classList.remove('active');
+      btnWorkshopRev.classList.remove('active');
+      btnEcuRev.classList.remove('active');
+      if (btnBldRev) btnBldRev.classList.remove('active');
+      if (btnObdRev) btnObdRev.classList.remove('active');
+    };
+
+    [btnRevHold, btnWorkshopRev, btnEcuRev, btnBldRev, btnObdRev].filter(Boolean).forEach((btn) => {
+      btn.addEventListener('mousedown', startHoldRev);
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        startHoldRev();
+      });
+    });
+
+    const startLaunchHold = () => {
+      ensureAudioStarted();
+      launchHoldActive = true;
+      physics.ecu.launchControl.activeHold = true;
+      btnLaunchHold.classList.add('active');
+      btnEcuLaunch.classList.add('active');
+    };
+    const endLaunchHold = () => {
+      launchHoldActive = false;
+      physics.ecu.launchControl.activeHold = false;
+      btnLaunchHold.classList.remove('active');
+      btnEcuLaunch.classList.remove('active');
+    };
+
+    [btnLaunchHold, btnEcuLaunch].forEach((btn) => {
+      btn.addEventListener('mousedown', startLaunchHold);
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        startLaunchHold();
+      });
+    });
+
+    const setClutchHold = (active) => {
+      clutchHoldActive = active;
+      physics.clutchPedal = active ? 1.0 : 0.0;
+      if (btnClutchHold) btnClutchHold.classList.toggle('pedal-active', active);
+    };
+
+    const setBrakeHold = (active) => {
+      brakeHoldActive = active;
+      physics.brakePedal = active ? 1.0 : 0.0;
+      if (btnBrakeHold) btnBrakeHold.classList.toggle('pedal-active', active);
+    };
+
+    if (btnClutchHold) {
+      btnClutchHold.addEventListener('mousedown', () => setClutchHold(true));
+      btnClutchHold.addEventListener('touchstart', (e) => { e.preventDefault(); setClutchHold(true); });
+    }
+    if (btnBrakeHold) {
+      btnBrakeHold.addEventListener('mousedown', () => setBrakeHold(true));
+      btnBrakeHold.addEventListener('touchstart', (e) => { e.preventDefault(); setBrakeHold(true); });
+    }
+
+    window.addEventListener('mouseup', () => {
+      endHoldRev();
+      endLaunchHold();
+      setClutchHold(false);
+      setBrakeHold(false);
+    });
+    window.addEventListener('touchend', () => {
+      endHoldRev();
+      endLaunchHold();
+      setClutchHold(false);
+      setBrakeHold(false);
+    });
+
+    gearButtons.addEventListener('click', (e) => {
+      const btn = e.target.closest('.gear-btn');
+      if (!btn) return;
+      ensureAudioStarted();
+      physics.requestShift(Number(btn.dataset.gear));
+      updateGearUI();
+    });
+
+    if (btnShiftUp) {
+      btnShiftUp.addEventListener('click', () => {
+        ensureAudioStarted();
+        physics.shiftUp();
+        updateGearUI();
+      });
+    }
+
+    if (btnShiftDown) {
+      btnShiftDown.addEventListener('click', () => {
+        ensureAudioStarted();
+        physics.shiftDown();
+        updateGearUI();
+      });
+    }
+
+    if (btnAutoShift) {
+      btnAutoShift.addEventListener('click', () => {
+        physics.autoShift = !physics.autoShift;
+        syncTransmissionUI();
+      });
+    }
+
+    if (quickTransSelect) {
+      quickTransSelect.addEventListener('change', () => {
+        physics.equipPart('transmission', quickTransSelect.value);
+        buildGearButtons();
+        syncTransmissionUI();
+        renderInstalledPartsList();
+        workshopEcu.renderAll();
+      });
+    }
+
+    btnDynoSweep.addEventListener('click', () => {
+      ensureAudioStarted();
+      if (physics.dynoSweep.active) {
+        physics.stopDynoSweep();
+      } else {
+        physics.startDynoSweep();
+        updateGearUI();
+        updateIgnitionUI();
+      }
+    });
+
+    if (btnDynoSave) {
+      btnDynoSave.addEventListener('click', () => {
+        if (physics.archiveCurrentDynoRun()) {
+          btnDynoSave.textContent = '✓ Gespeichert';
+          setTimeout(() => { btnDynoSave.textContent = '💾 Merken'; }, 1000);
+        }
+      });
+    }
+
+    btnDynoClear.addEventListener('click', () => {
+      physics.clearDynoData(true);
+    });
+
+    // Continuous Slow-Motion controls
+    const applySlowMoPct = (pct) => {
+      const clamped = Math.max(2, Math.min(100, Math.round(pct)));
+      physics.setTimeScale(clamped / 100);
+      if (sliderSlowMo) sliderSlowMo.value = clamped;
+      if (valSlowMo) valSlowMo.textContent = `${clamped} % (${(clamped / 100).toFixed(2)}×)`;
+      if (slowMoPresets) {
+        Array.from(slowMoPresets.querySelectorAll('[data-slow]')).forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.slow) === clamped);
+        });
+      }
+    };
+    if (sliderSlowMo) {
+      sliderSlowMo.addEventListener('input', () => applySlowMoPct(Number(sliderSlowMo.value)));
+    }
+    if (slowMoPresets) {
+      slowMoPresets.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-slow]');
+        if (!btn) return;
+        applySlowMoPct(Number(btn.dataset.slow));
+      });
+    }
+
+    // Quick Tuning Listeners
+    tuneRedline.addEventListener('input', () => {
+      const v = Number(tuneRedline.value);
+      physics.ecu.revLimiterRpm = v;
+      physics.tuning.redlineRpm = v;
+      const overValves = v > physics.hw.safeRpmLimit;
+      tuneRedlineVal.textContent = overValves ? `${v} U/min ⚠` : `${v} U/min`;
+      tuneRedlineVal.style.color = overValves ? '#f59e0b' : '';
+      workshopEcu.renderEcuStrategies();
+    });
+
+    tuneBoost.addEventListener('input', () => {
+      if (!physics.hw.hasTurbo && !physics.hw.hasSuper) return;
+      const maxAllowBoost = Number((physics.hw.hardwareMaxBoostBar + (physics.ecu.overboostAllow || 0)).toFixed(2));
+      const val = Math.min(maxAllowBoost, Number(tuneBoost.value));
+      physics.tuning.maxBoostBar = val;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          physics.ecu.boostMap[r][c] = Number((val * Math.pow(r / 7, 1.1)).toFixed(2));
+        }
+      }
+      workshopEcu.renderEcuTable();
+      tuneBoostVal.textContent = `${val.toFixed(2)} / ${maxAllowBoost.toFixed(2)} bar`;
+    });
+
+    tuneExhaust.addEventListener('input', () => {
+      const val = Number(tuneExhaust.value) / 100;
+      physics.hw.exhaustOpenness = val;
+      physics.tuning.exhaustOpenness = val;
+      tuneExhaustVal.textContent = `${Math.round(val * 100)} %`;
+    });
+
+    tuneCrackle.addEventListener('input', () => {
+      const val = Number(tuneCrackle.value) / 100;
+      if (physics.getEngineFamily() === 'diesel') {
+        physics.ecu.diesel.smokeIntensity = val;
+        physics.ecu.diesel.rollingCoal = val > 0.02;
+        tuneCrackleVal.textContent = val > 0.02 ? `${Math.round(val * 100)} %` : 'Aus';
+      } else {
+        physics.ecu.overrun.crackleIntensity = val;
+        physics.ecu.overrun.enabled = val > 0.01;
+        physics.tuning.crackleIntensity = val;
+        tuneCrackleVal.textContent = `${Math.round(val * 100)} %`;
+      }
+      workshopEcu.renderEcuStrategies();
+    });
+
+    tuneBrake.addEventListener('input', () => {
+      const val = Number(tuneBrake.value) / 100;
+      physics.tuning.dynoBrakeLoad = val;
+      tuneBrakeVal.textContent = `${Math.round(val * 100)} %`;
+    });
+
+    limiterToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn || btn.disabled) return;
+      physics.ecu.revLimiterType = btn.dataset.type;
+      physics.tuning.revLimiterType = btn.dataset.type;
+      if (physics.getEngineFamily() === 'diesel' && physics.ecu.diesel) {
+        physics.ecu.diesel.popcornLimiter = btn.dataset.type === 'hard';
+      }
+      syncTuningUI();
+      workshopEcu.renderEcuStrategies();
+    });
+
+    btnResetTuning.addEventListener('click', () => {
+      const orig = presets.find((x) => x.id === physics.preset.id) || presets[0];
+      physics.loadPreset(orig);
+      physics.setIgnition(true);
+      physics.rpm = physics.preset.idleRpm;
+      physics.omega = (physics.preset.idleRpm * Math.PI) / 30;
+      renderSpecs();
+      renderInstalledPartsList();
+      syncTuningUI();
+      buildGearButtons();
+      syncTransmissionUI();
+      workshopEcu.renderAll();
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+      if (e.target.tagName === 'SELECT') return;
+      const key = e.key.toLowerCase();
+      if (key === 'w' || e.code === 'Space' || e.key === 'ArrowUp') {
+        if (e.code === 'Space') e.preventDefault();
+        startHoldRev();
+      } else if (key === 's' || e.key === 'ArrowDown') {
+        setBrakeHold(true);
+      } else if (key === 'c') {
+        setClutchHold(true);
+      } else if (key === 'l') {
+        startLaunchHold();
+      } else if (key === 'r' && !e.repeat) {
+        ensureAudioStarted();
+        physics.shiftUp();
+        updateGearUI();
+      } else if (key === 'q' && !e.repeat) {
+        ensureAudioStarted();
+        physics.shiftDown();
+        updateGearUI();
+      } else if (key === 'e' && !e.repeat) {
+        toggleStartStop();
+      } else if (key === 'k' && !e.repeat) {
+        if (btnFuelToggle) btnFuelToggle.click();
+      } else if (key === 'd' && !e.repeat) {
+        btnDynoSweep.click();
+      } else if (key === 'm' && !e.repeat) {
+        btnMute.click();
+      } else if (key === 'n' || key === '0') {
+        physics.requestShift(0);
+        updateGearUI();
+      } else if (key >= '1' && key <= '8') {
+        physics.requestShift(Number(key));
+        updateGearUI();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const key = e.key.toLowerCase();
+      if (key === 'w' || e.code === 'Space' || e.key === 'ArrowUp') {
+        endHoldRev();
+      } else if (key === 's' || e.key === 'ArrowDown') {
+        setBrakeHold(false);
+      } else if (key === 'c') {
+        setClutchHold(false);
+      } else if (key === 'l') {
+        endLaunchHold();
+      }
+    });
+
+    // Interactive 2D cutaway hover & click navigation to Workshop category
+    if (cutawayCanvas && cutawayRenderer) {
+      cutawayCanvas.addEventListener('mousemove', (e) => {
+        const rect = cutawayCanvas.getBoundingClientRect();
+        const hz = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
+        cutawayRenderer.hoveredZone = hz;
+        cutawayCanvas.style.cursor = hz ? 'pointer' : 'default';
+      });
+      cutawayCanvas.addEventListener('mouseleave', () => {
+        cutawayRenderer.hoveredZone = null;
+        cutawayCanvas.style.cursor = 'default';
+      });
+      cutawayCanvas.addEventListener('click', (e) => {
+        const rect = cutawayCanvas.getBoundingClientRect();
+        const hz = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
+        if (hz) {
+          workshopEcu.setCategory(hz.group);
+          switchView('workshop');
+        }
+      });
+    }
+
+    // Initial render
+    populateQuickTransSelect();
+    populateCategoryFilter();
+    renderPresetList();
+    renderSpecs();
+    renderInstalledPartsList();
+    syncTuningUI();
+    buildGearButtons();
+    syncTransmissionUI();
+    updateGearUI();
+    updateIgnitionUI();
+
+    let lastTime = performance.now();
+    let uiTick = 0;
+
+    function frame(now) {
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      const targetPedal = revHoldActive || launchHoldActive ? 1.0 : baseThrottle;
+      const rampSpeed = revHoldActive || launchHoldActive ? 9.5 : 6.0;
+      physics.throttleInput += (targetPedal - physics.throttleInput) * Math.min(1, dt * rampSpeed);
+
+      if (revHoldActive || launchHoldActive || physics.dynoSweep.active) {
+        sliderThrottle.value = Math.round(physics.effectiveThrottle * 100);
+      }
+
+      physics.step(dt);
+      audio.syncFromPhysics(physics);
+
+      if (activeView === 'cockpit') {
+        cutawayRenderer.render(physics);
+        gaugeRenderer.render(physics);
+        dynoRenderer.render(physics);
+        scopeRenderer.render(audio);
+      }
+
+      uiTick += dt;
+      if (uiTick >= 0.05) {
+        uiTick = 0;
+        const pct = Math.round(physics.effectiveThrottle * 100);
+        valThrottlePct.textContent = `${pct} %`;
+        valPower.textContent = `${Math.round(physics.powerPs)} PS`;
+        valPowerKw.textContent = `${Math.round(physics.powerKw)} kW`;
+        valTorque.textContent = `${Math.round(physics.torqueNm)} Nm`;
+        const speedKmh = Math.round(physics.vehicleSpeedKmh);
+        if (speedKmh > topSpeedKmh) topSpeedKmh = speedKmh;
+        valSpeed.textContent = `${speedKmh} km/h`;
+        if (valGearSub) {
+          const isCvt = physics.hw && physics.hw.transmission && physics.hw.transmission.kind === 'cvt';
+          valGearSub.textContent = physics.gear === 0 ? 'Neutral (Stand)' : isCvt ? 'Fahrstufe D (CVT)' : `${physics.gear}. Gang`;
+        }
+        if (valTopSpeed) {
+          valTopSpeed.textContent = `Vmax: ${topSpeedKmh} km/h`;
+        }
+        if (speedBarFill) {
+          speedBarFill.style.width = `${Math.min(100, (speedKmh / 360) * 100).toFixed(1)}%`;
+        }
+        if (valTorquePeak && physics.preset) {
+          valTorquePeak.textContent = `Peak ~${Math.round(physics.preset.peakTorqueNm)} Nm`;
+        }
+
+        const gaugeBoost = physics.manifoldPressureBar - 1.0;
+        valBoost.textContent = `${gaugeBoost >= 0 ? '+' : ''}${gaugeBoost.toFixed(2)} bar`;
+        valMap.textContent = `MAP ${physics.manifoldPressureBar.toFixed(2)} bar`;
+
+        const teleFuelLbl = document.getElementById('teleFuelLabel');
+        if (teleFuelLbl) {
+          teleFuelLbl.textContent = physics.hw.isCarbureted ? 'Vergaser / Düse' : 'ECU / Düsen';
+        }
+        valAfr.textContent = `${physics.afr.toFixed(1)} AFR`;
+        valTemp.textContent = physics.hw.isCarbureted
+          ? `HD #${physics.ecu.carb.mainJet} • ${physics.currentTimingDeg.toFixed(0)}° v.OT`
+          : `IDC ${Math.round(physics.injectorDutyPct)}% • ${physics.currentTimingDeg.toFixed(0)}° v.OT`;
+
+        const ratio = physics.rpm / Math.max(1000, physics.ecu.revLimiterRpm);
+        shiftLights.forEach((led, idx) => {
+          led.className = '';
+          const threshold = 0.68 + idx * 0.065;
+          if (ratio >= threshold && physics.ignitionOn) {
+            if (idx < 2) led.classList.add('on-green');
+            else if (idx < 4) led.classList.add('on-amber');
+            else led.classList.add('on-red');
+          }
+        });
+
+        btnDynoSweep.classList.toggle('active', physics.dynoSweep.active);
+        btnDynoSweep.textContent = physics.dynoSweep.active ? '⏹ Dyno stoppen' : '⚡ Dyno-Lauf [D]';
+        updateGearUI();
+        updateAudioBadge();
+        updateIgnitionUI();
+
+        const bTurbo = document.getElementById('badgeTurboRow');
+        if (bTurbo) {
+          const tOpt = EngineSim.findPartOption('turboCharger', physics.parts.turboCharger);
+          bTurbo.textContent = physics.hw.hasTurbo ? `${tOpt.badge} • ${physics.boostBar.toFixed(2)} bar` : tOpt.badge;
+        }
+        const bSuper = document.getElementById('badgeSuperRow');
+        if (bSuper) {
+          const sOpt = EngineSim.findPartOption('superCharger', physics.parts.superCharger);
+          bSuper.textContent = physics.hw.hasSuper ? `${sOpt.badge} • ${physics.boostBar.toFixed(2)} bar` : sOpt.badge;
+        }
+        const bIdc = document.getElementById('badgeIdcRow');
+        if (bIdc) {
+          if (physics.hw.isCarbureted) {
+            bIdc.textContent = `${physics.hw.venturiMm}mm • #${physics.ecu.carb.mainJet}`;
+            bIdc.className = 'installed-badge';
+          } else {
+            bIdc.textContent = `IDC ${Math.round(physics.injectorDutyPct)}%`;
+            bIdc.className = 'installed-badge' + (physics.injectorDutyPct > 92 || physics.fuelStarved ? ' warn' : '');
+          }
+        }
+        const bIgn = document.getElementById('badgeIgnRow');
+        if (bIgn) {
+          bIgn.textContent = `${physics.currentTimingDeg.toFixed(0)}° v.OT`;
+          bIgn.className = 'installed-badge' + (physics.knockLevel > 0.2 ? ' warn' : '');
+        }
+
+        if (activeView === 'ecu') {
+          workshopEcu.updateLiveEcuTelemetry();
+        } else if (activeView === 'workshop') {
+          workshopEcu.renderBuildHealth();
+        } else if (activeView === 'obd' && obdController) {
+          obdController.updateLive();
+        } else if (obdController) {
+          obdController.syncMilBadges();
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('DOMContentLoaded', initApp);
+})(window);

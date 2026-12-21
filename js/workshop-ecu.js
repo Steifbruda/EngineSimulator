@@ -484,12 +484,22 @@
         EngineSim.isOptionCompatible
           ? EngineSim.isOptionCompatible(slotId, opt, this.physics.preset, this.physics.parts)
           : true;
+      const visibleCats = [];
       let totalPartsCount = 0;
       this.catTabsEl.innerHTML = '';
       for (const cat of cats) {
         const visibleSlots = cat.slots.filter((s) => canUseSlot(s.slotId));
+        if (visibleSlots.length === 0) continue;
+        visibleCats.push(cat);
         const partCount = visibleSlots.reduce((sum, s) => sum + s.options.filter((o) => canUseOpt(s.slotId, o)).length, 0) + (cat.groupId === 'fuel' && isCarb ? 4 : 0);
         totalPartsCount += partCount;
+      }
+      if (!visibleCats.some((c) => c.groupId === this.activeCategory) && visibleCats.length > 0) {
+        this.activeCategory = visibleCats[0].groupId;
+      }
+      for (const cat of visibleCats) {
+        const visibleSlots = cat.slots.filter((s) => canUseSlot(s.slotId));
+        const partCount = visibleSlots.reduce((sum, s) => sum + s.options.filter((o) => canUseOpt(s.slotId, o)).length, 0) + (cat.groupId === 'fuel' && isCarb ? 4 : 0);
         const btn = document.createElement('button');
         btn.className = 'cat-tab' + (cat.groupId === this.activeCategory && !this.workshopSearch ? ' active' : '');
         btn.innerHTML = `
@@ -508,12 +518,12 @@
       }
 
       if (this.workshopCountBadge) {
-        this.workshopCountBadge.textContent = `${cats.length} Kat. • ${totalPartsCount} Teile`;
+        this.workshopCountBadge.textContent = `${visibleCats.length} Kat. • ${totalPartsCount} Teile`;
       }
 
       const query = this.workshopSearch;
       const tier = this.workshopTier;
-      const activeCat = cats.find((c) => c.groupId === this.activeCategory) || cats[0];
+      const activeCat = visibleCats.find((c) => c.groupId === this.activeCategory) || visibleCats[0];
 
       // Quick slot-jump pills inside current category (hidden when cross-category search is active)
       if (this.workshopSlotJumps) {

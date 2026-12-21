@@ -18,16 +18,18 @@
           label: 'Turbolader-System',
           options: [
             { id: 'tc_none', tier: 'stock', name: 'Kein Turbolader', badge: 'Ohne Turbo', isTurbo: false, visualKind: 'na', spoolThreshold: 0.13, maxBoostBar: 0.0, spoolRate: 1.0, turboWhistle: 0.0, flowBonus: 1.0, desc: 'Kein Abgasturbolader montiert.' },
-            { id: 'single_k04', tier: 'sport', name: 'OEM+ K04 / Hybrid-Turbolader', badge: 'Stage 1', isTurbo: true, visualKind: 'single', spoolThreshold: 0.1, maxBoostBar: 1.15, spoolRate: 1.4, turboWhistle: 0.55, flowBonus: 1.03, desc: 'Extrem frühes Spoolen schon ab 1.800 U/min bis ca. 1,15 bar.' },
-            { id: 'vtg_turbo', tier: 'sport', name: 'VTG Variable-Geometrie-Lader (Porsche/VNT)', badge: 'VTG', isTurbo: true, visualKind: 'single', spoolThreshold: 0.06, maxBoostBar: 1.85, spoolRate: 1.65, turboWhistle: 0.72, flowBonus: 1.08, desc: 'Verstellbare Leitschaufeln für volles Ansprechverhalten ab 1.400 U/min.' },
-            { id: 'e_turbo', tier: 'race', name: '48V E-Turbo / eBooster (Null Turboloch)', badge: 'E-Turbo', isTurbo: true, visualKind: 'single', spoolThreshold: 0.01, maxBoostBar: 2.05, spoolRate: 2.35, turboWhistle: 0.8, flowBonus: 1.1, desc: 'Elektrisch beschleunigte Welle – sofortiger Boost wie ein Kompressor!' },
-            { id: 'single_gt30', tier: 'sport', name: 'Garrett GT3076R Kugelgelagert', badge: 'Stage 2', isTurbo: true, visualKind: 'single', spoolThreshold: 0.13, maxBoostBar: 1.55, spoolRate: 1.18, turboWhistle: 0.74, flowBonus: 1.07, desc: 'Kugelgelagerter Allround-Lader mit sauberem Ansprechen bis ~1,55 bar.' },
-            { id: 'single_gtx35', tier: 'race', name: 'Garrett G35-900 Gen II Motorsport', badge: 'Stage 3', isTurbo: true, visualKind: 'single', spoolThreshold: 0.18, maxBoostBar: 2.15, spoolRate: 0.88, turboWhistle: 0.88, flowBonus: 1.12, desc: 'CNC-Verdichterrad für 800+ PS bei starkem Top-End-Durchzug.' },
-            { id: 'big_turbo', tier: 'pro', name: 'Precision G42 / PT7675 Drag-Turbo', badge: 'Stage 4', isTurbo: true, visualKind: 'single', spoolThreshold: 0.25, maxBoostBar: 2.75, spoolRate: 0.62, turboWhistle: 0.96, flowBonus: 1.18, desc: 'Massiver Lader mit spätem Tritt ins Kreuz bis zu 2,75 bar.' },
-            { id: 'twin_turbo', tier: 'race', name: 'Parallel Twin-Turbo Biturbo-Kit', badge: 'BiTurbo', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.12, maxBoostBar: 1.95, spoolRate: 1.28, turboWhistle: 0.86, flowBonus: 1.13, desc: 'Zwei synchronisierte Lader für frühes Drehmoment & hohe Leistung.' },
-            { id: 'seq_twin', tier: 'race', name: 'Sequential Twin-Turbo Register (2JZ/RX7)', badge: 'Seq. Twin', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.08, maxBoostBar: 2.35, spoolRate: 1.55, turboWhistle: 0.9, flowBonus: 1.15, desc: 'Kleiner Primärlader untenrum + großer Sekundärlader für Volllast.' },
-            { id: 'compound_diesel', tier: 'pro', name: 'Compound Bi-Turbo (VTG + S400)', badge: 'Compound', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.11, maxBoostBar: 3.2, spoolRate: 1.32, turboWhistle: 0.98, flowBonus: 1.17, desc: 'Zweistufige Reihenaufladung für brachiales Drehmoment & über 3 bar.' },
-            { id: 'quad_turbo', tier: 'pro', name: 'Quad-Turbo Hypercar-Aufladung (4× Ball Bearing)', badge: 'Quad-Turbo', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.14, maxBoostBar: 2.95, spoolRate: 1.38, turboWhistle: 0.95, flowBonus: 1.22, desc: 'Vier Turbolader wie im Bugatti W16 für gigantischen Luftdurchsatz.' }
+            { id: 'turbo_gt15', tier: 'sport', profiles: ['twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'moto_4t'], name: 'Garrett GT1544 Mini-Turbo (Moto / 2T)', badge: 'Mini GT15', isTurbo: true, visualKind: 'single', spoolThreshold: 0.12, maxBoostBar: 0.95, spoolRate: 1.65, turboWhistle: 0.65, flowBonus: 1.06, desc: 'Ultrakompakter Turbolader für Einzylinder-Motorräder & kleine Zweitakter.' },
+            { id: 'ge_turbosuper', tier: 'race', profiles: ['radial_prop'], name: 'GE B-22 Abgas-Turbosupercharger (Höhenlader)', badge: 'Turbosuper', isTurbo: true, visualKind: 'single', spoolThreshold: 0.1, maxBoostBar: 1.45, spoolRate: 1.15, turboWhistle: 0.78, flowBonus: 1.12, desc: 'Historischer Flugzeug-Turbolader für volle Leistung in großer Höhe!' },
+            { id: 'single_k04', tier: 'sport', profiles: ['moto_4t', 'twostroke_mx', 'twostroke_triple', 'auto_compact', 'auto_six', 'diesel_auto', 'rotary'], name: 'OEM+ K04 / Hybrid-Turbolader', badge: 'Stage 1', isTurbo: true, visualKind: 'single', spoolThreshold: 0.1, maxBoostBar: 1.15, spoolRate: 1.4, turboWhistle: 0.55, flowBonus: 1.03, desc: 'Extrem frühes Spoolen schon ab 1.800 U/min bis ca. 1,15 bar.' },
+            { id: 'vtg_turbo', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy'], name: 'VTG Variable-Geometrie-Lader (Porsche/VNT)', badge: 'VTG', isTurbo: true, visualKind: 'single', spoolThreshold: 0.06, maxBoostBar: 1.85, spoolRate: 1.65, turboWhistle: 0.72, flowBonus: 1.08, desc: 'Verstellbare Leitschaufeln für volles Ansprechverhalten ab 1.400 U/min.' },
+            { id: 'e_turbo', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: '48V E-Turbo / eBooster (Null Turboloch)', badge: 'E-Turbo', isTurbo: true, visualKind: 'single', spoolThreshold: 0.01, maxBoostBar: 2.05, spoolRate: 2.35, turboWhistle: 0.8, flowBonus: 1.1, desc: 'Elektrisch beschleunigte Welle – sofortiger Boost wie ein Kompressor!' },
+            { id: 'single_gt30', tier: 'sport', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: 'Garrett GT3076R Kugelgelagert', badge: 'Stage 2', isTurbo: true, visualKind: 'single', spoolThreshold: 0.13, maxBoostBar: 1.55, spoolRate: 1.18, turboWhistle: 0.74, flowBonus: 1.07, desc: 'Kugelgelagerter Allround-Lader mit sauberem Ansprechen bis ~1,55 bar.' },
+            { id: 'single_gtx35', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_heavy', 'rotary'], name: 'Garrett G35-900 / BorgWarner S366', badge: 'Stage 3', isTurbo: true, visualKind: 'single', spoolThreshold: 0.18, maxBoostBar: 2.15, spoolRate: 0.88, turboWhistle: 0.88, flowBonus: 1.12, desc: 'CNC-Verdichterrad für 800+ PS bei starkem Top-End-Durchzug.' },
+            { id: 'big_turbo', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_heavy', 'rotary'], name: 'Precision G42 / BorgWarner S475 Drag-Turbo', badge: 'Stage 4', isTurbo: true, visualKind: 'single', spoolThreshold: 0.25, maxBoostBar: 2.75, spoolRate: 0.62, turboWhistle: 0.96, flowBonus: 1.18, desc: 'Massiver Lader mit spätem Tritt ins Kreuz bis zu 2,75 bar.' },
+            { id: 'twin_turbo', tier: 'race', profiles: ['auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Parallel Twin-Turbo Biturbo-Kit', badge: 'BiTurbo', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.12, maxBoostBar: 1.95, spoolRate: 1.28, turboWhistle: 0.86, flowBonus: 1.13, desc: 'Zwei synchronisierte Lader für frühes Drehmoment & hohe Leistung.' },
+            { id: 'seq_twin', tier: 'race', profiles: ['auto_six', 'auto_v8_plus', 'rotary'], name: 'Sequential Twin-Turbo Register (2JZ/RX7)', badge: 'Seq. Twin', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.08, maxBoostBar: 2.35, spoolRate: 1.55, turboWhistle: 0.9, flowBonus: 1.15, desc: 'Kleiner Primärlader untenrum + großer Sekundärlader für Volllast.' },
+            { id: 'compound_diesel', tier: 'pro', profiles: ['diesel_auto', 'diesel_heavy'], name: 'Compound Bi-Turbo (S363 + S480 / VTG+S400)', badge: 'Compound', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.11, maxBoostBar: 3.2, spoolRate: 1.32, turboWhistle: 0.98, flowBonus: 1.17, desc: 'Zweistufige Reihenaufladung für brachiales Diesel-Drehmoment & über 3 bar.' },
+            { id: 'quad_turbo', tier: 'pro', profiles: ['auto_v8_plus'], name: 'Quad-Turbo Hypercar-Aufladung (4× Ball Bearing)', badge: 'Quad-Turbo', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.14, maxBoostBar: 2.95, spoolRate: 1.38, turboWhistle: 0.95, flowBonus: 1.22, desc: 'Vier Turbolader wie im Bugatti W16 für gigantischen Luftdurchsatz.' }
           ]
         },
         {
@@ -54,13 +56,14 @@
           label: 'Kompressor-System (Riemengetrieben – auch mit Turbo kombinierbar!)',
           options: [
             { id: 'sc_none', tier: 'stock', name: 'Kein Kompressor', badge: 'Ohne SC', isSuper: false, superKind: 'none', maxBoostBar: 0.0, spoolRate: 1.0, superWhine: 0.0, flowBonus: 1.0, desc: 'Kein mechanisch angetriebener Lader.' },
-            { id: 'g_lader', tier: 'sport', name: 'VW G60 Spiral-Verdränger (G-Lader)', badge: 'G60 Lader', isSuper: true, superKind: 'roots', maxBoostBar: 0.85, spoolRate: 2.4, superWhine: 0.55, flowBonus: 1.03, desc: 'Kultiger Spiralverdichter mit sehr frühem Druck & typischem Heulen.' },
-            { id: 'supercharger', tier: 'sport', name: 'Eaton TVS Roots-Kompressor', badge: 'Roots SC', isSuper: true, superKind: 'roots', maxBoostBar: 1.05, spoolRate: 2.5, superWhine: 0.85, flowBonus: 1.05, desc: 'Sofortiger Ladedruck ab Leerlaufdrehzahl mit klassischem Surren.' },
-            { id: 'lysholm_16', tier: 'sport', name: 'Lysholm 1.6L Twin-Screw (Kompakt)', badge: 'Lysholm', isSuper: true, superKind: 'screw', maxBoostBar: 1.25, spoolRate: 2.6, superWhine: 0.78, flowBonus: 1.07, desc: 'Hoher innerer Wirkungsgrad und kühle Ladeluft.' },
-            { id: 'whipple_29', tier: 'race', name: 'Whipple 2.9L Twin-Screw Supercharger', badge: 'Whipple 2.9', isSuper: true, superKind: 'screw', maxBoostBar: 1.65, spoolRate: 2.7, superWhine: 0.96, flowBonus: 1.1, desc: 'Hochverdichtender Schraubenkompressor mit lautem Kreischen & 1,65 bar.' },
-            { id: 'centrifugal_sc', tier: 'race', name: 'ProCharger F-1A Zentrifugal-Lader', badge: 'ProCharger', isSuper: true, superKind: 'centrifugal', maxBoostBar: 1.85, spoolRate: 2.2, superWhine: 0.92, flowBonus: 1.12, desc: 'Riemengetriebener Verdichter mit drehzahlsteigendem Druckaufbau.' },
-            { id: 'procharger_f3r', tier: 'pro', name: 'ProCharger F-3R-136 Billet Centrifugal', badge: 'F-3R Drag', isSuper: true, superKind: 'centrifugal', maxBoostBar: 2.75, spoolRate: 2.35, superWhine: 1.02, flowBonus: 1.18, desc: 'Brutaler Riemen-Zentrifugallader bis über 2.500 PS Durchsatz.' },
-            { id: 'twin_screw_drag', tier: 'pro', name: 'Billet 14-71 Pro-Mod Drag Blower', badge: '14-71 Blower', isSuper: true, superKind: 'blower', maxBoostBar: 2.45, spoolRate: 2.9, superWhine: 1.05, flowBonus: 1.16, desc: 'Brutaler Drag-Kompressor mit Hutze (mit Turbo = Twin-Charged!).' }
+            { id: 'radial_blower', tier: 'sport', profiles: ['radial_prop'], name: 'Integrierter Höhen-Zentrifugallader (Wright/P&W)', badge: 'Radial SC', isSuper: true, superKind: 'centrifugal', maxBoostBar: 0.9, spoolRate: 2.5, superWhine: 0.65, flowBonus: 1.08, desc: 'Zahnradgetriebener Sternmotor-Lader direkt hinter dem Kurbelgehäuse.' },
+            { id: 'g_lader', tier: 'sport', profiles: ['auto_compact', 'auto_six'], name: 'VW G60 Spiral-Verdränger (G-Lader)', badge: 'G60 Lader', isSuper: true, superKind: 'roots', maxBoostBar: 0.85, spoolRate: 2.4, superWhine: 0.55, flowBonus: 1.03, desc: 'Kultiger Spiralverdichter mit sehr frühem Druck & typischem Heulen.' },
+            { id: 'supercharger', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Eaton TVS Roots-Kompressor', badge: 'Roots SC', isSuper: true, superKind: 'roots', maxBoostBar: 1.05, spoolRate: 2.5, superWhine: 0.85, flowBonus: 1.05, desc: 'Sofortiger Ladedruck ab Leerlaufdrehzahl mit klassischem Surren.' },
+            { id: 'lysholm_16', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'rotary'], name: 'Lysholm 1.6L Twin-Screw (Kompakt)', badge: 'Lysholm', isSuper: true, superKind: 'screw', maxBoostBar: 1.25, spoolRate: 2.6, superWhine: 0.78, flowBonus: 1.07, desc: 'Hoher innerer Wirkungsgrad und kühle Ladeluft.' },
+            { id: 'whipple_29', tier: 'race', profiles: ['auto_six', 'auto_v8_plus'], name: 'Whipple 2.9L Twin-Screw Supercharger', badge: 'Whipple 2.9', isSuper: true, superKind: 'screw', maxBoostBar: 1.65, spoolRate: 2.7, superWhine: 0.96, flowBonus: 1.1, desc: 'Hochverdichtender Schraubenkompressor mit lautem Kreischen & 1,65 bar.' },
+            { id: 'centrifugal_sc', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: 'ProCharger F-1A Zentrifugal-Lader', badge: 'ProCharger', isSuper: true, superKind: 'centrifugal', maxBoostBar: 1.85, spoolRate: 2.2, superWhine: 0.92, flowBonus: 1.12, desc: 'Riemengetriebener Verdichter mit drehzahlsteigendem Druckaufbau.' },
+            { id: 'procharger_f3r', tier: 'pro', profiles: ['auto_v8_plus'], name: 'ProCharger F-3R-136 Billet Centrifugal', badge: 'F-3R Drag', isSuper: true, superKind: 'centrifugal', maxBoostBar: 2.75, spoolRate: 2.35, superWhine: 1.02, flowBonus: 1.18, desc: 'Brutaler Riemen-Zentrifugallader bis über 2.500 PS Durchsatz.' },
+            { id: 'twin_screw_drag', tier: 'pro', profiles: ['auto_v8_plus'], name: 'Billet 14-71 Pro-Mod Drag Blower', badge: '14-71 Blower', isSuper: true, superKind: 'blower', maxBoostBar: 2.45, spoolRate: 2.9, superWhine: 1.05, flowBonus: 1.16, desc: 'Brutaler Drag-Kompressor mit Hutze (mit Turbo = Twin-Charged!).' }
           ]
         }
       ]
@@ -94,12 +97,14 @@
           label: 'Luftfilter & Ansaugsystem',
           options: [
             { id: 'stock', tier: 'stock', name: 'Serien-Luftfilterkasten', badge: 'Serie', veBonus: 0.0, intakeGain: 0.45, itbRasp: 0.0, desc: 'Gedämpftes Ansauggeräusch mit Papierfilter.' },
-            { id: 'sport_panel', tier: 'sport', name: 'K&N / BMC Sport-Plattenfilter', badge: 'Sport', veBonus: 0.02, intakeGain: 0.62, itbRasp: 0.05, desc: 'Leicht erhöhter Luftdurchsatz im Seriengehäuse.' },
+            { id: 'moto_airbox', tier: 'stock', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx'], name: 'MX / Moped Airbox + Twin Air Schaumfilter', badge: 'Twin Air', veBonus: 0.025, intakeGain: 0.68, itbRasp: 0.08, desc: 'Feinporiger Offroad-/Zweitakt-Schaumfilter mit hohem Luftdurchsatz.' },
+            { id: 'radial_ram', tier: 'sport', profiles: ['radial_prop'], name: 'NACA Ram-Air Vergaser-Hutze', badge: 'Ram-Air', veBonus: 0.05, intakeGain: 0.9, itbRasp: 0.1, desc: 'Staudruck-Ansaughutze direkt auf der Motorhaube des Sternmotors.' },
+            { id: 'sport_panel', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary', 'twostroke_triple'], name: 'K&N / BMC Sport-Plattenfilter', badge: 'Sport', veBonus: 0.02, intakeGain: 0.62, itbRasp: 0.05, desc: 'Leicht erhöhter Luftdurchsatz im Seriengehäuse.' },
             { id: 'open_cone', tier: 'sport', name: 'Offener Pilz-Sportluftfilter', badge: 'Offen', veBonus: 0.04, intakeGain: 0.95, itbRasp: 0.12, desc: 'Kräftiges Ansaugröhren & deutliches Zischen.' },
-            { id: 'dual_cone', tier: 'race', name: 'Dual-Intake Twin-Cone Kit', badge: 'Twin-Cone', veBonus: 0.055, intakeGain: 1.08, itbRasp: 0.16, desc: 'Doppelfilter für Biturbo & Hubraummotoren.' },
-            { id: 'carbon_cai', tier: 'race', name: 'Carbon Cold-Air-Intake (Ram-Air)', badge: 'Carbon', veBonus: 0.07, intakeGain: 0.9, itbRasp: 0.2, desc: 'Kühle Staudruckluft direkt von der Frontschürze.' },
-            { id: 'itb', tier: 'pro', name: 'Einzeldrosselklappen (ITB / Trichter)', badge: 'ITB Race', veBonus: 0.1, intakeGain: 1.38, itbRasp: 0.68, desc: 'Offene Ansaugtrichter pro Zylinder – giftigste Gasannahme.' },
-            { id: 'turbo_velocity', tier: 'pro', name: 'Carbon Turbo-Ansaugtrichter (Screen)', badge: 'Velocity', veBonus: 0.11, intakeGain: 1.25, itbRasp: 0.25, desc: 'Maximaler Verdichter-Flow ohne Filterdrossel für Drag/Track.' }
+            { id: 'dual_cone', tier: 'race', profiles: ['auto_six', 'auto_v8_plus', 'diesel_heavy', 'rotary'], name: 'Dual-Intake Twin-Cone Kit', badge: 'Twin-Cone', veBonus: 0.055, intakeGain: 1.08, itbRasp: 0.16, desc: 'Doppelfilter für Biturbo & Hubraummotoren.' },
+            { id: 'carbon_cai', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: 'Carbon Cold-Air-Intake (Ram-Air)', badge: 'Carbon', veBonus: 0.07, intakeGain: 0.9, itbRasp: 0.2, desc: 'Kühle Staudruckluft direkt von der Frontschürze.' },
+            { id: 'itb', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'moto_4t'], name: 'Einzeldrosselklappen (ITB / Trichter)', badge: 'ITB Race', veBonus: 0.1, intakeGain: 1.38, itbRasp: 0.68, desc: 'Offene Ansaugtrichter pro Zylinder – giftigste Gasannahme.' },
+            { id: 'turbo_velocity', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_heavy', 'rotary'], name: 'Carbon Turbo-Ansaugtrichter (Screen)', badge: 'Velocity', veBonus: 0.11, intakeGain: 1.25, itbRasp: 0.25, desc: 'Maximaler Verdichter-Flow ohne Filterdrossel für Drag/Track.' }
           ]
         },
         {
@@ -256,11 +261,12 @@
           label: 'Zündspulen & Zündkerzen',
           options: [
             { id: 'ign_stock', tier: 'stock', name: 'Serien-Zündanlage', badge: 'Serie', sparkEnergy: 1.0, misfireBoostLimit: 1.5, desc: 'Bei sehr hohem Ladedruck droht „Spark Blowout“.' },
-            { id: 'ign_iridium', tier: 'sport', name: 'Kältere NGK Iridium IX Rennkerzen', badge: 'Iridium', sparkEnergy: 1.15, misfireBoostLimit: 2.1, desc: 'Bessere Wärmeableitung gegen Glühzündungen.' },
-            { id: 'ign_redtop', tier: 'sport', name: 'Performance Stabzündspulen (Red-Top)', badge: 'Red-Top', sparkEnergy: 1.26, misfireBoostLimit: 2.45, desc: 'Stärkerer Zündfunke für Stage 1–3.' },
-            { id: 'ign_cop', tier: 'race', name: 'High-Output Billet Einzelspulen (COP)', badge: 'High-Output', sparkEnergy: 1.38, misfireBoostLimit: 3.0, desc: 'Stabiler Funke selbst bei 2,8 bar Ladedruck.' },
-            { id: 'ign_cdi', tier: 'pro', name: 'MoTeC / MSD CDI-Hochleistungszündung', badge: 'CDI Race', sparkEnergy: 1.55, misfireBoostLimit: 4.0, desc: 'Brutaler Mehrfachfunke für E85, Methanol & Anti-Lag.' },
-            { id: 'ign_magneto', tier: 'pro', name: 'Pro-Mag Magneto / Smart-Coils', badge: '4.5+ bar', sparkEnergy: 1.75, misfireBoostLimit: 5.0, desc: 'Kein Zündaussetzer unter extremsten Drag-Drücken.' }
+            { id: 'ign_dual_mag', tier: 'sport', profiles: ['radial_prop'], name: 'Bendix Doppel-Magnetzündung (2× Kerzen/Zyl.)', badge: 'Doppel-Mag', sparkEnergy: 1.45, misfireBoostLimit: 3.5, desc: 'Unabhängige, ausfallsichere Doppelzündung für Sternmotoren!' },
+            { id: 'ign_iridium', tier: 'sport', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Kältere NGK Iridium IX Rennkerzen', badge: 'Iridium', sparkEnergy: 1.15, misfireBoostLimit: 2.1, desc: 'Bessere Wärmeableitung gegen Glühzündungen.' },
+            { id: 'ign_redtop', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Performance Stabzündspulen (Red-Top)', badge: 'Red-Top', sparkEnergy: 1.26, misfireBoostLimit: 2.45, desc: 'Stärkerer Zündfunke für Stage 1–3.' },
+            { id: 'ign_cop', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'High-Output Billet Einzelspulen (COP)', badge: 'High-Output', sparkEnergy: 1.38, misfireBoostLimit: 3.0, desc: 'Stabiler Funke selbst bei 2,8 bar Ladedruck.' },
+            { id: 'ign_cdi', tier: 'pro', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Renn-CDI / MSD Hochleistungszündung', badge: 'CDI Race', sparkEnergy: 1.55, misfireBoostLimit: 4.0, desc: 'Brutaler Mehrfachfunke für hohe Drehzahlen, E85 & Methanol.' },
+            { id: 'ign_magneto', tier: 'pro', profiles: ['auto_v8_plus', 'rotary'], name: 'Pro-Mag Magneto / Smart-Coils', badge: '4.5+ bar', sparkEnergy: 1.75, misfireBoostLimit: 5.0, desc: 'Kein Zündaussetzer unter extremsten Drag-Drücken.' }
           ]
         },
         {
@@ -368,8 +374,8 @@
             { id: 'vs_stock', tier: 'stock', name: 'Serien-Ventilfedern', badge: 'Serie', safeRpmBonus: 0, mechNoise: 0.0, desc: 'Standard-Drehzahlfestigkeit.' },
             { id: 'vs_sport', tier: 'sport', name: 'Verstärkte Chrom-Silizium Federn', badge: '+600 RPM', safeRpmBonus: 600, mechNoise: 0.04, desc: 'Erhöhte Vorspannung für Stage 1–2 Drehzahlen.' },
             { id: 'vs_heavy', tier: 'race', name: 'Doppelte Renn-Ventilfedern', badge: '+1200 RPM', safeRpmBonus: 1200, mechNoise: 0.09, desc: 'Kein Ventilflattern bei scharfen Nocken.' },
-            { id: 'vs_titanium', tier: 'pro', name: 'Titan-Teller & Mechanische Stößel', badge: '+2500 RPM', safeRpmBonus: 2500, mechNoise: 0.18, desc: 'Hochdrehzahlfest mit mechanischem Ventiltickern.' },
-            { id: 'vs_pneumatic', tier: 'pro', name: 'Pneumatischer F1-Ventiltrieb', badge: '+4500 RPM', safeRpmBonus: 4500, mechNoise: 0.24, desc: 'Kein Federflattern bis in extremste Renndrehzahlen!' }
+            { id: 'vs_titanium', tier: 'pro', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus'], name: 'Titan-Teller & Mechanische Stößel', badge: '+2500 RPM', safeRpmBonus: 2500, mechNoise: 0.18, desc: 'Hochdrehzahlfest mit mechanischem Ventiltickern.' },
+            { id: 'vs_pneumatic', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: 'Pneumatischer F1-Ventiltrieb', badge: '+4500 RPM', safeRpmBonus: 4500, mechNoise: 0.24, desc: 'Kein Federflattern bis in extremste Renndrehzahlen!' }
           ]
         },
         {
@@ -463,14 +469,18 @@
           slotId: 'header',
           label: 'Abgaskrümmer',
           options: [
-            { id: 'hdr_cast', tier: 'stock', name: 'Serien-Gusskrümmer', badge: 'Serie', veBonus: 0.0, raspDelta: 0.0, uelMs: 0.0, desc: 'Kompakt, stark gedämpfter Klang.' },
-            { id: 'hdr_shorty', tier: 'sport', name: 'Shorty Edelstahl-Krümmer (Kompakt)', badge: 'Shorty', veBonus: 0.018, raspDelta: 0.06, uelMs: 0.0, desc: 'Leichter Flow-Gewinn für enge Motorräume.' },
-            { id: 'hdr_421', tier: 'sport', name: '4-2-1 / Tri-Y Edelstahl-Fächerkrümmer', badge: '4-2-1 Tri-Y', veBonus: 0.035, raspDelta: 0.1, uelMs: 0.0, desc: 'Kräftigeres Drehmoment im mittleren Bereich.' },
-            { id: 'hdr_41', tier: 'race', name: '4-1 Equal-Length Race-Krümmer', badge: '4-1 Race', veBonus: 0.06, raspDelta: 0.24, uelMs: 0.0, desc: 'Maximale Spitzenleistung & aggressiver metallischer Klang.' },
-            { id: 'hdr_longtube', tier: 'race', name: 'Long-Tube Drag-Fächerkrümmer', badge: 'Long-Tube', veBonus: 0.07, raspDelta: 0.2, uelMs: 0.6, desc: 'Sehr lange Primärrohre für hohes Drehmoment & Spitzenleistung.' },
-            { id: 'hdr_uel', tier: 'sport', name: 'Unequal-Length Krümmer (UEL)', badge: 'UEL Rumble', veBonus: 0.02, raspDelta: 0.08, uelMs: 4.6, desc: 'Ungleiche Rohrlängen erzeugen tiefes grollendes Blubbern.' },
-            { id: 'hdr_topmount', tier: 'race', name: 'Top-Mount Tubular Turbo-Krümmer', badge: 'Top-Mount', veBonus: 0.055, raspDelta: 0.18, uelMs: 0.4, desc: 'Kurze Gaswege zum Turbo mit sichtbarer Krümmerglut.' },
-            { id: 'hdr_inconel', tier: 'pro', name: 'Inconel F1 Equal-Length Krümmer', badge: 'Inconel', veBonus: 0.085, raspDelta: 0.34, uelMs: 0.0, desc: 'Hauchdünne Hochtemperatur-Legierung für schreiende F1-Akustik!' }
+            { id: 'hdr_cast', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Serien-Gusskrümmer', badge: 'Serie', veBonus: 0.0, raspDelta: 0.0, uelMs: 0.0, desc: 'Kompakt, stark gedämpfter Klang.' },
+            { id: 'hdr_moto_single', tier: 'stock', profiles: ['moto_4t'], name: 'Einzelkrümmer Edelstahl / FMF PowerBomb', badge: 'PowerBomb', veBonus: 0.03, raspDelta: 0.1, uelMs: 0.0, desc: 'Typischer 4-Takt Einzylinder-Krümmer mit Resonanzkammer.' },
+            { id: 'hdr_moto_ti', tier: 'pro', profiles: ['moto_4t'], name: 'Titan-Megabomb Rennkrümmer (MX/SM)', badge: 'Titan Mega', veBonus: 0.085, raspDelta: 0.28, uelMs: 0.0, desc: 'Ultraleichter Akrapovič/FMF Titan-Krümmer für 450cc Race.' },
+            { id: 'hdr_collector', tier: 'stock', profiles: ['radial_prop'], name: 'Edelstahl Abgas-Sammelring (Sternmotor)', badge: 'Sammelring', veBonus: 0.02, raspDelta: 0.06, uelMs: 0.0, desc: 'Runder Sammelring hinter dem Stern für gedämpfte Ableitung.' },
+            { id: 'hdr_stubs', tier: 'race', profiles: ['radial_prop'], name: 'Offene Auspuff-Stutzen (Warbird Sound)', badge: 'Open Stubs', veBonus: 0.075, raspDelta: 0.26, uelMs: 0.0, desc: 'Kurze Einzelstutzen direkt am Zylinderkopf – brutales Donnern!' },
+            { id: 'hdr_shorty', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: 'Shorty Edelstahl-Krümmer (Kompakt)', badge: 'Shorty', veBonus: 0.018, raspDelta: 0.06, uelMs: 0.0, desc: 'Leichter Flow-Gewinn für enge Motorräume.' },
+            { id: 'hdr_421', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: '4-2-1 / Tri-Y Edelstahl-Fächerkrümmer', badge: '4-2-1 Tri-Y', veBonus: 0.035, raspDelta: 0.1, uelMs: 0.0, desc: 'Kräftigeres Drehmoment im mittleren Bereich.' },
+            { id: 'hdr_41', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Equal-Length Race-Krümmer (4-1 / 2-1)', badge: 'EL Race', veBonus: 0.06, raspDelta: 0.24, uelMs: 0.0, desc: 'Maximale Spitzenleistung & aggressiver metallischer Klang.' },
+            { id: 'hdr_longtube', tier: 'race', profiles: ['auto_six', 'auto_v8_plus'], name: 'Long-Tube Drag-Fächerkrümmer', badge: 'Long-Tube', veBonus: 0.07, raspDelta: 0.2, uelMs: 0.6, desc: 'Sehr lange Primärrohre für hohes Drehmoment & Spitzenleistung.' },
+            { id: 'hdr_uel', tier: 'sport', profiles: ['auto_compact', 'auto_v8_plus'], name: 'Unequal-Length Krümmer (UEL)', badge: 'UEL Rumble', veBonus: 0.02, raspDelta: 0.08, uelMs: 4.6, desc: 'Ungleiche Rohrlängen erzeugen tiefes grollendes Blubbern.' },
+            { id: 'hdr_topmount', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Top-Mount Tubular Turbo-Krümmer / Up-Pipe', badge: 'Top-Mount', veBonus: 0.055, raspDelta: 0.18, uelMs: 0.4, desc: 'Kurze Gaswege zum Turbo mit sichtbarer Krümmerglut.' },
+            { id: 'hdr_inconel', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Inconel F1 Equal-Length Krümmer', badge: 'Inconel', veBonus: 0.085, raspDelta: 0.34, uelMs: 0.0, desc: 'Hauchdünne Hochtemperatur-Legierung für schreiende F1-Akustik!' }
           ]
         },
         {
@@ -500,13 +510,14 @@
           label: 'Endschalldämpfer (ESD)',
           options: [
             { id: 'muf_stock', tier: 'stock', name: 'Serien-Endschalldämpfer', badge: 'Leise', openness: 0.0, bassDelta: 0.0, crackleScale: 0.6, desc: 'Alltagstauglich und dezent.' },
-            { id: 'muf_touring', tier: 'sport', name: 'Touring Sport-ESD', badge: 'Touring', openness: 0.1, bassDelta: 0.12, crackleScale: 0.8, desc: 'Satter Bass ohne Nachbarn zu wecken.' },
-            { id: 'muf_twinloop', tier: 'sport', name: 'Twin-Loop JDM Sport-ESD', badge: 'Twin-Loop', openness: 0.14, bassDelta: 0.1, crackleScale: 0.95, desc: 'Scharfer, sauberer Hochdrehzahl-Klang wie bei Type-R / Spoon.' },
-            { id: 'muf_sport', tier: 'sport', name: 'Performance Sport-Endschalldämpfer', badge: 'Sport', openness: 0.18, bassDelta: 0.18, crackleScale: 1.05, desc: 'Kräftiger, sportlicher Sound.' },
-            { id: 'muf_sidepipes', tier: 'race', name: 'Side-Pipes (Viper / Shelby Cobra Style)', badge: 'Side-Pipes', openness: 0.28, bassDelta: 0.24, crackleScale: 1.25, desc: 'Kurze seitliche Abgasführung mit tiefem Grollen & Flammen.' },
-            { id: 'muf_valve_open', tier: 'race', name: 'Klappenauspuff (Klappe OFFEN)', badge: 'Klappe', openness: 0.29, bassDelta: 0.16, crackleScale: 1.3, desc: 'Direkter Bypass am Schalldämpfer vorbei.' },
-            { id: 'muf_titanium', tier: 'pro', name: 'Titan-Straight-Pipe / Muffler Delete', badge: 'Titan Race', openness: 0.4, bassDelta: 0.08, crackleScale: 1.55, desc: 'Ungehemmter Rennsport-Sound mit maximalem Knallen.' },
-            { id: 'muf_hoodstack', tier: 'pro', name: 'Hood-Exit / Fender-Dump Drag-Pipe', badge: 'Hood-Exit', openness: 0.44, bassDelta: 0.14, crackleScale: 1.65, desc: 'Kurzes Drag-Rohr direkt nach oben/Seite mit Flammen & Ruß!' }
+            { id: 'muf_akra', tier: 'race', profiles: ['moto_4t'], name: 'Akrapovič / Yoshimura Titan-ESD', badge: 'Akrapovič', openness: 0.32, bassDelta: 0.2, crackleScale: 1.38, desc: 'Legendärer tiefer 4-Takt Single-Schalldämpfer aus Titan & Carbon!' },
+            { id: 'muf_touring', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: 'Touring Sport-ESD', badge: 'Touring', openness: 0.1, bassDelta: 0.12, crackleScale: 0.8, desc: 'Satter Bass ohne Nachbarn zu wecken.' },
+            { id: 'muf_twinloop', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'rotary'], name: 'Twin-Loop JDM Sport-ESD', badge: 'Twin-Loop', openness: 0.14, bassDelta: 0.1, crackleScale: 0.95, desc: 'Scharfer, sauberer Hochdrehzahl-Klang wie bei Type-R / Spoon.' },
+            { id: 'muf_sport', tier: 'sport', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Performance Sport-Endschalldämpfer', badge: 'Sport', openness: 0.18, bassDelta: 0.18, crackleScale: 1.05, desc: 'Kräftiger, sportlicher Sound.' },
+            { id: 'muf_sidepipes', tier: 'race', profiles: ['auto_v8_plus', 'diesel_heavy'], name: 'Side-Pipes (Viper / Shelby / Truck Stacks)', badge: 'Side-Pipes', openness: 0.28, bassDelta: 0.24, crackleScale: 1.25, desc: 'Kurze seitliche Abgasführung mit tiefem Grollen & Flammen.' },
+            { id: 'muf_valve_open', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Klappenauspuff (Klappe OFFEN)', badge: 'Klappe', openness: 0.29, bassDelta: 0.16, crackleScale: 1.3, desc: 'Direkter Bypass am Schalldämpfer vorbei.' },
+            { id: 'muf_titanium', tier: 'pro', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Titan-Straight-Pipe / Muffler Delete', badge: 'Straight', openness: 0.4, bassDelta: 0.08, crackleScale: 1.55, desc: 'Ungehemmter Rennsport-Sound mit maximalem Knallen.' },
+            { id: 'muf_hoodstack', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Hood-Exit / Fender-Dump Drag-Pipe', badge: 'Hood-Exit', openness: 0.44, bassDelta: 0.14, crackleScale: 1.65, desc: 'Kurzes Drag-Rohr direkt nach oben/Seite mit Flammen & Ruß!' }
           ]
         }
       ]
@@ -520,15 +531,19 @@
           slotId: 'transmission',
           label: 'Getriebeart',
           options: [
-            { id: 'manual_5', tier: 'stock', name: '5-Gang Schaltgetriebe (H-Schaltung)', badge: '5G Manuell', kind: 'manual', ratios: [0, 3.55, 2.05, 1.38, 1.02, 0.81], shiftTimeMs: 360, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.0, converterStallRpm: 0, desc: 'Klassische H-Schaltung mit Kupplungsweg.' },
-            { id: 'manual_6', tier: 'sport', name: '6-Gang Sport-Schaltgetriebe', badge: '6G Manuell', kind: 'manual', ratios: [0, 3.62, 2.18, 1.52, 1.16, 0.94, 0.78], shiftTimeMs: 290, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.04, converterStallRpm: 0, desc: 'Knackig gestuftes 6-Gang-Getriebe (Flat-Foot-Shift fähig).' },
-            { id: 'manual_6_dog', tier: 'race', name: '6-Gang Dog-Leg Close-Ratio Sportgetriebe', badge: '6G Close', kind: 'manual', ratios: [0, 2.9, 2.12, 1.64, 1.32, 1.1, 0.95], shiftTimeMs: 220, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.16, converterStallRpm: 0, desc: 'Eng gestufte Rennübersetzung für minimale Drehzahlsprünge.' },
-            { id: 'dct_7', tier: 'race', name: '7-Gang Doppelkupplungsgetriebe (DSG/PDK)', badge: '7G DSG', kind: 'dct', ratios: [0, 3.91, 2.38, 1.65, 1.24, 0.98, 0.81, 0.67], shiftTimeMs: 65, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.06, converterStallRpm: 0, desc: 'Ultraschnelle 65ms Schaltvorgänge mit DSG-Schaltknall.' },
-            { id: 'auto_8', tier: 'sport', name: '8-Gang Sport-Wandlerautomatik (ZF 8HP)', badge: '8G Auto', kind: 'auto', ratios: [0, 4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67], shiftTimeMs: 115, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.02, converterStallRpm: 2100, desc: 'Enge Übersetzung mit Drehmomentwandler & Zwischengas.' },
-            { id: 'seq_6', tier: 'pro', name: '6-Gang Sequenzielles Renngetriebe', badge: '6G Seq.', kind: 'sequential', ratios: [0, 2.95, 2.15, 1.65, 1.32, 1.09, 0.92], shiftTimeMs: 52, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.85, converterStallRpm: 0, desc: 'Geradverzahnte Rennräder mit lautem Getriebeheulen.' },
-            { id: 'seq_7_f1', tier: 'pro', name: '7-Gang F1 / GT3 Paddle-Shift (40ms)', badge: '7G GT3/F1', kind: 'sequential', ratios: [0, 3.18, 2.42, 1.88, 1.5, 1.24, 1.05, 0.9], shiftTimeMs: 40, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.95, converterStallRpm: 0, desc: 'Brutale 40ms Pneumatik-Schaltung wie im GT3 / Formelwagen.' },
-            { id: 'cvt', tier: 'stock', name: 'CVT Stufenloses Getriebe', badge: 'CVT', kind: 'cvt', ratios: [0, 2.85, 2.25, 1.75, 1.35, 1.02, 0.65], shiftTimeMs: 80, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.14, converterStallRpm: 2300, desc: 'Hält die Motordrehzahl stufenlos auf Leistungsmaximum.' },
-            { id: 'drag_2', tier: 'pro', name: '2-Gang Drag-Automatik (Powerglide)', badge: '2G Drag', kind: 'auto', ratios: [0, 1.76, 1.0], shiftTimeMs: 95, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.25, converterStallRpm: 3400, desc: 'Unzerstörbare 2-Gang-Drag-Box mit 3.400 U/min Stall.' }
+            { id: 'moto_5', tier: 'stock', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_mx'], name: '5-Gang Motorrad-Klauengetriebe', badge: '5G Moto', kind: 'sequential', ratios: [0, 2.75, 1.92, 1.44, 1.15, 0.94], shiftTimeMs: 75, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.18, converterStallRpm: 0, desc: 'Originales konstantes Motorrad-Klauengetriebe.' },
+            { id: 'moto_6', tier: 'sport', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple'], name: '6-Gang Moto / Kart-Schaltgetriebe (Close-Ratio)', badge: '6G Moto/Kart', kind: 'sequential', ratios: [0, 2.88, 2.15, 1.72, 1.42, 1.19, 1.0], shiftTimeMs: 55, ignCutOnUpshift: true, revMatchDownshift: false, gearWhine: 0.28, converterStallRpm: 0, desc: 'Eng gestuftes 6-Gang-Getriebe für 50cc, Kart, MX & GP-Zweitakter!' },
+            { id: 'prop_direct', tier: 'stock', profiles: ['radial_prop'], name: 'Propeller-Untersetzungsgetriebe (Planeten)', badge: 'Propeller', kind: 'cvt', ratios: [0, 1.5, 1.0], shiftTimeMs: 120, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.15, converterStallRpm: 800, desc: 'Direkte Kraftübertragung an den Verstellpropeller (ohne Pkw-Gänge).' },
+            { id: 'truck_12', tier: 'stock', profiles: ['diesel_heavy'], name: '12-Gang Detroit / Eaton AMT LKW-Getriebe', badge: '12G LKW', kind: 'auto', ratios: [0, 11.6, 8.9, 6.8, 5.2, 4.0, 3.1, 2.4, 1.85, 1.42, 1.1, 0.85, 0.68], shiftTimeMs: 320, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.22, converterStallRpm: 1100, desc: 'Schwerlast-LKW-Getriebe mit extrem kurzen Anfahrgängen.' },
+            { id: 'manual_5', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'diesel_auto', 'rotary'], name: '5-Gang Schaltgetriebe (H-Schaltung)', badge: '5G Manuell', kind: 'manual', ratios: [0, 3.55, 2.05, 1.38, 1.02, 0.81], shiftTimeMs: 360, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.0, converterStallRpm: 0, desc: 'Klassische H-Schaltung mit Kupplungsweg.' },
+            { id: 'manual_6', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: '6-Gang Sport-Schaltgetriebe', badge: '6G Manuell', kind: 'manual', ratios: [0, 3.62, 2.18, 1.52, 1.16, 0.94, 0.78], shiftTimeMs: 290, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.04, converterStallRpm: 0, desc: 'Knackig gestuftes 6-Gang-Getriebe (Flat-Foot-Shift fähig).' },
+            { id: 'manual_6_dog', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: '6-Gang Dog-Leg Close-Ratio Sportgetriebe', badge: '6G Close', kind: 'manual', ratios: [0, 2.9, 2.12, 1.64, 1.32, 1.1, 0.95], shiftTimeMs: 220, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.16, converterStallRpm: 0, desc: 'Eng gestufte Rennübersetzung für minimale Drehzahlsprünge.' },
+            { id: 'dct_7', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: '7-Gang Doppelkupplungsgetriebe (DSG/PDK)', badge: '7G DSG', kind: 'dct', ratios: [0, 3.91, 2.38, 1.65, 1.24, 0.98, 0.81, 0.67], shiftTimeMs: 65, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.06, converterStallRpm: 0, desc: 'Ultraschnelle 65ms Schaltvorgänge mit DSG-Schaltknall.' },
+            { id: 'auto_8', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy'], name: '8-/10-Gang Wandlerautomatik (ZF 8HP / TorqShift)', badge: '8G Auto', kind: 'auto', ratios: [0, 4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67], shiftTimeMs: 115, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.02, converterStallRpm: 2100, desc: 'Enge Übersetzung mit Drehmomentwandler & Zwischengas.' },
+            { id: 'seq_6', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: '6-Gang Sequenzielles Renngetriebe', badge: '6G Seq.', kind: 'sequential', ratios: [0, 2.95, 2.15, 1.65, 1.32, 1.09, 0.92], shiftTimeMs: 52, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.85, converterStallRpm: 0, desc: 'Geradverzahnte Rennräder mit lautem Getriebeheulen.' },
+            { id: 'seq_7_f1', tier: 'pro', profiles: ['auto_six', 'auto_v8_plus'], name: '7-Gang F1 / GT3 Paddle-Shift (40ms)', badge: '7G GT3/F1', kind: 'sequential', ratios: [0, 3.18, 2.42, 1.88, 1.5, 1.24, 1.05, 0.9], shiftTimeMs: 40, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.95, converterStallRpm: 0, desc: 'Brutale 40ms Pneumatik-Schaltung wie im GT3 / Formelwagen.' },
+            { id: 'cvt', tier: 'stock', profiles: ['auto_compact', 'auto_six'], name: 'CVT Stufenloses Getriebe', badge: 'CVT', kind: 'cvt', ratios: [0, 2.85, 2.25, 1.75, 1.35, 1.02, 0.65], shiftTimeMs: 80, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.14, converterStallRpm: 2300, desc: 'Hält die Motordrehzahl stufenlos auf Leistungsmaximum.' },
+            { id: 'drag_2', tier: 'pro', profiles: ['auto_v8_plus', 'diesel_heavy'], name: '2-Gang Drag-Automatik (Powerglide)', badge: '2G Drag', kind: 'auto', ratios: [0, 1.76, 1.0], shiftTimeMs: 95, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.25, converterStallRpm: 3400, desc: 'Unzerstörbare 2-Gang-Drag-Box mit 3.400 U/min Stall.' }
           ]
         },
         {
@@ -594,11 +609,30 @@
         : '2t_carb_24';
 
     return {
-      turboCharger: isTurbo ? (preset.maxBoostBar > 1.5 ? 'twin_turbo' : 'single_gt30') : 'tc_none',
-      superCharger: isSuper ? 'supercharger' : 'sc_none',
+      turboCharger:
+        preset.id === 'w16-80-quad'
+          ? 'quad_turbo'
+          : isDiesel
+          ? 'vtg_turbo'
+          : isTurbo
+          ? (preset.maxBoostBar > 1.5 ? 'twin_turbo' : 'single_gt30')
+          : 'tc_none',
+      superCharger:
+        preset.type === 'radial'
+          ? 'radial_blower'
+          : isSuper
+          ? 'supercharger'
+          : 'sc_none',
       intercooler: isTurbo ? (isHeavy ? 'fmic_race' : 'fmic_street') : 'none',
       wastegate: isTurbo ? (isDiesel ? 'internal_recirc' : 'open_bov') : 'internal_recirc',
-      airFilter: isTwoStroke ? 'open_cone' : isV8Plus ? 'sport_panel' : 'stock',
+      airFilter:
+        preset.type === 'radial'
+          ? 'radial_ram'
+          : preset.id === 'single-450' || isTwoStroke
+          ? 'moto_airbox'
+          : isV8Plus
+          ? 'sport_panel'
+          : 'stock',
       throttleBody: 'stock',
       intakeManifold: 'stock',
       twoStrokeCarb: default2tCarb,
@@ -633,8 +667,13 @@
           ? 'ron98'
           : 'ron95',
       fuelRegulator: 'reg_30',
-      dieselPump: 'dpump_stock',
-      ignitionSystem: isTurbo ? 'ign_iridium' : 'ign_stock',
+      dieselPump: isHeavy ? 'dpump_cp3' : 'dpump_stock',
+      ignitionSystem:
+        preset.type === 'radial'
+          ? 'ign_dual_mag'
+          : isTurbo
+          ? 'ign_iridium'
+          : 'ign_stock',
       nitrous: 'nos_none',
       twoStrokeReeds: isTwoStroke ? (preset.id === '2t-125-kart' ? 'reed_carbon' : 'reed_stock') : 'reed_stock',
       twoStrokePorting: isTwoStroke ? (preset.redlineRpm >= 11500 ? 'port_mx' : 'port_stock') : 'port_stock',
@@ -643,8 +682,24 @@
       rotaryPorting: preset.id === 'wankel-26b' ? 'rport_peripheral' : preset.type === 'rotary' ? 'rport_street' : 'rport_stock',
       rotarySeals: preset.id === 'wankel-26b' ? 'apex_ceramic' : 'apex_stock',
       blockMaterial: isDiesel || preset.id === 'v8-crossplane' ? 'blk_cast_iron' : isHeavy ? 'blk_alu_closed' : preset.redlineRpm >= 8800 ? 'blk_alusil' : 'blk_alu_open',
-      headValvetrain: preset.id === 'v8-crossplane' || preset.id === 'radial-5' || preset.id === 'radial-7' ? 'ohv_2v' : preset.redlineRpm >= 9000 ? 'dohc_5v' : isTwoStroke ? 'sohc_2v' : 'dohc_4v',
-      vvlSystem: isDiesel || isTwoStroke || preset.type === 'rotary' ? 'vvl_none' : preset.redlineRpm >= 8200 && !isTurbo ? 'vtec_2stage' : preset.redlineRpm >= 7200 ? 'vvt_dual' : 'vvt_intake',
+      headValvetrain:
+        preset.id === 'v8-crossplane' || preset.id === 'v10-84-viper' || preset.type === 'radial'
+          ? 'ohv_2v'
+          : preset.id === 'single-450'
+          ? 'dohc_4v'
+          : isTwoStroke
+          ? 'sohc_2v'
+          : 'dohc_4v',
+      vvlSystem:
+        isDiesel || isTwoStroke || preset.type === 'rotary' || preset.type === 'radial'
+          ? 'vvl_none'
+          : preset.id === 'v10-84-viper'
+          ? 'vvt_intake'
+          : preset.id === 'i4-16-vtec' || (preset.redlineRpm >= 8500 && !isTurbo)
+          ? 'vtec_2stage'
+          : preset.redlineRpm >= 7200
+          ? 'vvt_dual'
+          : 'vvt_intake',
       camshaft: preset.camOverlap >= 0.42 ? 'cam_sport' : 'cam_stock',
       valvesprings: preset.redlineRpm >= 8500 ? 'vs_heavy' : 'vs_stock',
       pistonsRods: isHeavy ? 'pr_billet' : isTurbo || preset.redlineRpm >= 8800 ? 'pr_forged' : 'pr_cast',
@@ -652,19 +707,43 @@
       compression: 'cr_stock',
       coolingSystem: isHeavy ? 'cool_alu' : 'cool_stock',
       oilSystem: isHeavy || preset.redlineRpm >= 8800 ? 'oil_cooler' : 'oil_stock',
-      header: preset.id === 'boxer-4' ? 'hdr_uel' : isTurbo ? 'hdr_topmount' : 'hdr_cast',
+      header:
+        preset.id === 'single-450'
+          ? 'hdr_moto_single'
+          : preset.type === 'radial'
+          ? 'hdr_collector'
+          : preset.id === 'boxer-4'
+          ? 'hdr_uel'
+          : isTurbo
+          ? 'hdr_topmount'
+          : 'hdr_cast',
       downpipe: preset.soundProfile.exhaustOpenness >= 0.8 ? 'dp_200cell' : 'dp_stock',
       midpipe: preset.soundProfile.exhaustOpenness >= 0.82 ? 'mid_sport' : 'mid_stock',
-      muffler: preset.soundProfile.exhaustOpenness >= 0.75 ? 'muf_sport' : 'muf_stock',
+      muffler:
+        preset.id === 'single-450'
+          ? 'muf_akra'
+          : preset.id === 'v10-84-viper'
+          ? 'muf_sidepipes'
+          : preset.soundProfile.exhaustOpenness >= 0.75
+          ? 'muf_sport'
+          : 'muf_stock',
       transmission:
-        preset.id === 'v8-flatplane' || preset.id === 'v10-supercar' || preset.id === 'v12-exotic' || preset.id === 'v6-tt' || preset.id === 'v8-40-biturbo' || preset.id === 'w16-80-quad'
+        preset.type === 'radial'
+          ? 'prop_direct'
+          : preset.id === 'r6-truck-diesel'
+          ? 'truck_12'
+          : preset.id === 'single-450' || preset.id === '2t-250-single'
+          ? 'moto_5'
+          : isTwoStroke
+          ? 'moto_6'
+          : preset.id === 'v8-flatplane' || preset.id === 'v10-supercar' || preset.id === 'v12-exotic' || preset.id === 'v6-tt' || preset.id === 'v8-40-biturbo' || preset.id === 'w16-80-quad'
           ? 'dct_7'
-          : preset.id === 'wankel-26b' || (isTwoStroke && preset.cylinders >= 2)
+          : preset.id === 'wankel-26b'
           ? 'seq_6'
           : isDiesel || preset.id === 'w12-60-tt'
           ? 'auto_8'
           : 'manual_6',
-      finalDrive: preset.id === 'radial-5' || preset.id === 'radial-7' || preset.id === 'r6-truck-diesel' ? 'fd_drag' : 'fd_stock',
+      finalDrive: preset.type === 'radial' || preset.id === 'r6-truck-diesel' ? 'fd_drag' : 'fd_stock',
       clutch: isHeavy ? 'cl_twin' : isTurbo ? 'cl_sport' : 'cl_stock'
     };
   };
@@ -719,8 +798,11 @@
     const family = EngineSim.getEngineFamily(preset, parts);
     const isCarb = Boolean(parts && parts.carbSystem && parts.carbSystem !== 'efi');
 
+    const profile = EngineSim.getEngineProfile(preset, parts);
+
     if (family === 'twostroke') {
       if ([
+        'superCharger',
         'carbSystem', 'injectors', 'fuelPump', 'fuelRegulator',
         'throttleBody', 'intakeManifold',
         'headValvetrain', 'vvlSystem', 'camshaft', 'valvesprings', 'oilSystem',
@@ -730,6 +812,28 @@
         return false;
       }
       return true;
+    }
+
+    if (profile === 'moto_4t') {
+      if ([
+        'superCharger', 'throttleBody', 'intakeManifold', 'downpipe', 'midpipe',
+        'twoStrokeCarb', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'twoStrokeSilencer',
+        'rotaryPorting', 'rotarySeals', 'dieselPump'
+      ].includes(slotId)) {
+        return false;
+      }
+      return slotId === 'injectors' || slotId === 'fuelRegulator' ? !isCarb : true;
+    }
+
+    if (profile === 'radial_prop') {
+      if ([
+        'throttleBody', 'intakeManifold', 'downpipe', 'midpipe', 'muffler', 'nitrous', 'vvlSystem',
+        'twoStrokeCarb', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'twoStrokeSilencer',
+        'rotaryPorting', 'rotarySeals', 'dieselPump'
+      ].includes(slotId)) {
+        return false;
+      }
+      return slotId === 'injectors' || slotId === 'fuelRegulator' ? !isCarb : true;
     }
 
     if (slotId === 'injectors' || slotId === 'fuelRegulator') {
@@ -744,7 +848,7 @@
     }
 
     if (family === 'diesel') {
-      if (['carbSystem', 'twoStrokeCarb', 'ignitionSystem', 'vvlSystem', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'twoStrokeSilencer', 'rotaryPorting', 'rotarySeals'].includes(slotId)) {
+      if (['superCharger', 'throttleBody', 'carbSystem', 'twoStrokeCarb', 'ignitionSystem', 'vvlSystem', 'twoStrokePorting', 'twoStrokeReeds', 'twoStrokePipe', 'twoStrokeSilencer', 'rotaryPorting', 'rotarySeals'].includes(slotId)) {
         return false;
       }
       return true;

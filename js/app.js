@@ -343,7 +343,10 @@
       const cat = EngineSim.PART_CATEGORIES.find((c) => c.groupId === 'drivetrain');
       const slot = cat && cat.slots.find((s) => s.slotId === 'transmission');
       if (!slot || !quickTransSelect) return;
-      quickTransSelect.innerHTML = slot.options
+      const opts = slot.options.filter((o) =>
+        EngineSim.isOptionCompatible ? EngineSim.isOptionCompatible('transmission', o, physics.preset, physics.parts) : true
+      );
+      quickTransSelect.innerHTML = opts
         .map((o) => `<option value="${o.id}">${o.name}</option>`)
         .join('');
     }
@@ -599,6 +602,7 @@
       renderInstalledPartsList();
       syncTuningUI();
       buildGearButtons();
+      populateQuickTransSelect();
       syncTransmissionUI();
       workshopEcu.renderAll();
       if (obdController) obdController.renderAll();
@@ -923,6 +927,7 @@
       renderInstalledPartsList();
       syncTuningUI();
       buildGearButtons();
+      populateQuickTransSelect();
       syncTransmissionUI();
       workshopEcu.renderAll();
     });

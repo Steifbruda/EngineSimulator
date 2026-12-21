@@ -97,7 +97,7 @@
           label: 'Luftfilter & Ansaugsystem',
           options: [
             { id: 'stock', tier: 'stock', name: 'Serien-Luftfilterkasten', badge: 'Serie', veBonus: 0.0, intakeGain: 0.45, itbRasp: 0.0, desc: 'Gedämpftes Ansauggeräusch mit Papierfilter.' },
-            { id: 'moto_airbox', tier: 'stock', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx'], name: 'MX / Moped Airbox + Twin Air Schaumfilter', badge: 'Twin Air', veBonus: 0.025, intakeGain: 0.68, itbRasp: 0.08, desc: 'Feinporiger Offroad-/Zweitakt-Schaumfilter mit hohem Luftdurchsatz.' },
+            { id: 'moto_airbox', tier: 'stock', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple'], name: 'MX / Moped Airbox + Twin Air Schaumfilter', badge: 'Twin Air', veBonus: 0.025, intakeGain: 0.68, itbRasp: 0.08, desc: 'Feinporiger Offroad-/Zweitakt-Schaumfilter mit hohem Luftdurchsatz.' },
             { id: 'radial_ram', tier: 'sport', profiles: ['radial_prop'], name: 'NACA Ram-Air Vergaser-Hutze', badge: 'Ram-Air', veBonus: 0.05, intakeGain: 0.9, itbRasp: 0.1, desc: 'Staudruck-Ansaughutze direkt auf der Motorhaube des Sternmotors.' },
             { id: 'sport_panel', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary', 'twostroke_triple'], name: 'K&N / BMC Sport-Plattenfilter', badge: 'Sport', veBonus: 0.02, intakeGain: 0.62, itbRasp: 0.05, desc: 'Leicht erhöhter Luftdurchsatz im Seriengehäuse.' },
             { id: 'open_cone', tier: 'sport', name: 'Offener Pilz-Sportluftfilter', badge: 'Offen', veBonus: 0.04, intakeGain: 0.95, itbRasp: 0.12, desc: 'Kräftiges Ansaugröhren & deutliches Zischen.' },
@@ -210,7 +210,7 @@
             { id: 'pump_180', tier: 'stock', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto'], name: 'Serien-Intankpumpe (180 l/h)', badge: '180 l/h', lph: 180, desc: 'Standard-Förderleistung.' },
             { id: 'pump_255', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto'], name: 'Walbro GSS342 (255 l/h)', badge: '255 l/h', lph: 255, desc: 'Bewährte Upgrade-Pumpe für Stage 1–2.' },
             { id: 'pump_340', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'diesel_auto', 'diesel_heavy'], name: 'AEM / DW340 High-Flow (340 l/h)', badge: '340 l/h', lph: 340, desc: 'Leise Hochdruckpumpe für sportliche Setups.' },
-            { id: 'pump_450', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'diesel_auto', 'diesel_heavy'], name: 'Walbro Hellcat 525 (450 l/h E85)', badge: '450 l/h', lph: 450, desc: 'E85-feste Intank-Kraftstoffpumpe.' },
+            { id: 'pump_450', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Walbro Hellcat 525 (450 l/h E85)', badge: '450 l/h', lph: 450, desc: 'E85-feste Intank-Kraftstoffpumpe.' },
             { id: 'pump_900', tier: 'pro', profiles: ['auto_six', 'auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Dual-Catchtank System (900 l/h)', badge: '900 l/h', lph: 900, desc: 'Zwei Bosch 044 / Walbro Pumpen ohne Druckabfall.' },
             { id: 'pump_1600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Dual Brushless / Belt-Drive (1600 l/h)', badge: '1600 l/h', lph: 1600, desc: 'Mechanisch/Brushless für Methanol & Extreme-Drag.' }
           ]
@@ -614,8 +614,10 @@
           ? 'quad_turbo'
           : isDiesel
           ? 'vtg_turbo'
+          : preset.id === 'i4-20-wrc'
+          ? 'single_gtx35'
           : isTurbo
-          ? (preset.maxBoostBar > 1.5 ? 'twin_turbo' : 'single_gt30')
+          ? (preset.maxBoostBar > 1.5 && preset.cylinders >= 6 ? 'twin_turbo' : 'single_gt30')
           : 'tc_none',
       superCharger:
         preset.type === 'radial'

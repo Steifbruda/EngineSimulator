@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, modelMatches } from './engine-models.js?v=20261224q';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224q';
-import { buildTuningPartsOverlay } from './tuning-parts-3d.js?v=20261224q';
+import { EngineModel, loadEngineModel, modelMatches } from './engine-models.js?v=20261224r';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224r';
+import { buildTuningPartsOverlay } from './tuning-parts-3d.js?v=20261224r';
 import {
   createPiston,
   createConrod,

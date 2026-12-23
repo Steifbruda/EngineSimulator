@@ -83,7 +83,7 @@ test('Motor passt in den Motorraum', async () => {
 test('Testfahrt wird erst beim Öffnen geladen', () => {
   assert.ok(fileExists(FILE));
   const html = readFileSync(new URL('index.html', ROOT), 'utf8');
-  assert.ok(html.includes('data-view="drive"'));
+  assert.ok(html.includes('data-view="drive3d"'));
   assert.ok(!/<script[^>]+drive3d/.test(html));
   assert.match(readFileSync(new URL('js/app.js', ROOT), 'utf8'), /import\('\.\/drive3d\//);
 });

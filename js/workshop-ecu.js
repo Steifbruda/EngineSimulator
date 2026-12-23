@@ -429,7 +429,7 @@
       const updateCarbUiBadge = () => {
         const c = this.physics.ecu.carb;
         if (!c || !this.carbStatusBadge) return;
-        const ratio = c.mainJet / Math.max(1, 138 * (c.venturiMm / 38));
+        const ratio = c.mainJet / Math.max(1, this.physics.getIdealJets().main);
         if (c.chokePct >= 50) {
           this.carbStatusBadge.textContent = `Choke ${c.chokePct}% (Fett/Kaltstart)`;
           this.carbStatusBadge.style.color = '#fbbf24';
@@ -475,10 +475,12 @@
         this.carbPresetSelect.addEventListener('change', () => {
           const c = this.physics.ecu.carb;
           const mode = this.carbPresetSelect.value;
-          const scale = c.venturiMm / 38;
+          const ideal = this.physics.getIdealJets();
+          const scale = ideal.main / 138;
+          const pilotScale = ideal.pilot / 45;
           if (mode === 'eco') {
             c.mainJet = Math.round(118 * scale);
-            c.pilotJet = 38;
+            c.pilotJet = Math.round(38 * pilotScale);
             c.needleClip = 2;
             c.mixtureTurns = 1.2;
             c.accelPumpPct = 35;
@@ -487,7 +489,7 @@
             c.mechAdvanceDeg = 16;
           } else if (mode === 'street') {
             c.mainJet = Math.round(138 * scale);
-            c.pilotJet = 45;
+            c.pilotJet = Math.round(45 * pilotScale);
             c.needleClip = 3;
             c.mixtureTurns = 1.5;
             c.accelPumpPct = 50;
@@ -496,7 +498,7 @@
             c.mechAdvanceDeg = 14;
           } else if (mode === 'race') {
             c.mainJet = Math.round(166 * scale);
-            c.pilotJet = 56;
+            c.pilotJet = Math.round(56 * pilotScale);
             c.needleClip = 4;
             c.mixtureTurns = 2.1;
             c.accelPumpPct = 85;
@@ -652,7 +654,7 @@
         kitGrid.className = 'part-options-grid';
         kitGrid.style.marginBottom = '10px';
         for (const k of kits) {
-          const isMatch = Math.abs(c.mainJet - Math.round(k.main * (c.venturiMm / 38))) <= 4;
+          const isMatch = Math.abs(c.mainJet - Math.round((k.main * this.physics.getIdealJets().main) / 138)) <= 4;
           const card = document.createElement('button');
           card.className = 'part-card' + (isMatch ? ' equipped' : '');
           card.innerHTML = `
@@ -663,9 +665,9 @@
             <p class="part-desc">${k.desc}</p>
           `;
           card.addEventListener('click', () => {
-            const sc = c.venturiMm / 38;
-            c.mainJet = Math.round(k.main * sc);
-            c.pilotJet = k.pilot;
+            const ideal = this.physics.getIdealJets();
+            c.mainJet = Math.round((k.main * ideal.main) / 138);
+            c.pilotJet = Math.round((k.pilot * ideal.pilot) / 45);
             c.needleClip = k.needle;
             c.mixtureTurns = k.mix;
             c.accelPumpPct = k.pump;
@@ -685,7 +687,7 @@
         sliderBox.className = 'strategy-card ecu-carb-card';
         const sliders = [
           { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 40, max: 240, step: 1, fmt: (v) => `#${v}` },
-          { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 20, max: 85, step: 1, fmt: (v) => `#${v}` },
+          { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 20, max: 85, step: 0.5, fmt: (v) => `#${v}` },
           { key: 'needleClip', label: 'Nadelclip-Position', min: 1, max: 5, step: 1, fmt: (v) => `Pos ${v}` },
           { key: 'mixtureTurns', label: 'Gemischschraube', min: 0.5, max: 3.5, step: 0.1, fmt: (v) => `${v.toFixed(1)} Umdr.` },
           { key: 'accelPumpPct', label: 'Beschleunigerpumpe', min: 0, max: 100, step: 2, fmt: (v) => `${v} %` },
@@ -1867,7 +1869,7 @@
           }
           if (this.carbTiming) { this.carbTiming.value = c.mechAdvanceDeg; this.carbTimingVal.textContent = `${c.mechAdvanceDeg}° v.OT`; }
           if (this.carbStatusBadge) {
-            const ratio = c.mainJet / Math.max(1, 138 * (c.venturiMm / 38));
+            const ratio = c.mainJet / Math.max(1, this.physics.getIdealJets().main);
             this.carbStatusBadge.textContent =
               c.chokePct >= 50
                 ? `Choke ${c.chokePct}% (Fett)`

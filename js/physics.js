@@ -281,10 +281,24 @@
     }
 
     /**
+     * Passende Bedüsung zum verbauten Vergaser beim eingestellten Venturi.
+     */
+    getIdealJets() {
+      const slot = this.preset.isTwoStroke ? 'twoStrokeCarb' : 'carbSystem';
+      const opt = EngineSim.findPartOption(slot, this.parts[slot]) || {};
+      const venturi = (this.ecu && this.ecu.carb && this.ecu.carb.venturiMm) || opt.venturiMm || 38;
+      return {
+        main: opt.mainJet && opt.venturiMm ? opt.mainJet * (venturi / opt.venturiMm) : 138 * (venturi / 38),
+        pilot: opt.pilotJet || 45
+      };
+    }
+
+    /**
      * Equips a part in the given slot and adjusts ECU/tuning coherently.
      */
     equipPart(slotId, optionId) {
       const partChanged = this.parts[slotId] !== optionId;
+      const prevForced = Boolean(this.hw && (this.hw.hasTurbo || this.hw.hasSuper));
       this.parts[slotId] = optionId;
       this.recomputeHardwareStats();
 
@@ -463,8 +477,8 @@
         screamerPipe: wg.screamer,
         bovGain: wg.bovGain,
         compressorFlutter: wg.flutter,
-        itbInstalled: air.id === 'itb' || (isCarbureted && carb && (carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer')),
-        itbRasp: air.itbRasp + (isCarbureted && carb && (carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer') ? 0.35 : 0),
+        itbInstalled: air.id === 'itb' || (isCarbureted && carb && (carb.perCylinder || carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer')),
+        itbRasp: air.itbRasp + (isCarbureted && carb && (carb.perCylinder || carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer') ? 0.35 : 0),
         intakeGain: air.intakeGain * (isCarbureted ? 1.15 : 1.0),
         throttleResponseScale:
           tb.responseScale *
@@ -1168,19 +1182,13 @@
       if (hw.isCarbureted && ecu.carb && !isDiesel) {
         const c = ecu.carb;
         const thr = this.effectiveThrottle;
-        const venturiRatio = c.venturiMm / 38;
         // Zone weights: Idle/Pilot (0-25%), Needle/Mid (20-75%), Main Jet/WOT (65-100%)
         const wPilot = Math.max(0, 1 - thr / 0.28);
         const wMain = Math.max(0, Math.min(1, (thr - 0.55) / 0.35));
         const wNeedle = Math.max(0, 1 - wPilot - wMain);
 
         // Ideal pilotJet ~45 @ 1.5 turns; ideal mainJet scales around the preset's stock carb jet (fixes #20!)
-        const stockCarbOpt =
-          EngineSim.findPartOption(p.isTwoStroke ? 'twoStrokeCarb' : 'carbSystem', this.parts[p.isTwoStroke ? 'twoStrokeCarb' : 'carbSystem']);
-        const baseJet = stockCarbOpt && stockCarbOpt.mainJet ? stockCarbOpt.mainJet : 138 * venturiRatio;
-        const baseVenturi = stockCarbOpt && stockCarbOpt.venturiMm ? stockCarbOpt.venturiMm : 38;
-        const idealMainJet = baseJet * (c.venturiMm / Math.max(10, baseVenturi));
-        const basePilot = stockCarbOpt && stockCarbOpt.pilotJet ? stockCarbOpt.pilotJet : 45;
+        const { main: idealMainJet, pilot: basePilot } = this.getIdealJets();
         const pilotAfr = 14.2 - (c.pilotJet - basePilot) * 0.14 - (c.mixtureTurns - 1.5) * 1.15;
         const needleAfr = 13.4 - (c.needleClip - 3) * 0.75 - (c.mainJet - idealMainJet) * 0.03;
         const mainAfr = 12.6 - (c.mainJet - idealMainJet) * 0.085 - c.floatLevelMm * 0.55;

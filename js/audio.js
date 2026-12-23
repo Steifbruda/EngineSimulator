@@ -62,8 +62,8 @@
 
       if (canWorklet) {
         try {
-          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261223c');
-          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261223c');
+          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261223e');
+          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261223e');
           this.workletNode = new AudioWorkletNode(this.ctx, 'engine-audio-processor', {
             numberOfInputs: 0,
             numberOfOutputs: 1,
@@ -130,6 +130,19 @@
       if (!this.ready) return;
       const p = physics.preset;
       const hw = physics.hw;
+      const rPortId = hw.rotaryPortId || 'rport_stock';
+      const ecuPortStyle = physics.ecu && physics.ecu.rotary ? physics.ecu.rotary.portStyle : 'stock';
+      const hwBrap =
+        rPortId === 'rport_peripheral' || rPortId === 'rport_full_bridge'
+          ? 1.0
+          : rPortId === 'rport_half_bridge'
+          ? 0.85
+          : rPortId === 'rport_street'
+          ? 0.5
+          : 0.2;
+      const ecuBrap = ecuPortStyle === 'bridge' ? 1.0 : ecuPortStyle === 'street' ? 0.55 : 0.15;
+      const rotaryBrap = p.type === 'rotary' ? Math.max(hwBrap, ecuBrap) : 0;
+
       const payload = {
         rpm: physics.rpm,
         timeScale: physics.timeScale || 1.0,
@@ -159,6 +172,7 @@
         bankIndices: p.bankIndices,
         bankPhaseOffsetMs: p.bankPhaseOffsetMs,
         isRotary: p.type === 'rotary',
+        rotaryBrap,
         isTwoStroke: Boolean(p.isTwoStroke),
         isDiesel: p.fuelType === 'diesel',
         exhaustResonanceHz: p.soundProfile.exhaustResonanceHz,

@@ -71,6 +71,7 @@
         bankIndices: [0, 0, 0, 0],
         bankPhaseOffsetMs: [0, 0],
         isRotary: false,
+        rotaryBrap: 0,
         isTwoStroke: false,
         isDiesel: false,
         exhaustResonanceHz: 130,
@@ -120,12 +121,16 @@
 
       // Phase accumulators
       this.turboPhase = 0;
+      this.flutterChirpPhase = 0;
       this.superPhase = 0;
       this.starterPhase = 0;
       this.knockPhase = 0;
       this.gearPhase = 0;
       this.twoStrokeRingPhase = 0;
       this.twoStrokeRingEnv = 0;
+      this.rotaryBrapCycle = 0;
+      this.rotaryBrapEnv = 0;
+      this.rotaryBrapTimer = 0;
 
       // Discrete Compressor Surge ("STUTUTU") state machine
       this.flutterActive = false;
@@ -190,34 +195,36 @@
 
     _triggerTurboRelease(strength, isFlutter) {
       const sr = this.sampleRate;
-      const amt = Math.max(0.2, Math.min(1.3, strength));
+      const amt = Math.max(0.28, Math.min(1.45, strength));
       if (isFlutter) {
         this.flutterActive = true;
-        this.flutterPulseTotal = amt > 0.72 ? 6 : amt > 0.42 ? 5 : 4;
+        this.flutterPulseTotal = amt > 0.78 ? 7 : amt > 0.45 ? 6 : 5;
         this.flutterPulsesLeft = this.flutterPulseTotal;
         this.flutterPulseIndex = 0;
         this.flutterSamplePos = 0;
-        this.flutterPulseLen = Math.round(sr * (0.048 + (1 - Math.min(1, amt)) * 0.014));
-        this.flutterStrength = amt;
-        // Slight initial high-pressure puff right before the first compressor stall chop
-        this.bovJetEnv = Math.min(0.45, amt * 0.35);
-        this.bovJetPeakFreq = 3200 + amt * 1600;
+        this.flutterPulseLen = Math.round(sr * (0.044 + (1 - Math.min(1, amt)) * 0.014));
+        this.flutterStrength = Math.max(0.72, amt * 1.15);
+        this.flutterChirpPhase = 0;
+        // Brief sharp pressurized snap right before pulse 1
+        this.bovJetEnv = Math.min(0.42, amt * 0.3);
+        this.bovJetPeakFreq = 3500 + amt * 1800;
       } else {
-        this.bovJetEnv = Math.min(1.35, Math.max(this.bovJetEnv, amt * 1.15));
-        this.bovJetPeakFreq = 3600 + amt * 2600;
-        // Tiny subtle tail-flutter on big boost BOV releases (very realistic!)
-        if (amt > 0.55) {
+        this.bovJetEnv = Math.min(1.4, Math.max(this.bovJetEnv, amt * 1.25));
+        this.bovJetPeakFreq = 3800 + amt * 2800;
+        // Noticeable aggressive tail-flutter on high-boost BOV lifts
+        if (amt > 0.42) {
           this.flutterActive = true;
-          this.flutterPulseTotal = 3;
-          this.flutterPulsesLeft = 3;
+          this.flutterPulseTotal = 4;
+          this.flutterPulsesLeft = 4;
           this.flutterPulseIndex = 0;
-          this.flutterSamplePos = -Math.round(sr * 0.055);
-          this.flutterPulseLen = Math.round(sr * 0.056);
-          this.flutterStrength = amt * 0.36;
+          this.flutterSamplePos = -Math.round(sr * 0.048);
+          this.flutterPulseLen = Math.round(sr * 0.052);
+          this.flutterStrength = amt * 0.58;
+          this.flutterChirpPhase = 0;
         }
       }
-      this.turboCoastEnv = Math.min(1.0, amt * 0.85);
-      this.bovCooldown = Math.round(sr * 0.14);
+      this.turboCoastEnv = Math.min(1.0, amt * 0.92);
+      this.bovCooldown = Math.round(sr * 0.11);
     }
 
     processBlock(output, gain) {
@@ -247,8 +254,8 @@
       // Detect rising edge of BOV/flutter release from physics
       if (this.bovCooldown > 0) this.bovCooldown = Math.max(0, this.bovCooldown - n);
       const bovIn = st.bovPulse || 0;
-      if (bovIn > 0.14 && bovIn > this.lastBovInput + 0.07 && this.bovCooldown <= 0) {
-        const isFlutter = (st.compressorFlutter || 0) >= 0.28;
+      if (bovIn > 0.09 && bovIn > this.lastBovInput + 0.05 && this.bovCooldown <= 0) {
+        const isFlutter = (st.compressorFlutter || 0) >= 0.15;
         this._triggerTurboRelease(bovIn, isFlutter);
       }
       this.lastBovInput = bovIn;
@@ -319,6 +326,9 @@
             if (basePhase < this.cylPrevPhase[c]) {
               this.cylJitterAmp[c] = 1.0 + white * dispScale * (st.isDiesel ? 1.2 : 1.0);
               this.cylJitterPhase[c] = pink * (st.isTwoStroke ? 3.5 : 6.0) * (1.0 - Math.min(0.7, rpmNorm));
+              if (c === 0) {
+                this.rotaryBrapCycle = (this.rotaryBrapCycle + 1) % 3;
+              }
             }
             this.cylPrevPhase[c] = basePhase;
 
@@ -326,20 +336,38 @@
             const cAmp = this.cylJitterAmp[c];
 
             if (firingActive) {
+              // Authentic Wankel Bridgeport / Peripheral-Port "BRAP-BRAP-BRAP" idle modulation
+              let rotaryGate = 1.0;
+              if (st.isRotary && st.rotaryBrap > 0.12 && rpm < 3600) {
+                const brapFade = Math.max(0, Math.min(1, 1 - (rpm - 1100) / 2500)) * (1 - Math.min(0.85, throttle * 1.1));
+                const brapAmt = st.rotaryBrap * brapFade;
+                if (brapAmt > 0.05) {
+                  // Rhythmic ~3-cycle pattern: miss-miss-BRAP! creates iconic 13B/20B/26B idle lope
+                  const cycleIdx = ((this.rotaryBrapCycle + c) % 3);
+                  if (cycleIdx === 0) {
+                    rotaryGate = 1.0 + brapAmt * 0.95; // Heavy slamming BRAP pulse!
+                  } else if (cycleIdx === 1) {
+                    rotaryGate = 1.0 - brapAmt * 0.92; // Near-misfire exhaust-overlap lean out
+                  } else {
+                    rotaryGate = 1.0 - brapAmt * 0.58; // Partial puff
+                  }
+                }
+              }
+
               const pulseWidth = st.isRotary ? 62 : st.isTwoStroke ? 58 : st.isDiesel ? 96 : 112;
               if (phase < pulseWidth) {
                 const u = phase / pulseWidth;
-                const rise = Math.min(1, u * (st.isTwoStroke ? 30.0 : st.isRotary ? 28.0 : 24.0));
+                const rise = Math.min(1, u * (st.isTwoStroke ? 30.0 : st.isRotary ? 34.0 : 24.0));
                 const decay = Math.exp(-u * (4.0 - st.rasp * 1.15 - throttle * 0.45));
-                const env = rise * decay * cAmp;
+                const env = rise * decay * cAmp * rotaryGate;
 
                 let wave;
                 if (st.isRotary) {
                   wave =
-                    Math.sin(u * Math.PI * 1.95) * 0.90 +
-                    Math.sin(u * Math.PI * 4.1) * (0.68 + st.rasp * 0.35) +
-                    Math.sin(u * Math.PI * 8.2) * (0.36 + st.rasp * 0.28) -
-                    0.22 * (u > 0.55 ? 1 : 0);
+                    Math.sin(u * Math.PI * 1.95) * 0.96 +
+                    Math.sin(u * Math.PI * 4.1) * (0.76 + st.rasp * 0.35 + st.rotaryBrap * 0.28) +
+                    Math.sin(u * Math.PI * 8.2) * (0.42 + st.rasp * 0.32) -
+                    0.26 * (u > 0.52 ? 1 : 0);
                 } else if (st.isTwoStroke) {
                   wave =
                     Math.sin(u * Math.PI * 2.2) * 0.85 +
@@ -487,7 +515,7 @@
           this.bovJetEnv *= Math.exp(-5.2 * invSr);
         }
 
-        // ===== REALISTIC COMPRESSOR SURGE ("STUTUTU") =====
+        // ===== AGGRESSIVE, AUTHENTIC JDM COMPRESSOR SURGE ("STU-TU-TU-TU-tu-tu") =====
         if (this.flutterActive) {
           if (this.flutterSamplePos >= 0) {
             const u = this.flutterSamplePos / this.flutterPulseLen;
@@ -495,30 +523,37 @@
               this.flutterPulseIndex++;
               this.flutterPulsesLeft--;
               this.flutterSamplePos = 0;
-              // Each subsequent "tu" gets slightly slower & longer as boost pressure bleeds off
-              this.flutterPulseLen = Math.round(sr * (0.050 + this.flutterPulseIndex * 0.0115));
+              // Slows down naturally as boost pressure bleeds off between blades
+              this.flutterPulseLen = Math.round(sr * (0.046 + this.flutterPulseIndex * 0.013));
               if (this.flutterPulsesLeft <= 0) {
                 this.flutterActive = false;
               }
             } else {
-              // Decaying amplitude across the pulse train (1.0 -> 0.78 -> 0.58 -> 0.41 -> ...)
-              const trainAmp = Math.pow(0.76, this.flutterPulseIndex) * this.flutterStrength;
-              // Crisp blade-stall envelope: ~4ms sharp snap attack + smooth exponential drop
-              const attack = Math.min(1, u * 16.0);
-              const env = attack * Math.pow(1 - u, 1.85) * trainAmp;
+              // Crisp silence gap in last 22% of each slot for unmistakable "TU - TU - TU" chop!
+              const gate = u < 0.78 ? 1.0 : Math.max(0, 1 - (u - 0.78) / 0.14);
+              const uActive = Math.min(1, u / 0.78);
+              const trainAmp = Math.pow(0.79, this.flutterPulseIndex) * this.flutterStrength;
+              // Ultra-sharp ~3ms blade-stall attack + punchy drop
+              const attack = Math.min(1, uActive * 20.0);
+              const env = attack * Math.pow(1 - uActive, 1.55) * gate * trainAmp;
 
-              // Downward resonant pitch sweep inside EACH individual "TU" burst
-              // AND lower start pitch for each consecutive burst!
-              const baseStartHz = 2150 - this.flutterPulseIndex * 210 + this.flutterStrength * 420;
-              const sweepHz = Math.max(460, baseStartHz * Math.pow(0.36, u));
-              const bodyHz = Math.max(240, (680 - this.flutterPulseIndex * 58) * Math.pow(0.55, u));
+              // Downward resonant chirp per burst AND descending starting pitch across the train
+              const baseStartHz = 2750 - this.flutterPulseIndex * 235 + this.flutterStrength * 480;
+              const sweepHz = Math.max(580, baseStartHz * Math.pow(0.32, uActive));
+              const bodyHz = Math.max(260, (820 - this.flutterPulseIndex * 65) * Math.pow(0.52, uActive));
 
-              const chopExcite = white * 0.78 + pink * 0.55;
-              const chirp = this.flutSvf.process(chopExcite, sweepHz, 6.2 + (1 - u) * 3.5);
-              const ductThump = this.flutBodySvf.process(pink, bodyHz, 3.6);
-              const crispSnap = Math.tanh(chirp * 2.4 + ductThump * 1.6);
+              // Singing metallic turbine chirp harmonic locked to sweep frequency
+              this.flutterChirpPhase = (this.flutterChirpPhase + 2 * Math.PI * sweepHz * invSr) % (Math.PI * 2);
+              const chirpTone = (Math.sin(this.flutterChirpPhase) * 0.65 + Math.sin(this.flutterChirpPhase * 2.0) * 0.22);
 
-              bovAudio += crispSnap * env * 1.15;
+              // High-Q noise-excited blade-stall whistle + chest-punch intake cavity thump
+              const chopExcite = white * 0.85 + pink * 0.62;
+              const bladeChirp = this.flutSvf.process(chopExcite, sweepHz, 11.5);
+              const ductThump = this.flutBodySvf.process(pink, bodyHz, 4.2);
+
+              // Aggressive punchy mix that dominates the moment you lift off the throttle!
+              const aggressiveFlutter = Math.tanh(bladeChirp * 3.1 + ductThump * 2.3 + chirpTone * 0.85);
+              bovAudio += aggressiveFlutter * env * 1.85;
             }
           }
           this.flutterSamplePos++;

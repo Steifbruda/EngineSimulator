@@ -2094,3 +2094,43 @@ input[type="range"]:disabled {
   pointer-events: auto;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
+
+/* Smart Engine Search Input */
+.preset-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.preset-search-input {
+  width: 100%;
+  padding: 6px 26px 6px 10px;
+  font-size: 11.5px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.preset-search-input::placeholder {
+  color: #64748b;
+}
+.preset-search-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+}
+.preset-search-clear {
+  position: absolute;
+  right: 6px;
+  background: none;
+  border: none;
+  color: #94a3b8;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+  line-height: 1;
+}
+.preset-search-clear:hover {
+  color: #e2e8f0;
+}

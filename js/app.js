@@ -501,16 +501,156 @@
       return `${liters.toFixed(2)} L`;
     }
 
+    const presetSearchInput = document.getElementById('presetSearchInput');
+    const presetSearchClear = document.getElementById('presetSearchClear');
+    if (presetSearchInput) {
+      presetSearchInput.addEventListener('input', () => {
+        if (presetSearchClear) presetSearchClear.style.display = presetSearchInput.value ? '' : 'none';
+        renderPresetList();
+      });
+      // Pressing Enter selects the top matching engine immediately!
+      presetSearchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const first = presetListEl.querySelector('.preset-item');
+          if (first) first.click();
+        }
+      });
+    }
+    if (presetSearchClear) {
+      presetSearchClear.addEventListener('click', () => {
+        if (presetSearchInput) {
+          presetSearchInput.value = '';
+          presetSearchInput.focus();
+        }
+        presetSearchClear.style.display = 'none';
+        renderPresetList();
+      });
+    }
+
+    // Smart semantic engine matcher: synonyms, multi-token AND, fuzzy typos & numeric comparisons (>6L, <100cc, >500nm, >10000rpm)
+    const SEARCH_SYNONYMS = {
+      na: ['sauger', 'saugmotor', 'ohne turbo', 'na'],
+      sauger: ['sauger', 'saugmotor', 'na'],
+      saugmotor: ['sauger', 'saugmotor', 'na'],
+      turbo: ['turbo', 'biturbo', 'twin-turbo', 'twinturbo', 'tri-turbo', 'quad-turbo', 'tt', 'tdi', 'lader'],
+      biturbo: ['biturbo', 'twin-turbo', 'twinturbo', 'tt'],
+      tt: ['biturbo', 'twin-turbo', 'twinturbo', 'tt'],
+      kompressor: ['kompressor', 'supercharger', 'blower'],
+      supercharger: ['kompressor', 'supercharger', 'blower'],
+      blower: ['kompressor', 'supercharger', 'blower'],
+      '2t': ['zweitakt', '2-takt', 'moped', 'kart', 'airsal'],
+      zweitakt: ['zweitakt', '2-takt'],
+      '4t': ['viertakt', '4-takt'],
+      viertakt: ['viertakt', '4-takt'],
+      diesel: ['diesel', 'tdi', 'selbstzünder', 'lkw', 'big rig', 'pd130', 'alh', 'ea288'],
+      tdi: ['tdi', 'diesel', 'pd130', 'alh', 'ea288', 'eule'],
+      eule: ['tdi', 'pd130', 'alh', 'diesel'],
+      wankel: ['wankel', 'rotary', 'kreiskolben', 'rotor', '13b', '20b', '26b', 'brap'],
+      rotary: ['wankel', 'rotary', 'kreiskolben', 'rotor'],
+      brap: ['wankel', 'rotary', 'kreiskolben'],
+      kreiskolben: ['wankel', 'kreiskolben', 'rotary'],
+      stern: ['sternmotor', 'radial', 'flugmotor'],
+      radial: ['sternmotor', 'radial', 'flugmotor'],
+      flugzeug: ['sternmotor', 'radial', 'flugmotor'],
+      boxer: ['boxer', 'subaru', 'ej257', 'gt3', 'uel'],
+      f1: ['formel-1', 'f1', '18.500', '14.500'],
+      formel: ['formel-1', 'f1'],
+      moped: ['moped', '50cc', '88cc', 'airsal', 'minarelli'],
+      roller: ['moped', '50cc', '88cc', 'airsal', 'minarelli'],
+      kart: ['kart', '125cc'],
+      moto: ['moto', 'superbike', '450cc', '250cc', '500cc', '750cc', 'ltwin', 'l-twin'],
+      motorrad: ['moto', 'superbike', '450cc', '250cc', '500cc', '750cc', 'l-twin'],
+      bike: ['moto', 'superbike', 'l-twin'],
+      lkw: ['lkw', 'truck', 'big rig', '12.8l'],
+      truck: ['lkw', 'truck', 'big rig'],
+      muscle: ['muscle', 'viper', 'kompressor', '6.2l', '8.4l'],
+      rallye: ['rallye', 'wrc', 'uel', 'subaru', 'boxer-4'],
+      r3: ['r3', 'i3', '3-zyl'],
+      i3: ['r3', 'i3', '3-zyl'],
+      r4: ['r4', 'i4', '4-zyl'],
+      i4: ['r4', 'i4', '4-zyl'],
+      r5: ['r5', 'i5', '5-zyl'],
+      i5: ['r5', 'i5', '5-zyl'],
+      r6: ['r6', 'i6', '6-zyl'],
+      i6: ['r6', 'i6', '6-zyl'],
+      v2: ['v2', 'l-twin'],
+      v6: ['v6'],
+      v8: ['v8'],
+      v10: ['v10'],
+      v12: ['v12'],
+      w12: ['w12'],
+      w16: ['w16']
+    };
+
+    function matchesSmartQuery(p, rawQuery) {
+      const q = (rawQuery || '').trim().toLowerCase().replace(/,/g, '.');
+      if (!q) return true;
+
+      const dispL = EngineSim.getPresetDisplacementLiters(p);
+      const dispCc = dispL * 1000;
+      const aspLabel = p.aspiration === 'turbo' ? 'turbo' : p.aspiration === 'supercharger' ? 'kompressor supercharger' : 'sauger na';
+      const strokeLabel = p.isTwoStroke ? 'zweitakt 2-takt 2t' : p.fuelType === 'diesel' ? 'diesel selbstzünder' : 'viertakt 4-takt 4t';
+      const typePrefix = p.type === 'inline' ? `r${p.cylinders} i${p.cylinders}` : p.type === 'rotary' ? 'wankel rotary kreiskolben' : p.type === 'radial' ? 'sternmotor radial' : p.type === 'boxer' ? `boxer b${p.cylinders}` : '';
+      const haystack = [
+        p.id, p.name, p.shortName, p.category, p.description,
+        `${p.cylinders}-zyl`, `${p.cylinders}zyl`, `${p.cylinders} zylinder`,
+        typePrefix, aspLabel, strokeLabel,
+        `${dispL.toFixed(1)}l`, `${dispL.toFixed(2)}l`, `${Math.round(dispCc)}cc`, `${Math.round(dispCc)}ccm`
+      ].join(' ').toLowerCase();
+
+      const tokens = q.split(/\s+/).filter(Boolean);
+      for (const tok of tokens) {
+        // 1. Numeric comparisons: >6l, >=500nm, <100cc, >10000rpm, >200ps
+        const cmp = tok.match(/^(>=|<=|>|<|=)?(\d+(?:\.\d+)?)(l|cc|ccm|nm|rpm|u\/min|zyl|ps)?$/);
+        if (cmp && cmp[1]) {
+          const op = cmp[1];
+          const num = Number(cmp[2]);
+          const unit = cmp[3] || '';
+          let actual = dispL;
+          if (unit === 'cc' || unit === 'ccm') actual = dispCc;
+          else if (unit === 'nm') actual = p.peakTorqueNm || 0;
+          else if (unit === 'rpm' || unit === 'u/min') actual = p.redlineRpm || 0;
+          else if (unit === 'zyl') actual = p.cylinders || 0;
+          else if (unit === 'ps') actual = (p.peakTorqueNm * Math.max(p.torquePeakRpm, p.redlineRpm * 0.85)) / 7023.5;
+          else if (!unit && num >= 500) actual = p.redlineRpm || 0;
+          else if (!unit && num >= 20) actual = dispCc;
+
+          if (op === '>' && !(actual > num)) return false;
+          if (op === '>=' && !(actual >= num)) return false;
+          if (op === '<' && !(actual < num)) return false;
+          if (op === '<=' && !(actual <= num)) return false;
+          if (op === '=' && Math.abs(actual - num) > Math.max(0.15, num * 0.08)) return false;
+          continue;
+        }
+
+        // 2. Direct token or synonym match
+        const syns = SEARCH_SYNONYMS[tok];
+        if (syns) {
+          if (!syns.some((s) => haystack.includes(s))) return false;
+          continue;
+        }
+
+        // 3. Direct substring (also strip hyphens/spaces for queries like "2jz", "k20", "13b")
+        const compactHay = haystack.replace(/[-\s.]/g, '');
+        const compactTok = tok.replace(/[-\s.]/g, '');
+        if (!haystack.includes(tok) && !compactHay.includes(compactTok)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     function renderPresetList() {
       presetListEl.innerHTML = '';
       const filterCat = presetCatFilter ? presetCatFilter.value : 'all';
+      const searchQuery = presetSearchInput ? presetSearchInput.value : '';
       const order = EngineSim.CATEGORY_ORDER || [];
       const categories = filterCat === 'all' ? order : [filterCat];
 
       let shownCount = 0;
       for (const cat of categories) {
         const items = presets
-          .filter((p) => p.category === cat)
+          .filter((p) => p.category === cat && matchesSmartQuery(p, searchQuery))
           .slice()
           .sort((a, b) => EngineSim.getPresetDisplacementLiters(a) - EngineSim.getPresetDisplacementLiters(b));
 
@@ -559,7 +699,17 @@
           presetListEl.appendChild(btn);
         }
       }
-      document.getElementById('presetCountBadge').textContent = String(shownCount);
+      const badgeEl = document.getElementById('presetCountBadge');
+      if (badgeEl) {
+        badgeEl.textContent =
+          searchQuery.trim() || filterCat !== 'all' ? `${shownCount} / ${presets.length}` : String(shownCount);
+      }
+      if (shownCount === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:14px 10px;text-align:center;color:#94a3b8;font-size:11.5px;line-height:1.4;';
+        empty.innerHTML = 'Kein passender Motor gefunden.<br><span style="color:#64748b;">Tipp: z. B. <code>1.9 tdi</code>, <code>v8 turbo</code>, <code>&gt;6L</code> oder <code>2t</code></span>';
+        presetListEl.appendChild(empty);
+      }
     }
 
     function renderSpecs() {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261223y" />
+  <link rel="stylesheet" href="styles.css?v=20261224e" />
 </head>
 <body>
   <div class="app-shell">
@@ -51,6 +51,18 @@
         <div class="panel-header">
           <h2>Motoren-Auswahl</h2>
           <span class="badge" id="presetCountBadge">51</span>
+        </div>
+        <div class="preset-search-wrap">
+          <input
+            id="presetSearchInput"
+            type="search"
+            class="preset-search-input"
+            placeholder="Suche z.B. 1.9 tdi, v8 turbo, >6L, 2t..."
+            autocomplete="off"
+            spellcheck="false"
+            title="Logische Suche: Synonyme (r6/i6, sauger/na, 2t, wankel, eule, f1), Kombinationen (v8 kompressor) & Vergleiche (>6L, <100cc, >500nm, >10000rpm)"
+          />
+          <button type="button" id="presetSearchClear" class="preset-search-clear" title="Suche leeren" style="display:none;">✕</button>
         </div>
         <div class="preset-filter-row">
           <select id="presetCatFilter" class="ecu-select" title="Nach Kategorie filtern">
@@ -972,6 +984,6 @@
   <script defer src="js/renderer.js?v=20261223v"></script>
   <script defer src="js/workshop-ecu.js?v=20261224c"></script>
   <script defer src="js/builder.js?v=20261224c"></script>
-  <script defer src="js/app.js?v=20261224d"></script>
+  <script defer src="js/app.js?v=20261224e"></script>
 </body>
 </html>

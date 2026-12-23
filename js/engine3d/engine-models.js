@@ -106,6 +106,8 @@ const TINTS = {
   ignitionSystem: [/^ignition_coil_/, 0xef4444, 0.65, 0.28],
   camshaft: [/^valve_cover/, 0xb91c1c, 0.62, 0.3]
 };
+// Teile, die bei „ohne Ladeluftkühler“ und „ohne Kat“ entfallen
+const HIDDEN = { intercooler: /^intercooler_/, downpipe: /^catalyst/ };
 
 // Passt das Modell noch zum Motor, oder wurde er im Baukasten/in der Werkstatt umgebaut?
 export function modelMatches(id, physics) {
@@ -217,6 +219,7 @@ export class EngineModel {
       }
     }
     if (filter) this._replaceFilters(filter);
+    for (const slot of plan.hide || []) this._take((partId) => HIDDEN[slot].test(partId));
     if (plan.finish) this._setFinish(/^exhaust_manifold(_\d+)?$/, ...FINISHES[plan.finish]);
     for (const slot of plan.tints || []) this._setFinish(...TINTS[slot]);
     this.setTransparent(this.transparent);

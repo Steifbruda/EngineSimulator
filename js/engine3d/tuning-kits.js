@@ -189,9 +189,10 @@ const PLANNED = ['turboCharger', 'superCharger', 'intercooler', 'carbSystem', 'a
 
 // Vergleicht die verbauten Teile mit dem Serienstand und legt fest, was am Modell zu tauschen ist.
 // kits: Umbausätze in Einbaureihenfolge, missing: geänderte Slots, die das Modell nicht zeigt,
-// approx: geänderte Slots, die es nur sinngemäß zeigt, tints: Slots, die ein vorhandenes Teil nur einfärben
+// approx: geänderte Slots, die es nur sinngemäß zeigt, tints: Slots, die ein vorhandenes Teil nur einfärben,
+// hide: Slots, deren Teil ersatzlos entfällt
 export function planTuning(id, parts, stock) {
-  const plan = { kits: [], carb: null, carbCount: 1, filter: null, finish: null, tints: [], missing: [], approx: [] };
+  const plan = { kits: [], carb: null, carbCount: 1, filter: null, finish: null, tints: [], hide: [], missing: [], approx: [] };
   if (!Object.prototype.hasOwnProperty.call(TUNING_KITS, id)) return plan;
   const available = TUNING_KITS[id];
   const changed = (slot) => parts[slot] !== stock[slot];
@@ -225,10 +226,14 @@ export function planTuning(id, parts, stock) {
   const kitCooler = plan.kits.some((k) => k.startsWith('turbo') || k === 'twincharged');
   const showsCooler = kitCooler || (!plan.kits.length && stock.intercooler !== 'none');
   const wantsCooler = parts.intercooler !== 'none' && (boosted || changed('intercooler'));
-  if (showsCooler !== wantsCooler) plan.missing.push('intercooler');
+  if (showsCooler && !wantsCooler) {
+    plan.hide.push('intercooler');
+    plan.approx.push('intercooler');
+  } else if (showsCooler !== wantsCooler) plan.missing.push('intercooler');
   else if (wantsCooler && changed('intercooler') && !(kitCooler && parts.intercooler === 'fmic_street')) plan.approx.push('intercooler');
 
   let openStacks = id.startsWith('radial'); // Ansaugung ohne Platz für einen Luftfilter
+  let itb = false;
   if (changed('carbSystem')) {
     const [kit, unit, count] = CARBS[parts.carbSystem] || [];
     const asStock = kit === 'itb' && stockItb;
@@ -238,11 +243,12 @@ export function planTuning(id, parts, stock) {
       plan.carbCount = count || 1;
     }
     if (ok) openStacks = true;
+    itb = ok && kit === 'itb';
     need('carbSystem', ok);
   }
 
   if (changed('airFilter')) {
-    if (parts.airFilter === 'itb') need('airFilter', !boosted && !openStacks && (stockItb || useKit('itb')));
+    if (parts.airFilter === 'itb') need('airFilter', !boosted && (itb || (!openStacks && (stockItb || useKit('itb')))));
     else {
       const ok = !openStacks && parts.airFilter in FILTER_UNITS && (boosted || !stockItb || useKit('plenum'));
       if (ok) plan.filter = parts.airFilter;
@@ -257,6 +263,11 @@ export function planTuning(id, parts, stock) {
     need('header', Boolean(finish));
   }
 
+  if (changed('downpipe') && parts.downpipe === 'dp_catless') {
+    plan.hide.push('downpipe');
+    plan.approx.push('downpipe');
+  }
+
   // Am Vergaser sind Einspritzdüsen und Druckregler ohne Funktion
   const unused = parts.carbSystem === 'efi' ? [] : ['injectors', 'fuelRegulator'];
   for (const slot of Object.keys(TINT_OPTIONS)) {
@@ -264,7 +275,7 @@ export function planTuning(id, parts, stock) {
   }
 
   for (const slot of Object.keys(parts)) {
-    if (plan.tints.includes(slot) || unused.includes(slot)) continue;
+    if (plan.tints.includes(slot) || plan.hide.includes(slot) || unused.includes(slot)) continue;
     if (!PLANNED.includes(slot) && !NO_GEOMETRY.includes(slot) && changed(slot)) plan.missing.push(slot);
   }
   // Reihenfolge: erst die Grundanlage, dann der Krümmer, zuletzt die Vergaserbrücke
@@ -294,7 +305,7 @@ export function focusPart(slots, partIds) {
   return null;
 }
 
-export const isStockPlan = (plan) => !plan.kits.length && !plan.filter && !plan.finish && !plan.tints.length;
+export const isStockPlan = (plan) => !plan.kits.length && !plan.filter && !plan.finish && !plan.tints.length && !plan.hide.length;
 
 // Lädt alle Dateien eines Plans. load(pfad) liefert ein GLTF; schlägt eine Datei fehl, schlägt der ganze Umbau fehl.
 export async function loadTuning(id, plan, load) {

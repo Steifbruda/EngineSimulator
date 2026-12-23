@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EngineSim, offered, preset, stockParts } from './helpers.mjs';
+import { cameraFacing, planTuning } from '../js/engine3d/tuning-kits.js';
+
+const plan = (id, changes = {}) => {
+  const stock = stockParts(id);
+  return planTuning(id, { ...stock, ...changes }, stock);
+};
+const isStock = (p) => p.kits.length === 0 && !p.carb && !p.filter && !p.finish && p.missing.length === 0;
+
+test('Serienmotoren brauchen keine Umbauteile', () => {
+  for (const p of EngineSim.PRESETS) assert.ok(isStock(plan(p.id)), p.id);
+});
+
+test('eigene Motoren ohne Detailmodell liefern einen leeren Plan', () => {
+  const stock = stockParts('i4-sport');
+  assert.ok(isStock(planTuning('mein-motor', { ...stock, turboCharger: 'single_k04', camshaft: 'cam_race' }, stock)));
+});
+
+test('Turbolader: Größe und Anzahl bestimmen den Umbausatz', () => {
+  assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04' }).kits, ['turbo-s']);
+  assert.deepEqual(plan('i4-sport', { turboCharger: 'big_turbo' }).kits, ['turbo-l']);
+  assert.deepEqual(plan('bmw-s65b40', { turboCharger: 'twin_turbo' }).kits, ['turbo-twin']);
+});
+
+test('Ausbau der Aufladung führt zur Sauger-Anlage', () => {
+  assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none' }).kits, ['na']);
+  assert.deepEqual(plan('v8-62-supercharged', { superCharger: 'sc_none' }).kits, ['na']);
+});
+
+test('Kompressor: Schrauben- und Radialverdichter sind verschiedene Sätze', () => {
+  assert.deepEqual(plan('i4-sport', { superCharger: 'lysholm_16' }).kits, ['sc-screw']);
+  assert.deepEqual(plan('i4-sport', { superCharger: 'centrifugal_sc' }).kits, ['sc-centri']);
+});
+
+test('Turbolader und Kompressor zusammen ergeben den Twincharger-Satz', () => {
+  assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04', superCharger: 'supercharger' }).kits, ['twincharged']);
+  assert.deepEqual(plan('mitsubishi-4g63t', { superCharger: 'supercharger' }).kits, ['twincharged']);
+});
+
+test('automatisch verbauter Ladeluftkühler gilt als dargestellt, ein ausgebauter nicht', () => {
+  assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street' }).missing, []);
+  assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'none' }).missing, ['intercooler']);
+  assert.deepEqual(plan('mitsubishi-4g63t', { intercooler: 'none' }).missing, ['intercooler']);
+});
+
+test('Vergaser: Bauart bestimmt Brücke und Vergasermodell', () => {
+  const dcoe = plan('i4-sport', { carbSystem: 'carb_dcoe45' });
+  assert.deepEqual(dcoe.kits, ['carb-side']);
+  assert.equal(dcoe.carb, 'dcoe45');
+  assert.deepEqual(plan('v8-crossplane', { carbSystem: 'carb_ida48' }).kits, ['carb-down']);
+  assert.deepEqual(plan('v8-crossplane', { carbSystem: 'carb_4bbl_holley' }).kits, ['carb-plenum']);
+  assert.deepEqual(plan('i4-sport', { carbSystem: 'carb_quad_itb' }).kits, ['itb']);
+});
+
+test('Vergaser am aufgeladenen Motor wird als nicht dargestellt gemeldet', () => {
+  const p = plan('i4-sport', { turboCharger: 'single_k04', carbSystem: 'carb_dcoe45' });
+  assert.deepEqual(p.kits, ['turbo-s']);
+  assert.equal(p.carb, null);
+  assert.deepEqual(p.missing, ['carbSystem']);
+});
+
+test('Turbomotor als Sauger mit Vergaser: beide Sätze in Einbaureihenfolge', () => {
+  assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none', carbSystem: 'carb_dcoe40' }).kits, ['na', 'carb-side']);
+});
+
+test('Luftfilter und Krümmer', () => {
+  assert.equal(plan('i4-sport', { airFilter: 'open_cone' }).filter, 'open_cone');
+  assert.deepEqual(plan('i4-sport', { airFilter: 'itb' }).kits, ['itb']);
+  assert.deepEqual(plan('i4-sport', { header: 'hdr_41' }).kits, ['header-long']);
+  const inconel = plan('i4-sport', { header: 'hdr_inconel' });
+  assert.deepEqual(inconel.kits, []);
+  assert.equal(inconel.finish, 'inconel');
+});
+
+test('nicht dargestellte Umbauten werden gemeldet, Kraftstoff nicht', () => {
+  assert.deepEqual(plan('i4-sport', { camshaft: 'cam_race', fuelType: 'e85' }).missing, ['camshaft']);
+});
+
+test('jede angebotene Option ist sichtbar oder wird gemeldet', () => {
+  for (const { id } of EngineSim.PRESETS) {
+    const stock = stockParts(id);
+    for (const slot of ['turboCharger', 'superCharger', 'carbSystem', 'airFilter', 'header']) {
+      for (const option of offered(id, slot)) {
+        if (option === stock[slot]) continue;
+        const p = plan(id, { [slot]: option });
+        const shown = p.kits.length > 0 || Boolean(p.carb || p.filter || p.finish);
+        assert.notEqual(shown, p.missing.includes(slot), `${id}: ${slot}=${option}`);
+      }
+    }
+  }
+});
+
+test('Turbolader, Kompressor, Vergaser und Krümmer sind an Viertakt-Automotoren vollständig dargestellt', () => {
+  const cars = EngineSim.PRESETS.filter((p) => !p.isTwoStroke && ['inline', 'v', 'boxer'].includes(p.type) && p.cylinders > 1);
+  assert.ok(cars.length > 40);
+  for (const { id } of cars) {
+    const stock = stockParts(id);
+    for (const slot of ['turboCharger', 'superCharger', 'carbSystem', 'header']) {
+      for (const option of offered(id, slot)) {
+        const change = { [slot]: option };
+        // Vergaser setzen einen Saugmotor voraus
+        if (slot === 'carbSystem') Object.assign(change, { turboCharger: 'tc_none', superCharger: 'sc_none' });
+        if (option === stock[slot] || option === 'carb_blowthrough') continue;
+        assert.ok(!plan(id, change).missing.includes(slot), `${id}: ${slot}=${option}`);
+      }
+    }
+  }
+});
+
+test('Kamera schwenkt nur, wenn das neue Teil auf der abgewandten Seite liegt', () => {
+  const target = { x: 0, y: 1, z: 0 };
+  const from = { x: -5, y: 4, z: 6 };
+  assert.equal(cameraFacing(from, target, { x: -1, y: 1, z: 2 }), null);
+  assert.equal(cameraFacing(from, target, { x: 0.01, y: 3, z: -0.01 }), null, 'Teil in der Mitte');
+  const to = cameraFacing(from, target, { x: 1, y: 1, z: -2 });
+  assert.ok(to.x * 1 + to.z * -2 > 0, 'Kamera steht auf der Seite des Teils');
+  assert.equal(to.y, from.y);
+  const dist = (p) => Math.hypot(p.x - target.x, p.z - target.z);
+  assert.ok(Math.abs(dist(to) - dist(from)) < 1e-9, 'Abstand bleibt gleich');
+});
+
+test('Modell gilt trotz Umbau als passend, bei geänderter Geometrie nicht', async () => {
+  globalThis.window = { EngineSim };
+  const { modelMatches } = await import('../js/engine3d/engine-models.js');
+  const physics = new EngineSim.EnginePhysics(preset('i4-sport'));
+  physics.equipPart('turboCharger', 'single_k04');
+  assert.ok(modelMatches('i4-sport', physics));
+  physics.preset = { ...physics.preset, boreMm: 90 };
+  assert.ok(!modelMatches('i4-sport', physics));
+});

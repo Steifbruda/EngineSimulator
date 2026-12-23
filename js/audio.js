@@ -165,7 +165,7 @@
         inGear: physics.gear > 0 && !physics.shiftState.active,
         redlineRpm: physics.ecu.revLimiterRpm,
         exhaustOpenness: hw.exhaustOpenness,
-        crackleIntensity: physics.ecu.overrun.crackleIntensity,
+        crackleIntensity: physics.ecu.overrun && physics.ecu.overrun.enabled ? physics.ecu.overrun.crackleIntensity : 0,
         cylinders: p.cylinders,
         cycleDeg: physics.getCycleDegrees(),
         firingOffsetsDeg: p.firingOffsetsDeg,

@@ -1033,7 +1033,7 @@
         retardDeg: -16
       },
       overrun: {
-        enabled: !isDiesel,
+        enabled: false,
         crackleIntensity: isDiesel ? 0 : preset.soundProfile.crackleIntensity,
         minRpm: preset.idleRpm + 1000,
         timingDeg: family === 'rotary' ? -14 : -10

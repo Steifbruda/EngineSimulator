@@ -22,24 +22,30 @@
     const scopeCanvasEl = document.getElementById('scopeCanvas');
     const scopeRenderer = new EngineSim.ScopeRenderer(scopeCanvasEl);
     const kinematicsRenderer = EngineSim.KinematicsRenderer ? new EngineSim.KinematicsRenderer(scopeCanvasEl) : null;
+    const btnScopeSpecs = document.getElementById('btnScopeSpecs');
     const btnScopeAudio = document.getElementById('btnScopeAudio');
     const btnScopeKin = document.getElementById('btnScopeKin');
     const scopePanelTitle = document.getElementById('scopePanelTitle');
-    let scopeMode = 'audio';
-    if (btnScopeAudio && btnScopeKin) {
-      btnScopeAudio.addEventListener('click', () => {
-        scopeMode = 'audio';
-        btnScopeAudio.classList.add('active');
-        btnScopeKin.classList.remove('active');
-        if (scopePanelTitle) scopePanelTitle.textContent = 'Abgas-Wellenform';
-      });
-      btnScopeKin.addEventListener('click', () => {
-        scopeMode = 'kin';
-        btnScopeKin.classList.add('active');
-        btnScopeAudio.classList.remove('active');
-        if (scopePanelTitle) scopePanelTitle.textContent = 'Kolben-Kinematik';
-      });
-    }
+    const specsPanelWrap = document.getElementById('specsPanelWrap');
+    const scopeCanvasWrap = document.getElementById('scopeCanvasWrap');
+    const audioModeBadgeEl = document.getElementById('audioModeBadge');
+    let scopeMode = 'specs';
+    const setScopeTab = (mode) => {
+      scopeMode = mode;
+      if (btnScopeSpecs) btnScopeSpecs.classList.toggle('active', mode === 'specs');
+      if (btnScopeAudio) btnScopeAudio.classList.toggle('active', mode === 'audio');
+      if (btnScopeKin) btnScopeKin.classList.toggle('active', mode === 'kin');
+      if (specsPanelWrap) specsPanelWrap.style.display = mode === 'specs' ? '' : 'none';
+      if (scopeCanvasWrap) scopeCanvasWrap.style.display = mode === 'specs' ? 'none' : '';
+      if (audioModeBadgeEl) audioModeBadgeEl.style.display = mode === 'audio' ? '' : 'none';
+      if (scopePanelTitle) {
+        scopePanelTitle.textContent =
+          mode === 'specs' ? 'Technische Daten' : mode === 'kin' ? 'Kolben-Kinematik' : 'Abgas-Wellenform';
+      }
+    };
+    if (btnScopeSpecs) btnScopeSpecs.addEventListener('click', () => setScopeTab('specs'));
+    if (btnScopeAudio) btnScopeAudio.addEventListener('click', () => setScopeTab('audio'));
+    if (btnScopeKin) btnScopeKin.addEventListener('click', () => setScopeTab('kin'));
 
     // Navigation & Views
     const mainNav = document.getElementById('mainNav');
@@ -1146,7 +1152,7 @@
         dynoRenderer.render(physics);
         if (scopeMode === 'kin' && kinematicsRenderer) {
           kinematicsRenderer.render(physics);
-        } else {
+        } else if (scopeMode === 'audio') {
           scopeRenderer.render(audio);
         }
       }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261223v" />
+  <link rel="stylesheet" href="styles.css?v=20261223w" />
 </head>
 <body>
   <div class="app-shell">
@@ -58,14 +58,6 @@
           </select>
         </div>
         <div id="presetList" class="preset-list"></div>
-
-        <div class="specs-card">
-          <div class="panel-header" style="margin-bottom:6px;">
-            <h3>Technische Daten</h3>
-            <button id="btnEditCurrentEngine" class="btn btn-accent btn-sm" style="white-space:nowrap;" title="Aktuellen Motor im Motorenbauer modifizieren">🧬 Umbauen</button>
-          </div>
-          <div id="specsGrid" class="specs-grid"></div>
-        </div>
       </aside>
 
       <!-- Center: Side-by-Side Cutaway + Dyno, and Ordered Components + Scope below -->
@@ -123,16 +115,23 @@
 
           <div class="panel scope-panel">
             <div class="panel-header">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <h2 id="scopePanelTitle">Abgas-Wellenform</h2>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2 id="scopePanelTitle">Technische Daten</h2>
                 <div class="segmented" style="font-size:10px;">
-                  <button type="button" id="btnScopeAudio" class="seg-btn active">Audio</button>
+                  <button type="button" id="btnScopeSpecs" class="seg-btn active">Tech. Daten</button>
+                  <button type="button" id="btnScopeAudio" class="seg-btn">Audio</button>
                   <button type="button" id="btnScopeKin" class="seg-btn">Kolben-Kurve</button>
                 </div>
               </div>
-              <span class="audio-mode-tag" id="audioModeBadge">Klicken für Audio</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button id="btnEditCurrentEngine" class="btn btn-accent btn-sm" style="white-space:nowrap;" title="Aktuellen Motor im Motorenbauer modifizieren">🧬 Umbauen</button>
+                <span class="audio-mode-tag" id="audioModeBadge" style="display:none;">Klicken für Audio</span>
+              </div>
             </div>
-            <div class="canvas-wrap scope-wrap">
+            <div id="specsPanelWrap" class="specs-panel-wrap">
+              <div id="specsGrid" class="specs-grid specs-grid-wide"></div>
+            </div>
+            <div id="scopeCanvasWrap" class="canvas-wrap scope-wrap" style="display:none;">
               <canvas id="scopeCanvas"></canvas>
             </div>
           </div>
@@ -959,6 +958,6 @@
   <script defer src="js/renderer.js?v=20261223v"></script>
   <script defer src="js/workshop-ecu.js?v=20261223v"></script>
   <script defer src="js/builder.js?v=20261223v"></script>
-  <script defer src="js/app.js?v=20261223v"></script>
+  <script defer src="js/app.js?v=20261223w"></script>
 </body>
 </html>

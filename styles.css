@@ -2034,3 +2034,29 @@ input[type="range"]:disabled {
     touch-action: none;
   }
 }
+
+/* Expanded Technical Specs inside tabbed bottom-right panel & full-height engine list */
+.panel-left .preset-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+.specs-panel-wrap {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 4px;
+}
+
+.specs-grid-wide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+}
+
+@media (max-width: 900px) {
+  .specs-grid-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

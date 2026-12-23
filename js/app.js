@@ -244,6 +244,8 @@
     const cockpitCutawayHost = document.getElementById('cockpitCutawayHost');
     const workshopPreviewMount = document.getElementById('workshopPreviewMount');
     const builderPreviewMount = document.getElementById('builderPreviewMount');
+    const ecuPreviewMount = document.getElementById('ecuPreviewMount');
+    const obdPreviewMount = document.getElementById('obdPreviewMount');
     const wsLiveAsp = document.getElementById('wsLiveAsp');
     const wsLiveRpm = document.getElementById('wsLiveRpm');
     const wsLiveBoost = document.getElementById('wsLiveBoost');
@@ -257,6 +259,10 @@
           ? workshopPreviewMount
           : viewName === 'builder'
           ? builderPreviewMount
+          : viewName === 'ecu'
+          ? ecuPreviewMount
+          : viewName === 'obd'
+          ? obdPreviewMount
           : cockpitCutawayHost;
       if (target && cutawayPanel.parentNode !== target) {
         target.appendChild(cutawayPanel);
@@ -1587,7 +1593,7 @@
         } else {
           cutawayRenderer.render(bp);
         }
-      } else if ((activeView === 'cockpit' || activeView === 'workshop') && !animPaused) {
+      } else if ((activeView === 'cockpit' || activeView === 'workshop' || activeView === 'ecu' || activeView === 'obd') && !animPaused && motorViewVisible) {
         if (view3DMode && engine3DView) {
           engine3DView.render(physics);
         } else {

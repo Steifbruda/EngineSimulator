@@ -213,33 +213,73 @@
             Array.isArray(m) &&
             m.length === 8 &&
             m.every((row) => Array.isArray(row) && row.length === 8 && row.every((v) => Number.isFinite(Number(v))));
-          const nestedKeys = ['antilag', 'overrun', 'launchControl', 'carb', 'diesel', 'twoStroke', 'rotary'];
+          const isValidNumArray = (a, expectedLen) =>
+            Array.isArray(a) && a.length === expectedLen && a.every((v) => typeof v === 'number' && Number.isFinite(v));
           let nextEcu = null;
-          if (parsed.ecu && typeof parsed.ecu === 'object') {
+          if (parsed.ecu && typeof parsed.ecu === 'object' && !Array.isArray(parsed.ecu)) {
+            const refEcu = this.physics.ecu;
+            nextEcu = JSON.parse(JSON.stringify(refEcu));
             for (const mapKey of ['afrMap', 'ignMap', 'boostMap', 'auxMap', 'pedalMap']) {
               if (parsed.ecu[mapKey] !== undefined && !isValid8x8(parsed.ecu[mapKey])) {
                 throw new Error(`Kennfeld "${mapKey}" ist ungültig (erwartet 8×8 Zahlen).`);
               }
             }
-            // Deep-merge onto a cloned copy so invalid/null nested objects never corrupt live ECU (fixes #16!)
-            nextEcu = JSON.parse(JSON.stringify(this.physics.ecu));
+            // Validate every imported key strictly against the live ECU schema (fixes #16!)
             for (const [k, v] of Object.entries(parsed.ecu)) {
-              if (nestedKeys.includes(k)) {
+              if (!(k in refEcu)) continue; // Ignore unknown keys safely
+              const refVal = refEcu[k];
+              if (['afrMap', 'ignMap', 'boostMap', 'auxMap', 'pedalMap'].includes(k)) {
+                nextEcu[k] = v.map((row) => row.map((cell) => Number(cell)));
+              } else if (Array.isArray(refVal)) {
+                if (!isValidNumArray(v, refVal.length)) {
+                  throw new Error(`Achse/Liste "${k}" ist ungültig (erwartet ${refVal.length} endliche Zahlen).`);
+                }
+                nextEcu[k] = v.slice();
+              } else if (refVal !== null && typeof refVal === 'object') {
                 if (v === null || typeof v !== 'object' || Array.isArray(v)) {
                   throw new Error(`Ungültiges Steuergerät-Objekt "${k}" im Import.`);
                 }
-                nextEcu[k] = Object.assign({}, nextEcu[k] || {}, v);
-              } else if (v !== undefined) {
+                const mergedSub = Object.assign({}, refVal);
+                for (const [sk, sv] of Object.entries(v)) {
+                  if (!(sk in refVal)) continue;
+                  const sRef = refVal[sk];
+                  if (typeof sRef === 'number') {
+                    if (typeof sv !== 'number' || !Number.isFinite(sv)) {
+                      throw new Error(`Feld "${k}.${sk}" muss eine endliche Zahl sein.`);
+                    }
+                    mergedSub[sk] = sv;
+                  } else if (typeof sRef === 'boolean') {
+                    if (typeof sv !== 'boolean') {
+                      throw new Error(`Feld "${k}.${sk}" muss true/false sein.`);
+                    }
+                    mergedSub[sk] = sv;
+                  } else if (typeof sRef === 'string') {
+                    if (typeof sv !== 'string') {
+                      throw new Error(`Feld "${k}.${sk}" muss ein Text sein.`);
+                    }
+                    mergedSub[sk] = sv;
+                  }
+                }
+                nextEcu[k] = mergedSub;
+              } else if (typeof refVal === 'number') {
+                if (typeof v !== 'number' || !Number.isFinite(v)) {
+                  throw new Error(`Feld "${k}" muss eine endliche Zahl sein.`);
+                }
+                nextEcu[k] = v;
+              } else if (typeof refVal === 'boolean') {
+                if (typeof v !== 'boolean') {
+                  throw new Error(`Feld "${k}" muss true/false sein.`);
+                }
+                nextEcu[k] = v;
+              } else if (typeof refVal === 'string') {
+                if (typeof v !== 'string') {
+                  throw new Error(`Feld "${k}" muss ein Text sein.`);
+                }
                 nextEcu[k] = v;
               }
             }
-            for (const nk of ['antilag', 'overrun', 'launchControl']) {
-              if (!nextEcu[nk] || typeof nextEcu[nk] !== 'object') {
-                throw new Error(`Erforderlicher Abschnitt "${nk}" fehlt.`);
-              }
-            }
           }
-          if (parsed.parts && typeof parsed.parts === 'object') {
+          if (parsed.parts && typeof parsed.parts === 'object' && !Array.isArray(parsed.parts)) {
             const safeParts = {};
             for (const [slotId, optId] of Object.entries(parsed.parts)) {
               if (typeof optId === 'string') safeParts[slotId] = optId;

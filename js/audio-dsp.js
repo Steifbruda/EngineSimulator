@@ -638,7 +638,7 @@
         this.dcPrevX = rawMix;
         this.dcPrevY = dcBlocked;
 
-        const outSample = Math.tanh(dcBlocked * gain * 1.42);
+        const outSample = Math.tanh(dcBlocked * gain * 0.71);
         output[i] = outSample;
 
         this.scopeDecim++;

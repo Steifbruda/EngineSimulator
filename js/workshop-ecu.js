@@ -199,17 +199,37 @@
         try {
           const text = await file.text();
           const parsed = JSON.parse(text);
-          if (parsed.parts) {
+          if (!parsed || typeof parsed !== 'object') {
+            throw new Error('Ungültige JSON-Struktur');
+          }
+          if (parsed.presetId && parsed.presetId !== this.physics.preset.id) {
+            const proceed = confirm(
+              `Warnung: Diese ECU-Datei stammt von "${parsed.presetId}", aktiv ist aber "${this.physics.preset.id}". Trotzdem importieren?`
+            );
+            if (!proceed) return;
+          }
+          const isValid8x8 = (m) =>
+            Array.isArray(m) &&
+            m.length === 8 &&
+            m.every((row) => Array.isArray(row) && row.length === 8 && row.every((v) => Number.isFinite(Number(v))));
+          if (parsed.ecu && typeof parsed.ecu === 'object') {
+            for (const mapKey of ['afrMap', 'ignMap', 'boostMap', 'auxMap', 'pedalMap']) {
+              if (parsed.ecu[mapKey] !== undefined && !isValid8x8(parsed.ecu[mapKey])) {
+                throw new Error(`Kennfeld "${mapKey}" ist ungültig (erwartet 8×8 Zahlen).`);
+              }
+            }
+          }
+          if (parsed.parts && typeof parsed.parts === 'object') {
             Object.assign(this.physics.parts, parsed.parts);
             this.physics.recomputeHardwareStats();
           }
-          if (parsed.ecu) {
+          if (parsed.ecu && typeof parsed.ecu === 'object') {
             Object.assign(this.physics.ecu, parsed.ecu);
           }
           this.renderAll();
           if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
-        } catch (_err) {
-          // Ignore malformed JSON
+        } catch (err) {
+          alert(`ECU-Import fehlgeschlagen: ${err && err.message ? err.message : 'Ungültige JSON-Datei'}`);
         } finally {
           this.ecuImportInput.value = '';
         }

@@ -624,9 +624,10 @@
             .join('');
         }
       }
+      const escSpec = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       specsGridEl.innerHTML =
         rows
-          .map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`)
+          .map(([k, v]) => `<div class="spec-row"><span class="spec-k">${escSpec(k)}</span><span class="spec-v">${escSpec(v)}</span></div>`)
           .join('') + warningsHtml;
     }
 

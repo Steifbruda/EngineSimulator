@@ -655,27 +655,29 @@
       injectors: (() => {
         if (preset.id === 'single-450') return 'inj_120';
         if (isHeavy) return 'inj_1200';
-        // Power- & cylinder-count-based stock injector sizing with >= 25% headroom (fixes #4!)
+        if (preset.id === 'w16-80-quad') return 'inj_1700';
+        // Power- & cylinder-count-based stock injector sizing using ONLY VALID catalog IDs (fixes #4 & #2!)
         const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
         const bsfcMult = isDiesel ? 0.82 : preset.type === 'rotary' ? 1.28 : isTurbo ? 1.08 : 0.96;
-        const needPerCylCc = ((estStockPs * 6.4 * bsfcMult) / Math.max(1, preset.cylinders)) * 1.25;
-        if (needPerCylCc > 1050) return 'inj_1700';
+        const needPerCylCc = ((estStockPs * 6.4 * bsfcMult) / Math.max(1, preset.cylinders)) * 1.28;
+        if (needPerCylCc > 1650) return 'inj_2600';
+        if (needPerCylCc > 1150) return 'inj_1700';
         if (needPerCylCc > 820) return 'inj_1200';
-        if (needPerCylCc > 620) return 'inj_1000';
-        if (needPerCylCc > 490) return 'inj_750';
-        if (needPerCylCc > 380) return 'inj_550';
-        if (needPerCylCc > 260) return 'inj_440';
+        if (needPerCylCc > 530) return 'inj_850';
+        if (needPerCylCc > 320) return 'inj_550';
         return 'inj_330';
       })(),
       fuelPump: (() => {
         if (preset.id === 'single-450') return 'pump_60';
+        if (preset.id === 'w16-80-quad') return 'pump_1600';
         if (isHeavy) return 'pump_450';
         const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
-        const totalLph = (estStockPs * (isDiesel ? 0.32 : preset.type === 'rotary' ? 0.56 : 0.44)) * 1.25;
+        const totalLph = (estStockPs * (isDiesel ? 0.32 : preset.type === 'rotary' ? 0.56 : 0.44)) * 1.32;
+        if (totalLph > 850) return 'pump_1600';
         if (totalLph > 420) return 'pump_900';
-        if (totalLph > 290) return 'pump_450';
-        if (totalLph > 210) return 'pump_340';
-        if (totalLph > 155) return 'pump_255';
+        if (totalLph > 310) return 'pump_450';
+        if (totalLph > 225) return 'pump_340';
+        if (totalLph > 160) return 'pump_255';
         return 'pump_180';
       })(),
       fuelType:

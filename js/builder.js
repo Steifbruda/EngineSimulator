@@ -312,8 +312,9 @@
 
     _populateTemplates() {
       if (!this.templateSelect) return;
+      const esc = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       this.templateSelect.innerHTML = EngineSim.PRESETS
-        .map((p) => `<option value="${p.id}">${p.category}: ${p.name}</option>`)
+        .map((p) => `<option value="${esc(p.id)}">${esc(p.category)}: ${esc(p.name)}</option>`)
         .join('');
     }
 

@@ -203,25 +203,17 @@
         this.flutterPulseIndex = 0;
         this.flutterSamplePos = 0;
         this.flutterPulseLen = Math.round(sr * (0.044 + (1 - Math.min(1, amt)) * 0.014));
-        this.flutterStrength = Math.max(0.72, amt * 1.15);
+        const flutterScale = Math.min(1.0, Math.max(0.55, this.state.compressorFlutter || 0));
+        this.flutterStrength = Math.max(0.55, amt * 1.15 * flutterScale);
         this.flutterChirpPhase = 0;
         // Brief sharp pressurized snap right before pulse 1
         this.bovJetEnv = Math.min(0.42, amt * 0.3);
         this.bovJetPeakFreq = 3500 + amt * 1800;
       } else {
+        // Pure clean Blow-Off Valve hiss only (no flutter on stock / diverter / open BOV)
         this.bovJetEnv = Math.min(1.4, Math.max(this.bovJetEnv, amt * 1.25));
         this.bovJetPeakFreq = 3800 + amt * 2800;
-        // Noticeable aggressive tail-flutter on high-boost BOV lifts
-        if (amt > 0.42) {
-          this.flutterActive = true;
-          this.flutterPulseTotal = 4;
-          this.flutterPulsesLeft = 4;
-          this.flutterPulseIndex = 0;
-          this.flutterSamplePos = -Math.round(sr * 0.048);
-          this.flutterPulseLen = Math.round(sr * 0.052);
-          this.flutterStrength = amt * 0.58;
-          this.flutterChirpPhase = 0;
-        }
+        this.flutterActive = false;
       }
       this.turboCoastEnv = Math.min(1.0, amt * 0.92);
       this.bovCooldown = Math.round(sr * 0.11);
@@ -255,7 +247,8 @@
       if (this.bovCooldown > 0) this.bovCooldown = Math.max(0, this.bovCooldown - n);
       const bovIn = st.bovPulse || 0;
       if (bovIn > 0.09 && bovIn > this.lastBovInput + 0.05 && this.bovCooldown <= 0) {
-        const isFlutter = (st.compressorFlutter || 0) >= 0.15;
+        // Flutter ONLY for BOV-Delete (1.0), External Screamer (0.35), Dual WG (0.45)
+        const isFlutter = (st.compressorFlutter || 0) >= 0.30;
         this._triggerTurboRelease(bovIn, isFlutter);
       }
       this.lastBovInput = bovIn;

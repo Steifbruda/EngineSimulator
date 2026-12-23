@@ -1279,9 +1279,9 @@
       //   BMEP [bar] = (4 * pi * T [Nm]) / (Vd [L] * 100)   (2-stroke & rotary use 2 * pi)
       //   P [kW]     = (T [Nm] * 2 * pi * RPM) / 60000
       //   P [PS]     = P [kW] * 1.35962 = (T * RPM) / 7023.5
-      const dispL = Math.max(0.05, EngineSim.getPresetDisplacementLiters(p));
+      const bmepDispL = Math.max(0.05, EngineSim.getPresetDisplacementLiters(p));
       const cyclesPerRev = p.type === 'rotary' || p.isTwoStroke ? 1.0 : 0.5;
-      const barToNmFactor = (cyclesPerRev * dispL * 100) / (2 * Math.PI);
+      const barToNmFactor = (cyclesPerRev * bmepDispL * 100) / (2 * Math.PI);
       const nmToBarFactor = 1 / barToNmFactor;
 
       // Baseline FMEP (bar) increases realistically with RPM (Chen-Flynn style rubbing friction)

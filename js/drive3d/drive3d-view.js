@@ -2,16 +2,16 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224p';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224p';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224r';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224r';
 import { disposeObjectTree } from '../engine3d/materials.js?v=20261224h';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224q';
-import { CarModel } from './car-model.js?v=20261224q';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224q';
-import { Effects } from './effects.js?v=20261224q';
-import { RunTimer } from './run-timer.js?v=20261224q';
-import { Track } from './track.js?v=20261224q';
-import { TrackView } from './track-view.js?v=20261224q';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224s';
+import { CarModel } from './car-model.js?v=20261224s';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224s';
+import { Effects } from './effects.js?v=20261224s';
+import { RunTimer } from './run-timer.js?v=20261224s';
+import { Track } from './track.js?v=20261224s';
+import { TrackView } from './track-view.js?v=20261224s';
 
 const CAR_FILE = './assets/models/car.glb';
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };

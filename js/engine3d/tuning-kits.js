@@ -176,15 +176,18 @@ const HEADER_FINISH = {
 // Optionen, die das Modell nur sinngemäß zeigt (andere Laderzahl oder Bauart)
 const APPROXIMATE = ['triple_diesel_pro', 'g_lader', 'carb_nikki4', 'carb_single'];
 
+// Nockenwellen, bei denen der Ventildeckel eingefärbt wird
+const SHARP_CAMS = ['cam_track', 'cam_race', 'cam_drag'];
+
 // Slots ohne sichtbares Bauteil
 const NO_GEOMETRY = ['fuelType'];
 const PLANNED = ['turboCharger', 'superCharger', 'intercooler', 'carbSystem', 'airFilter', 'header'];
 
 // Vergleicht die verbauten Teile mit dem Serienstand und legt fest, was am Modell zu tauschen ist.
 // kits: Umbausätze in Einbaureihenfolge, missing: geänderte Slots, die das Modell nicht zeigt,
-// approx: geänderte Slots, die es nur sinngemäß zeigt
+// approx: geänderte Slots, die es nur sinngemäß zeigt, tints: Slots, die ein vorhandenes Teil nur einfärben
 export function planTuning(id, parts, stock) {
-  const plan = { kits: [], carb: null, carbCount: 1, filter: null, finish: null, missing: [], approx: [] };
+  const plan = { kits: [], carb: null, carbCount: 1, filter: null, finish: null, tints: [], missing: [], approx: [] };
   if (!Object.prototype.hasOwnProperty.call(TUNING_KITS, id)) return plan;
   const available = TUNING_KITS[id];
   const changed = (slot) => parts[slot] !== stock[slot];
@@ -250,7 +253,12 @@ export function planTuning(id, parts, stock) {
     need('header', Boolean(finish));
   }
 
+  for (const slot of ['injectors', 'ignitionSystem', 'camshaft']) {
+    if (changed(slot) && (slot !== 'camshaft' || SHARP_CAMS.includes(parts.camshaft))) plan.tints.push(slot);
+  }
+
   for (const slot of Object.keys(parts)) {
+    if (plan.tints.includes(slot)) continue;
     if (!PLANNED.includes(slot) && !NO_GEOMETRY.includes(slot) && changed(slot)) plan.missing.push(slot);
   }
   // Reihenfolge: erst die Grundanlage, dann der Krümmer, zuletzt die Vergaserbrücke
@@ -280,7 +288,7 @@ export function focusPart(slots, partIds) {
   return null;
 }
 
-export const isStockPlan = (plan) => !plan.kits.length && !plan.filter && !plan.finish;
+export const isStockPlan = (plan) => !plan.kits.length && !plan.filter && !plan.finish && !plan.tints.length;
 
 // Lädt alle Dateien eines Plans. load(pfad) liefert ein GLTF; schlägt eine Datei fehl, schlägt der ganze Umbau fehl.
 export async function loadTuning(id, plan, load) {

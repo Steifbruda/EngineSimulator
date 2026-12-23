@@ -77,7 +77,7 @@ test('Luftfilter und Krümmer', () => {
 });
 
 test('nicht dargestellte Umbauten werden gemeldet, Kraftstoff nicht', () => {
-  assert.deepEqual(plan('i4-sport', { camshaft: 'cam_race', fuelType: 'e85' }).missing, ['camshaft']);
+  assert.deepEqual(plan('i4-sport', { flywheel: 'fw_race', fuelType: 'e85' }).missing, ['flywheel']);
 });
 
 test('jede angebotene Option ist sichtbar oder wird gemeldet', () => {
@@ -173,4 +173,11 @@ test('die Kamera richtet sich nach dem gerade geänderten Slot', () => {
   assert.equal(focusPart(['turboCharger', 'intercooler'], parts), 'turbine_housing');
   assert.equal(focusPart(['turboCharger'], ['exhaust_manifold']), 'exhaust_manifold');
   assert.equal(focusPart(['camshaft'], parts), null);
+});
+
+test('Einspritzdüsen, Zündung und scharfe Nockenwelle werden eingefärbt statt als fehlend gemeldet', () => {
+  const p = plan('i4-sport', { injectors: 'inj_1200', ignitionSystem: 'ign_cdi', camshaft: 'cam_race' });
+  assert.deepEqual(p.tints, ['injectors', 'ignitionSystem', 'camshaft']);
+  assert.deepEqual(p.missing, []);
+  assert.deepEqual(plan('i4-sport', { camshaft: 'cam_street' }).missing, ['camshaft']);
 });

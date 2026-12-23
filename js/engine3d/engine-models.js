@@ -100,6 +100,12 @@ const FINISHES = {
   inconel: [0xa8794a, 1, 0.3],
   titanium: [0x7f8fc4, 1, 0.28]
 };
+// Umbauten, die ein vorhandenes Teil nur einfärben: [Teile, Farbe, Metall, Rauheit]
+const TINTS = {
+  injectors: [/^fuel_rail/, 0xdc2626, 0.85, 0.22],
+  ignitionSystem: [/^ignition_coil_/, 0xef4444, 0.65, 0.28],
+  camshaft: [/^valve_cover/, 0xb91c1c, 0.62, 0.3]
+};
 
 // Passt das Modell noch zum Motor, oder wurde er im Baukasten/in der Werkstatt umgebaut?
 export function modelMatches(id, physics) {
@@ -211,14 +217,15 @@ export class EngineModel {
       }
     }
     if (filter) this._replaceFilters(filter);
-    if (plan.finish) this._setFinish(plan.finish);
+    if (plan.finish) this._setFinish(/^exhaust_manifold(_\d+)?$/, ...FINISHES[plan.finish]);
+    for (const slot of plan.tints || []) this._setFinish(...TINTS[slot]);
     this.setTransparent(this.transparent);
     return this.added.map((p) => p.obj);
   }
 
   _removeTuning() {
     for (const [obj, material] of this.finished) {
-      this.hotMats.splice(this.hotMats.indexOf(obj.material), 1);
+      for (const list of [this.housingMats, this.hotMats]) if (list.includes(obj.material)) list.splice(list.indexOf(obj.material), 1);
       obj.material.dispose();
       obj.material = material;
     }
@@ -319,16 +326,26 @@ export class EngineModel {
     }
   }
 
-  _setFinish(name) {
-    const [color, metalness, roughness] = FINISHES[name];
+  // Zeigt das Modell diesen Umbau durch Einfärben?
+  tinted(slot) {
+    return slot in TINTS && this.parts.some((p) => TINTS[slot][0].test(p.obj.userData.partId));
+  }
+
+  showAll() {
+    for (const { obj } of [...this.parts, ...(this.stock || [])]) obj.visible = true;
+  }
+
+  _setFinish(match, color, metalness, roughness) {
     for (const { obj } of this.parts) {
-      if (!/^exhaust_manifold(_\d+)?$/.test(obj.userData.partId)) continue;
-      this.finished.push([obj, obj.material]);
-      obj.material = obj.material.clone();
+      if (!match.test(obj.userData.partId)) continue;
+      const original = obj.material;
+      this.finished.push([obj, original]);
+      obj.material = original.clone();
+      // Durchsichtigkeit und Glühen gelten auch für das neue Material
+      for (const list of [this.housingMats, this.hotMats]) if (list.includes(original)) list.push(obj.material);
       obj.material.color.setHex(color);
       obj.material.metalness = metalness;
       obj.material.roughness = roughness;
-      this.hotMats.push(obj.material);
     }
   }
 

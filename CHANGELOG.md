@@ -10,6 +10,7 @@
 - **Umbauten erscheinen am Detailmodell:** Turbolader (klein/groß/Biturbo/Quad), Kompressoren, Twincharger, Vergaser, Einzeldrosselklappen, Luftfilter und Krümmer ersetzen das Serienteil; der Rückbau stellt den Serienstand wieder her. Bisher fiel die Ansicht beim Laderwechsel auf das einfache Modell zurück.
 - **Kamera** passt den Ausschnitt an und schwenkt zum neuen Teil, wenn es auf der abgewandten Seite sitzt.
 - **Hinweis** nennt Umbauten, die das Modell nicht oder nur vereinfacht zeigt.
+- Einspritzdüsen, Zündanlage und scharfe Nockenwellen färben Kraftstoffleiste, Zündspulen und Ventildeckel ein.
 - Geladen werden nur die Dateien des gewählten Umbaus.
 
 ### 🏁 3D-Testfahrt mit Detailfahrzeug (#46)

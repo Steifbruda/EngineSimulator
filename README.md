@@ -28,3 +28,6 @@ Danach im Browser `http://localhost:8080/` öffnen.
 
 ## Hosting auf GitHub Pages
 Alle Pfade im Projekt sind relativ – es ist kein Build-Schritt erforderlich. In den Repository-Einstellungen unter **Settings → Pages → Build and deployment** den Branch `main` und den Ordner `/ (root)` wählen.
+
+## Patchnotes
+Alle Änderungen und neuen Features findest du in der [CHANGELOG.md](CHANGELOG.md).

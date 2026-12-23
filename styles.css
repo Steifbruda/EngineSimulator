@@ -1229,22 +1229,24 @@ input[type="range"] {
   gap: 10px;
   position: sticky;
   top: 12px;
-  height: calc(100vh - 110px);
-  min-height: 400px;
+  height: calc(100vh - 165px);
+  max-height: calc(100vh - 165px);
+  min-height: 360px;
 }
 
 .workshop-preview-host .cutaway-host {
   flex: 1 1 auto;
-  min-height: 300px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .workshop-preview-host .cutaway-wrap {
-  min-height: 240px;
+  min-height: 200px;
 }
 
 .workshop-live-meta {
   flex: 0 0 auto;
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 
 .ws-meta-grid {
@@ -1451,7 +1453,7 @@ input[type="range"] {
 }
 
 .workshop-main {
-  max-height: calc(100vh - 110px);
+  max-height: calc(100vh - 165px);
   overflow-y: auto;
 }
 

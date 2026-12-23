@@ -1213,6 +1213,16 @@
         }
       };
 
+      // Restore non-E85 fuel automatically when switching away from an E85 map (fixes #19!)
+      if (mode === 'e85' || mode === 'stage4_e85' || mode === 'e85_street' || mode === 'e85_race') {
+        if (p.parts.fuelType !== 'e85' && p.parts.fuelType !== 'methanol') {
+          this._prevFuelBeforeE85 = p.parts.fuelType;
+        }
+      } else if (this._prevFuelBeforeE85 && (p.parts.fuelType === 'e85' || p.parts.fuelType === 'methanol')) {
+        p.equipPart('fuelType', this._prevFuelBeforeE85);
+        this._prevFuelBeforeE85 = null;
+      }
+
       // Reset FULL ECU state cleanly from defaults before applying any macro preset (fixes #19!)
       Object.assign(ecu, JSON.parse(JSON.stringify(fresh)));
       ecu.afrMap = fresh.afrMap.map((row) => row.slice());

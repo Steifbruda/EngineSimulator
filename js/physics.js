@@ -1258,8 +1258,11 @@
       } else {
         const stoichRef = hw.stoichAfr || 14.7;
         const lambda = actualAfr / stoichRef;
+        const refCrKnock = p.isCustom
+          ? (hw.hasTurbo || hw.hasSuper ? 9.5 : 10.5)
+          : (p.compressionRatio || 10.0);
         const rpmHeadroom = Math.min(1.0, this.rpm / Math.max(1500, p.redlineRpm || redline)) * 9.5;
-        const crPenalty = (hw.compressionRatio - p.compressionRatio) * 1.15;
+        const crPenalty = (hw.compressionRatio - refCrKnock) * 1.15;
         const maxSafeAdvance =
           28 +
           rpmHeadroom +
@@ -1302,10 +1305,12 @@
         ? (this.fuelStarved ? 0.72 : 1.0) * Math.min(1.18, railBonus) * Math.min(1.10, dieselCoalTorque)
         : lambdaPower;
 
-      // Compression ratio thermal efficiency relative to stock CR (Otto formula — fixes #8!)
-      const stockCr = Math.max(6.0, p.compressionRatio || 10.0);
-      const curCr = Math.max(6.0, hw.compressionRatio || stockCr);
-      const etaStock = 1.0 - Math.pow(stockCr, -0.3);
+      // Compression ratio thermal efficiency relative to fixed reference CR (fixes #8 for Motorenbauer too!)
+      const refCr = p.isCustom
+        ? (isDiesel ? 16.5 : hw.hasTurbo || hw.hasSuper ? 9.5 : 10.5)
+        : Math.max(6.0, p.compressionRatio || 10.0);
+      const curCr = Math.max(6.0, hw.compressionRatio || refCr);
+      const etaStock = 1.0 - Math.pow(refCr, -0.3);
       const etaCur = 1.0 - Math.pow(curCr, -0.3);
       const crPowerMult = Math.max(0.75, Math.min(1.22, etaCur / Math.max(0.1, etaStock)));
 

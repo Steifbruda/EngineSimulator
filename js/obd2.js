@@ -247,10 +247,12 @@
       // Injector duty overload
       this._track('P0191', physics.fuelEnabled && physics.injectorDutyPct > 105 && physics.rpm > 900, physics, dt, 0.35);
 
-      // Over-rich mixture
+      // Over-rich mixture (Lambda-based so E85 AFR ~9.2 never falsely triggers P0172 — fixes #6!)
+      const stoichRef = hw.stoichAfr || (isDiesel ? 14.5 : 14.7);
+      const lambdaCur = physics.afr / Math.max(3.5, stoichRef);
       this._track(
         'P0172',
-        physics.fuelEnabled && physics.rpm > 1000 && physics.effectiveThrottle > 0.45 && physics.afr < (isDiesel ? 12.6 : 10.6),
+        physics.fuelEnabled && physics.rpm > 1000 && physics.effectiveThrottle > 0.45 && (isDiesel ? physics.afr < 12.6 : lambdaCur < 0.72),
         physics,
         dt,
         1.1

@@ -103,6 +103,7 @@
       this.exhFormant = new SVF(this.sampleRate);// Metallic exhaust pipe bark
       this.intakeFormant = new SVF(this.sampleRate);
       this.screamerSvf = new SVF(this.sampleRate);
+      this.dieselOwlSvf = new SVF(this.sampleRate);// Signature TDI VTG straight-pipe "Eule" owl hoot
 
       // Filter states
       this.dcPrevX = 0;
@@ -132,6 +133,8 @@
       this.rotaryBrapPhase = 0;
       this.rotaryBrapEnv = 0;
       this.rotaryBrapTimer = 0;
+      this.dieselOwlPhase = 0;
+      this.dieselPopTimer = 0;
 
       // Discrete Compressor Surge ("STUTUTU") state machine
       this.flutterActive = false;
@@ -367,6 +370,13 @@
                     Math.sin(u * Math.PI * 5.0) * (0.62 + st.rasp * 0.3) +
                     Math.sin(u * Math.PI * 9.5) * 0.34;
                   if (u < 0.08) this.twoStrokeRingEnv = Math.min(1.2, this.twoStrokeRingEnv + 0.08 * cAmp);
+                } else if (st.isDiesel) {
+                  // Deep, punchy TDI / Turbo-Diesel straight-pipe roar with heavy chesty fundamental
+                  const dieselBark = 0.35 + throttle * 0.72;
+                  wave =
+                    Math.sin(u * Math.PI * 1.6) * 1.18 +
+                    Math.sin(u * Math.PI * 3.1) * (0.58 + st.rasp * 0.35) * dieselBark +
+                    Math.sin(u * Math.PI * 6.0) * (0.28 * openFactor) * dieselBark;
                 } else {
                   const bark = 0.25 + throttle * 0.65;
                   wave =
@@ -376,7 +386,7 @@
                     Math.sin(u * Math.PI * 11.4) * (0.12 * openFactor * throttle * (0.4 + st.rasp));
                 }
 
-                subPulse += Math.exp(-u * 6.5) * Math.sin(u * Math.PI * 1.15) * cAmp * load;
+                subPulse += Math.exp(-u * 6.5) * Math.sin(u * Math.PI * 1.15) * cAmp * load * (st.isDiesel ? 1.35 : 1.0);
                 exhaustPulseSum += env * wave * load;
               }
 
@@ -385,10 +395,12 @@
                 exhaustPulseSum -= Math.sin(v * Math.PI) * Math.cos(v * Math.PI * 1.5) * 0.21 * load * cAmp;
               }
 
+              // Mechanical valvetrain / Realistic Diesel PD idle clatter (prominent at idle, smooths out under revs!)
               if (phase < 18) {
                 const m = 1 - phase / 18;
-                const mainKnock = m * m * st.mechanicalNoise * (st.isDiesel ? 2.55 : 0.85);
-                const pilotKnock = st.isDiesel && phase > 5 && phase < 12 ? 0.55 * st.mechanicalNoise : 0;
+                const dieselClatterFade = st.isDiesel ? Math.max(0.28, 1.15 - rpmNorm * 0.78) : 1.0;
+                const mainKnock = m * m * st.mechanicalNoise * (st.isDiesel ? 2.15 * dieselClatterFade : 0.85);
+                const pilotKnock = st.isDiesel && phase > 5 && phase < 12 ? 0.82 * st.mechanicalNoise * dieselClatterFade : 0;
                 mechImpulse += (mainKnock + pilotKnock) * cAmp;
               }
             } else {
@@ -496,6 +508,29 @@
         }
         if (this.turboCoastEnv > 0.002) {
           this.turboCoastEnv *= Math.exp(-3.4 * invSr);
+        }
+
+        // ===== SIGNATURE "TDI EULE" (VNT/VTG Owl Hoot Whistle on Straight-Pipe Diesels) =====
+        if (st.isDiesel && st.turboWhistle > 0.30 && activeSpool > 0.06 && openFactor > 0.52) {
+          const owlHz = 290 + activeSpool * 410;
+          this.dieselOwlPhase = (this.dieselOwlPhase + 2 * Math.PI * owlHz * invSr) % (Math.PI * 2);
+          const owlNoise = this.dieselOwlSvf.process(pink * 0.9 + white * 0.2, owlHz, 12.0);
+          const owlTone = Math.sin(this.dieselOwlPhase) * 0.28;
+          // Loudest on throttle lift / coast-down through an open exhaust ("huuuu-wooooo")
+          const owlLiftBoost = 0.35 + this.turboCoastEnv * 1.35 + (1 - throttle) * 0.45;
+          const owlLevel = st.turboWhistle * Math.min(1, activeSpool * 1.3) * (openFactor - 0.35) * owlLiftBoost * 0.58;
+          turboAudio += (owlNoise * 0.95 + owlTone) * owlLevel;
+        }
+
+        // Crispy Diesel Hardcut "Popcorn" Limiter staccato bang-bang-bang
+        if (st.isDiesel && st.limiterCut && running && st.ignitionOn) {
+          this.dieselPopTimer--;
+          if (this.dieselPopTimer <= 0) {
+            this.popEnvelope = Math.max(this.popEnvelope, 1.15);
+            this.popSubEnv = Math.max(this.popSubEnv, 1.05);
+            this.popDecayRate = 48;
+            this.dieselPopTimer = Math.round(sr * (0.042 + Math.abs(white) * 0.028));
+          }
         }
 
         // ===== REALISTIC TWO-STAGE BLOW-OFF VALVE ("PSSSHHHT") =====

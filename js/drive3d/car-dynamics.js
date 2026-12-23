@@ -9,7 +9,7 @@ const WHEELBASE = 2.6;
 const FRONT = 1.22; // Vorderachse bis Schwerpunkt
 const REAR = WHEELBASE - FRONT;
 const MAX_STEER = 0.58;
-const REVERSE_MS = 2.8;
+export const REVERSE_MS = 2.8;
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 

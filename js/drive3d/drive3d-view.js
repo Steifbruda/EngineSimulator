@@ -1,696 +1,387 @@
+// 3D-Testfahrt: verbindet Simulation, Fahrdynamik, Fahrzeug, Strecke, Kameras und Eingaben.
+// Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224p';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224p';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224h';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224q';
+import { CarModel } from './car-model.js?v=20261224q';
+import { DriveControls } from './controls.js?v=20261224q';
+import { Effects } from './effects.js?v=20261224q';
+import { RunTimer } from './run-timer.js?v=20261224q';
+import { Track } from './track.js?v=20261224q';
+import { TrackView } from './track-view.js?v=20261224q';
 
-function createAsphaltTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#262b33';
-  ctx.fillRect(0, 0, 512, 512);
-  // Subtle grain
-  for (let i = 0; i < 6500; i++) {
-    const v = 30 + Math.floor(Math.random() * 26);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
-  }
-  // Edge lines
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(24, 0, 8, 512);
-  ctx.fillRect(480, 0, 8, 512);
-  // Dashed center line
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(252, 24, 8, 120);
-  ctx.fillRect(252, 280, 8, 120);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 280);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createCurbTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 64, 64, 64);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 260);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+const CAR_FILE = './assets/models/car.glb';
+const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
+export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
+export const HOODS = ['closed', 'open', 'clear'];
 
 export class Drive3DView {
-  constructor(canvas, onTelemetry) {
+  // onTelemetry(werte) füllt das HUD, onStatus(text) meldet Laden und Hinweise, onAction(name) Tasten für die Oberfläche
+  constructor(canvas, { onTelemetry = () => {}, onStatus = () => {}, onAction = () => {}, shortcutsEnabled = () => true } = {}) {
     this.canvas = canvas;
-    this.onTelemetry = onTelemetry || (() => {});
+    this.onTelemetry = onTelemetry;
+    this.onStatus = onStatus;
     this.disposed = false;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b1628);
-    this.scene.fog = new THREE.FogExp2(0x0b1628, 0.0042);
+    this.scene.fog = new THREE.Fog(0xcfdde6, 260, 1300);
+    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.08, 3200);
+    this.cameraMode = 'chase';
+    this.chaseYaw = 0;
+    this.orbit = new OrbitControls(this.camera, canvas);
+    this.orbit.enableDamping = true;
+    this.orbit.maxPolarAngle = Math.PI * 0.495;
+    this.orbit.minDistance = 1.6;
+    this.orbit.maxDistance = 26;
+    this.orbit.enabled = false;
 
-    this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 650);
-    this.cameraMode = 'chase'; // chase | hood | cockpit | orbit
-    this.hoodOpen = false;
+    this.track = new Track();
+    this.trackView = new TrackView(this.track);
+    this.scene.add(this.trackView.group);
+    this._lights();
+    this.effects = new Effects(this.scene);
 
-    this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
-    this.controls.enabled = false;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
-    this.controls.minDistance = 2.4;
-    this.controls.maxDistance = 18;
-
-    // Vehicle dynamics state
-    this.carX = 0;
-    this.carZ = 0;
-    this.carYaw = 0;
-    this.steerAngle = 0;
-    this.steerInput = 0;
-    this.wheelSpin = 0;
-    this.pitch = 0;
-    this.roll = 0;
-    this.prevSpeedMs = 0;
-    this.brakeGlow = 0;
-    this.distanceM = 0;
-
-    // Run timers
-    this.timerArmed = true;
-    this.runActive = false;
-    this.runTime = 0;
-    this.t0100 = null;
-    this.t100200 = null;
-    this.tQuarter = null;
-    this.quarterTrapKmh = null;
-    this.t100Mark = null;
-
-    // Particle pools
-    this.particles = [];
-    this.particleGeo = new THREE.SphereGeometry(0.18, 6, 6);
-
-    this._buildLights();
-    this._buildTrack();
-    this._buildCar();
-    this._setCameraImmediate();
+    this.controls = new DriveControls(onAction, shortcutsEnabled);
+    this.controls.attach(window);
+    this.dynamics = new CarDynamics();
+    this.timer = new RunTimer();
+    this.car = null;
+    this.engine = null;
+    this.engineKey = '';
+    this.crankDeg = 0;
+    this.lastCrankDeg = 0;
+    this.spin = 0;
+    this.hood = 'closed';
+    this.place = this.track.locate(0, 0);
+    this._placeCar();
+    this._loadCar();
   }
 
-  _buildLights() {
-    const hemi = new THREE.HemisphereLight(0xcbe8ff, 0x1e293b, 1.05);
-    this.scene.add(hemi);
-
-    const sun = new THREE.DirectionalLight(0xfff1d6, 2.3);
-    sun.position.set(28, 46, 18);
+  _lights() {
+    this.scene.add(new THREE.HemisphereLight(0xd6e8f7, 0x59664a, 0.9));
+    const sun = new THREE.DirectionalLight(0xfff0d8, 2.8);
     sun.castShadow = true;
-    sun.shadow.mapSize.width = 1024;
-    sun.shadow.mapSize.height = 1024;
-    sun.shadow.camera.near = 5;
-    sun.shadow.camera.far = 140;
-    sun.shadow.camera.left = -25;
-    sun.shadow.camera.right = 25;
-    sun.shadow.camera.top = 25;
-    sun.shadow.camera.bottom = -25;
-    this.scene.add(sun);
-    this.sunLight = sun;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { near: 5, far: 120, left: -14, right: 14, top: 14, bottom: -14 });
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
+    this.scene.add(sun, sun.target);
+    this.sun = sun;
 
-    const rim = new THREE.DirectionalLight(0x38bdf8, 0.75);
-    rim.position.set(-20, 12, -16);
-    this.scene.add(rim);
+    // Himmel spiegelt sich im Lack
+    const studio = new THREE.Scene();
+    studio.add(new THREE.Mesh(this.trackView.sky.geometry, this.trackView.sky.material));
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.env = pmrem.fromScene(studio, 0, 1, 2000);
+    pmrem.dispose();
+    this.scene.environment = this.env.texture;
+    this.scene.environmentIntensity = 0.75;
   }
 
-  _buildTrack() {
-    const trackLen = 1400;
-    const roadTex = createAsphaltTexture();
-    const curbTex = createCurbTexture();
-
-    // Ground grass/runoff
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(420, trackLen + 200),
-      new THREE.MeshStandardMaterial({ color: 0x16241b, roughness: 0.96 })
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.02, -trackLen / 2 + 80);
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    // Asphalt straight
-    const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(14, trackLen),
-      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.85, metalness: 0.05 })
-    );
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(0, 0, -trackLen / 2 + 60);
-    road.receiveShadow = true;
-    this.scene.add(road);
-
-    // Curbs & guardrails
-    const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.8 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35 });
-    for (const side of [-1, 1]) {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, trackLen), curbMat);
-      curb.position.set(side * 7.3, 0.03, -trackLen / 2 + 60);
-      curb.receiveShadow = true;
-      this.scene.add(curb);
-
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, trackLen), railMat);
-      rail.position.set(side * 9.8, 0.65, -trackLen / 2 + 60);
-      this.scene.add(rail);
+  async _loadCar() {
+    this.onStatus('Lädt Fahrzeug…');
+    let gltf = null;
+    try {
+      gltf = await loadGlb(CAR_FILE);
+    } catch (err) {
+      console.warn('[Testfahrt] Fahrzeugmodell nicht ladbar:', err);
+      if (!this.disposed) this.onStatus('⚠️ Fahrzeugmodell konnte nicht geladen werden');
+      return;
     }
-
-    // Distance marker arches (Start 0m, 100m, 200m, 300m, 402.3m 1/4 Mile, 600m)
-    const addArch = (zDist, colorHex) => {
-      const z = -zDist;
-      const g = new THREE.Group();
-      const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
-      const bannerMat = new THREE.MeshStandardMaterial({
-        color: colorHex,
-        emissive: colorHex,
-        emissiveIntensity: 0.35,
-        roughness: 0.4
-      });
-      const left = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.2, 0.4), postMat);
-      left.position.set(-8.2, 2.6, 0);
-      const right = left.clone();
-      right.position.x = 8.2;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(16.8, 0.7, 0.5), bannerMat);
-      bar.position.set(0, 5.0, 0);
-      g.add(left, right, bar);
-      g.position.z = z;
-      this.scene.add(g);
-    };
-    addArch(0, 0x22c55e);
-    addArch(100, 0x38bdf8);
-    addArch(200, 0x38bdf8);
-    addArch(300, 0xf59e0b);
-    addArch(402.3, 0xef4444); // 1/4 Mile finish
-    addArch(600, 0x38bdf8);
-    addArch(800, 0x38bdf8);
-
-    // Streetlight poles along straight
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
-    for (let d = -20; d <= 1000; d += 60) {
-      for (const side of [-1, 1]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 7.5, 6), poleMat);
-        pole.position.set(side * 10.6, 3.75, -d);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.15, 0.3), lampMat);
-        lamp.position.set(side * 10.1, 7.5, -d);
-        this.scene.add(pole, lamp);
-      }
+    if (this.disposed) {
+      disposeObjectTree(gltf.scene);
+      return;
     }
-
-    // Slalom cones past 430m for handling section
-    const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
-    for (let i = 0; i < 14; i++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 8), coneMat);
-      cone.position.set(i % 2 === 0 ? -2.2 : 2.2, 0.32, -(440 + i * 28));
-      this.scene.add(cone);
+    this.car = new CarModel(gltf);
+    this.car.setHood(this.hood);
+    this.scene.add(this.car.object);
+    for (const side of ['l', 'r']) {
+      const tip = new THREE.Box3().setFromObject(this.car.parts.get(`exhaust_tip_${side}`));
+      const c = tip.getCenter(new THREE.Vector3());
+      this.effects.addFlame(this.car.body, new THREE.Vector3(tip.max.x, c.y, c.z));
     }
+    this.onStatus('');
   }
 
-  _buildCar() {
-    this.carRoot = new THREE.Group();
-    this.bodyPivot = new THREE.Group(); // Pitches & rolls
-    this.carRoot.add(this.bodyPivot);
-
-    const paintMat = new THREE.MeshPhysicalMaterial({
-      color: 0xea580c,
-      metalness: 0.68,
-      roughness: 0.24,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08
-    });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6, metalness: 0.4 });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0f172a,
-      metalness: 0.2,
-      roughness: 0.05,
-      transparent: true,
-      opacity: 0.68
-    });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.15 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 2.2 });
-    this.brakeLightMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xef4444, emissiveIntensity: 0.4 });
-    this.reverseLightMat = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xf8fafc, emissiveIntensity: 0.0 });
-    this.intercoolerMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 });
-
-    // Lower chassis & bumpers
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.46, 4.32), paintMat);
-    chassis.position.set(0, 0.52, 0);
-    chassis.castShadow = true;
-    chassis.receiveShadow = true;
-    this.bodyPivot.add(chassis);
-
-    // Side skirts & rear diffuser
-    const skirtL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.2), darkMat);
-    skirtL.position.set(-0.95, 0.30, 0);
-    const skirtR = skirtL.clone();
-    skirtR.position.x = 0.95;
-    const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.08, 0.45), darkMat);
-    splitter.position.set(0, 0.28, -2.02);
-    const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.18, 0.32), darkMat);
-    diffuser.position.set(0, 0.32, 2.08);
-    this.bodyPivot.add(skirtL, skirtR, splitter, diffuser);
-
-    // Sculpted fenders / wheel arches
-    for (const sx of [-0.90, 0.90]) {
-      for (const sz of [-1.32, 1.32]) {
-        const arch = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.96), paintMat);
-        arch.position.set(sx, 0.66, sz);
-        this.bodyPivot.add(arch);
-      }
-    }
-
-    // Cabin / Greenhouse
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.46, 1.75), glassMat);
-    cabin.position.set(0, 0.98, 0.18);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.09, 1.48), paintMat);
-    roof.position.set(0, 1.24, 0.22);
-    roof.castShadow = true;
-    this.bodyPivot.add(cabin, roof);
-
-    // Front openable hood (pivots near windshield!)
-    this.hoodPivot = new THREE.Group();
-    this.hoodPivot.position.set(0, 0.76, -0.62);
-    const hoodMesh = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.07, 1.50), paintMat);
-    hoodMesh.position.set(0, 0, -0.75);
-    hoodMesh.castShadow = true;
-    this.hoodPivot.add(hoodMesh);
-    this.bodyPivot.add(this.hoodPivot);
-
-    // Engine bay visible under hood!
-    const bayBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 1.22), darkMat);
-    bayBox.position.set(0, 0.56, -1.32);
-    this.engineBlock = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.34, 0.88),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.32 })
-    );
-    this.engineBlock.position.set(0, 0.64, -1.32);
-    this.valveCover = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.10, 0.84),
-      new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.55, roughness: 0.28 })
-    );
-    this.valveCover.position.set(0, 0.82, -1.32);
-    this.blowerMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.34, 0.56),
-      chromeMat
-    );
-    this.blowerMesh.position.set(0, 0.92, -1.32);
-    this.blowerMesh.visible = false;
-    this.bodyPivot.add(bayBox, this.engineBlock, this.valveCover, this.blowerMesh);
-
-    // Front grille + visible intercooler when turbocharged
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.22, 0.08), darkMat);
-    grille.position.set(0, 0.42, -2.16);
-    this.icMesh = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.18, 0.06), this.intercoolerMat);
-    this.icMesh.position.set(0, 0.42, -2.17);
-    this.bodyPivot.add(grille, this.icMesh);
-
-    // Rear GT Spoiler
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.06, 0.34), darkMat);
-    wing.position.set(0, 1.04, 1.98);
-    const strutL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.18), darkMat);
-    strutL.position.set(-0.56, 0.88, 1.96);
-    const strutR = strutL.clone();
-    strutR.position.x = 0.56;
-    this.bodyPivot.add(wing, strutL, strutR);
-
-    // Side mirrors
-    for (const sx of [-0.94, 0.94]) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.15), paintMat);
-      m.position.set(sx, 0.84, -0.45);
-      this.bodyPivot.add(m);
-    }
-
-    // Headlights, Taillights, Brake & Reverse lights
-    for (const sx of [-0.66, 0.66]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.08), headMat);
-      hl.position.set(sx, 0.60, -2.16);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.08), this.brakeLightMat);
-      tl.position.set(sx, 0.60, 2.16);
-      this.bodyPivot.add(hl, tl);
-    }
-    const revL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.08), this.reverseLightMat);
-    revL.position.set(0, 0.44, 2.17);
-    this.bodyPivot.add(revL);
-
-    // Interior (Dashboard, Steering Wheel, Seats, Shifter)
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.28, 0.42), darkMat);
-    dash.position.set(0, 0.78, -0.38);
-    this.steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.024, 8, 18), darkMat);
-    this.steeringWheel.position.set(-0.36, 0.86, -0.14);
-    this.steeringWheel.rotation.x = -0.35;
-    const seatL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.14), darkMat);
-    seatL.position.set(-0.36, 0.78, 0.52);
-    const seatR = seatL.clone();
-    seatR.position.x = 0.36;
-    const consoleM = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 1.0), darkMat);
-    consoleM.position.set(0, 0.56, 0.10);
-    this.bodyPivot.add(dash, this.steeringWheel, seatL, seatR, consoleM);
-
-    // Dual Exhaust Tips + Flame Cones
-    this.exhaustFlames = [];
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.9 });
-    for (const sx of [-0.56, 0.56]) {
-      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.22, 12), chromeMat);
-      tip.rotation.x = Math.PI / 2;
-      tip.position.set(sx, 0.29, 2.22);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.65, 8), flameMat);
-      flame.rotation.x = Math.PI / 2;
-      flame.position.set(sx, 0.29, 2.55);
-      flame.visible = false;
-      this.bodyPivot.add(tip, flame);
-      this.exhaustFlames.push(flame);
-    }
-
-    // 4 Detailed Wheels + Glowing Brake Discs + Calipers
-    this.wheels = [];
-    this.brakeDiscMats = [];
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92 });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.88, roughness: 0.22 });
-    const caliperMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.4 });
-    const wheelCoords = [
-      { x: -0.92, z: -1.32, front: true },
-      { x: 0.92, z: -1.32, front: true },
-      { x: -0.92, z: 1.32, front: false },
-      { x: 0.92, z: 1.32, front: false }
-    ];
-    for (const wc of wheelCoords) {
-      const steerPivot = new THREE.Group();
-      steerPivot.position.set(wc.x, 0.34, wc.z);
-      const spinGroup = new THREE.Group();
-
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 20), tireMat);
-      tire.rotation.z = Math.PI / 2;
-      tire.castShadow = true;
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.27, 10), rimMat);
-      rim.rotation.z = Math.PI / 2;
-      spinGroup.add(tire, rim);
-
-      const discMat = new THREE.MeshStandardMaterial({
-        color: 0x94a3b8,
-        metalness: 0.85,
-        roughness: 0.3,
-        emissive: 0xff4500,
-        emissiveIntensity: 0
-      });
-      this.brakeDiscMats.push(discMat);
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 16), discMat);
-      disc.rotation.z = Math.PI / 2;
-      disc.position.x = wc.x < 0 ? 0.05 : -0.05;
-      const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.09), caliperMat);
-      caliper.position.set(wc.x < 0 ? 0.06 : -0.06, 0.06, -0.14);
-
-      steerPivot.add(spinGroup, disc, caliper);
-      this.carRoot.add(steerPivot);
-      this.wheels.push({ steerPivot, spinGroup, front: wc.front });
-    }
-
-    this.scene.add(this.carRoot);
+  // Motor der Werkstatt in den Motorraum setzen; eigene Motoren zeigen das Modell der nächstliegenden Bauart
+  _syncEngine(physics) {
+    if (!this.car) return;
+    const p = physics.preset;
+    const key = JSON.stringify([p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, physics.parts]);
+    if (key === this.engineKey) return;
+    this.engineKey = key;
+    const { PRESETS, getDefaultPartsForPreset } = window.EngineSim;
+    const exact = modelMatches(p.id, physics);
+    const id = exact ? p.id : this._similar(p, PRESETS);
+    const stock = PRESETS.find((x) => x.id === id);
+    const plan = exact ? planTuning(id, physics.parts, getDefaultPartsForPreset(stock)) : null;
+    this._loadEngine(id, plan, key);
   }
 
-  _spawnParticle(pos, vel, colorHex, size, life) {
-    if (this.particles.length > 70) {
-      const old = this.particles.shift();
-      this.scene.remove(old.mesh);
+  _similar(p, presets) {
+    const known = presets.filter((x) => x.id in TUNING_KITS);
+    const score = (x) => (x.type === p.type ? 0 : 100) + (Boolean(x.isTwoStroke) === Boolean(p.isTwoStroke) ? 0 : 50) + Math.abs(x.cylinders - p.cylinders) * 10 + Math.abs(x.boreMm - p.boreMm) / 10;
+    return known.reduce((a, b) => (score(b) < score(a) ? b : a)).id;
+  }
+
+  async _loadEngine(id, plan, key) {
+    let model = null;
+    try {
+      const [gltf, tuning] = await Promise.all([loadEngineModel(id), plan && !isStockPlan(plan) ? loadTuning(id, plan, loadGlb) : null]);
+      model = new EngineModel(gltf);
+      if (tuning) model.applyTuning(tuning);
+    } catch (err) {
+      console.warn(`[Testfahrt] Motor ${id} nicht ladbar:`, err);
+      return;
     }
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55 });
-    const mesh = new THREE.Mesh(this.particleGeo, mat);
-    mesh.position.copy(pos);
-    mesh.scale.setScalar(size);
-    this.scene.add(mesh);
-    this.particles.push({ mesh, vel, life, maxLife: life, size });
+    if (this.disposed || this.engineKey !== key) {
+      disposeObjectTree(model.object);
+      return;
+    }
+    this._dropEngine();
+    this.engine = model;
+    model.pose(0);
+    this.car.mountEngine(model.object);
+  }
+
+  _dropEngine() {
+    if (!this.engine) return;
+    this.car.removeEngine();
+    this.engine.dispose();
+    this.engine = null;
+  }
+
+  // Pedale und Launch Control vor physics.step() übergeben; liefert die Gaspedalstellung
+  applyInput(physics) {
+    const s = this.controls.state;
+    physics.driveMode = true;
+    physics.brakePedal = s.brake;
+    physics.clutchPedal = s.clutch;
+    physics.ecu.launchControl.activeHold = s.launch;
+    // Automatik legt beim Gasgeben die Fahrstufe ein
+    if (physics.autoShift && physics.gear === 0 && s.throttle > 0 && !s.reverse && physics.ignitionOn && physics.rpm > 400) physics.requestShift(1);
+    // Rückwärts rollt das Auto nur aus dem Leerlauf an
+    if (s.reverse && physics.gear !== 0 && physics.vehicleSpeedMs < 0.3) physics.requestShift(0);
+    return s.throttle;
   }
 
   setCameraMode(mode) {
     this.cameraMode = mode;
-    this.controls.enabled = mode === 'orbit';
+    this.orbit.enabled = mode === 'orbit';
     if (mode === 'orbit') {
-      this.controls.target.set(this.carX, 0.75, this.carZ);
+      const d = this.dynamics;
+      this.orbit.target.set(d.x, 0.7, d.z);
+      const a = d.heading + 0.75;
+      this.camera.position.set(d.x - Math.cos(a) * 5.4, 2.1, d.z + Math.sin(a) * 5.4);
+      this.camera.fov = 42;
     }
-    this._setCameraImmediate();
+    this.chaseYaw = this.dynamics.heading;
   }
 
-  setHoodOpen(open) {
-    this.hoodOpen = Boolean(open);
+  setHood(mode) {
+    this.hood = mode;
+    if (this.car) this.car.setHood(mode);
   }
 
-  setSteerInput(val) {
-    this.steerInput = Math.max(-1, Math.min(1, val));
+  // Zurück an die Startlinie
+  resetRun(physics) {
+    physics.vehicleSpeedMs = 0;
+    physics.vehicleSpeedKmh = 0;
+    physics.extraDragN = 0;
+    physics.requestShift(0);
+    this.timer.reset();
+    this.effects.clear();
+    this._placeCar();
   }
 
-  resetRun() {
-    this.carX = 0;
-    this.carZ = 0;
-    this.carYaw = 0;
-    this.steerAngle = 0;
-    this.pitch = 0;
-    this.roll = 0;
-    this.distanceM = 0;
-    this.prevSpeedMs = 0;
-    this.brakeGlow = 0;
-    this.timerArmed = true;
-    this.runActive = false;
-    this.runTime = 0;
-    this.t0100 = null;
-    this.t100200 = null;
-    this.tQuarter = null;
-    this.quarterTrapKmh = null;
-    this.t100Mark = null;
-    this._setCameraImmediate();
-  }
-
-  _setCameraImmediate() {
-    if (this.cameraMode === 'chase') {
-      this.camera.position.set(this.carX + Math.sin(this.carYaw) * 6.8, 2.35, this.carZ + Math.cos(this.carYaw) * 6.8);
-      this.camera.lookAt(this.carX, 0.85, this.carZ - 2.0);
-    } else if (this.cameraMode === 'orbit') {
-      this.camera.position.set(this.carX + 4.2, 2.2, this.carZ + 4.6);
-      this.controls.target.set(this.carX, 0.75, this.carZ);
-      this.controls.update();
-    }
+  _placeCar() {
+    const p = this.track.at(0);
+    // Bug steht an der Startlinie
+    this.dynamics.reset({ x: p.x + 2.4, z: p.z, heading: p.heading });
+    this.setCameraMode(this.cameraMode);
+    this.snap = true;
   }
 
   resize() {
-    const parent = this.canvas.parentElement;
-    if (!parent) return;
-    const w = Math.max(10, parent.clientWidth);
-    const h = Math.max(10, parent.clientHeight);
-    if (this.canvas.width !== Math.round(w * this.renderer.getPixelRatio()) || this.canvas.height !== Math.round(h * this.renderer.getPixelRatio())) {
-      this.renderer.setSize(w, h, false);
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
-    }
+    const w = Math.max(10, this.canvas.clientWidth);
+    const h = Math.max(10, this.canvas.clientHeight);
+    const dpr = this.renderer.getPixelRatio();
+    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
   }
 
   render(physics, dt) {
     if (this.disposed) return;
     this.resize();
-    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
-    const speedMs = Math.max(0, physics.vehicleSpeedMs || 0);
-    const speedKmh = speedMs * 3.6;
-    const accelMs2 = (speedMs - this.prevSpeedMs) / safeDt;
-    this.prevSpeedMs = speedMs;
+    const step = Math.min(0.05, Math.max(0.001, dt || 0.016));
+    const simStep = step * (physics.timeScale || 1);
+    const input = this.controls.state;
+    const d = this.dynamics;
 
-    // Steering & lateral movement (bounded to straightaway width)
-    const targetSteer = -this.steerInput * Math.max(0.14, 0.42 - speedKmh * 0.0011);
-    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, safeDt * 10);
-    const yawRate = speedMs > 0.2 ? (speedMs / 2.64) * Math.tan(this.steerAngle) * 0.75 : 0;
-    this.carYaw = Math.max(-0.42, Math.min(0.42, this.carYaw + yawRate * safeDt));
-    // Gently recenter yaw when steer released
-    if (Math.abs(this.steerInput) < 0.05) {
-      this.carYaw *= Math.max(0, 1 - safeDt * 1.4);
+    const surface = this.track.surface(this.place.offset);
+    const speed = physics.vehicleSpeedMs;
+    const bump = surface === 'asphalt' ? 0 : Math.sin(d.x * 2.1 + d.z * 1.7) * Math.min(1, speed / 12) * (surface === 'curb' ? 0.012 : 0.022);
+    d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump });
+    this.track.constrain(d, physics);
+    this.place = this.track.locate(d.x, d.z);
+    this.timer.update(simStep, physics.vehicleSpeedMs, d.reversing ? 0 : d.distance);
+
+    this._syncEngine(physics);
+    if (this.car) {
+      this.car.object.position.set(d.x, 0, d.z);
+      this.car.object.rotation.y = d.heading;
+      this.car.update(d, {
+        brake: physics.brakePedal,
+        throttle: physics.throttleInput,
+        clutch: physics.clutchPedal,
+        handbrake: input.handbrake,
+        gear: physics.gear,
+        intercooler: Boolean(physics.hw && physics.hw.hasTurbo) && physics.parts.intercooler !== 'none'
+      });
+      this.car.animate(step);
+      this._animateEngine(physics);
+      this._emit(physics, d, input, simStep, surface);
     }
-
-    const dx = -Math.sin(this.carYaw) * speedMs * safeDt;
-    const dz = -Math.cos(this.carYaw) * speedMs * safeDt;
-    this.carX = Math.max(-5.8, Math.min(5.8, this.carX + dx));
-    this.carZ += dz;
-    this.distanceM = Math.max(0, -this.carZ);
-
-    // Loop seamlessly past 1200m so user never runs off road
-    if (this.carZ < -1200) {
-      this.carZ = 0;
-      this.distanceM = 0;
-    }
-
-    // Acceleration Timers (0-100, 100-200, 1/4 Mile)
-    if (!this.runActive && this.timerArmed && speedKmh > 1.0 && physics.gear > 0) {
-      this.runActive = true;
-      this.timerArmed = false;
-      this.runTime = 0;
-    }
-    if (this.runActive) {
-      this.runTime += safeDt;
-      if (this.t0100 === null && speedKmh >= 100) {
-        this.t0100 = this.runTime;
-        this.t100Mark = this.runTime;
-      }
-      if (this.t100200 === null && this.t100Mark !== null && speedKmh >= 200) {
-        this.t100200 = this.runTime - this.t100Mark;
-      }
-      if (this.tQuarter === null && this.distanceM >= 402.3) {
-        this.tQuarter = this.runTime;
-        this.quarterTrapKmh = speedKmh;
-      }
-    }
-    if (speedKmh < 0.5 && this.distanceM < 2) {
-      this.timerArmed = true;
-    }
-
-    // Wheel spin & steering visuals
-    const wheelR = physics.hw && physics.hw.wheelRadius ? physics.hw.wheelRadius : 0.34;
-    this.wheelSpin -= (speedMs / Math.max(0.15, wheelR)) * safeDt;
-    for (const w of this.wheels) {
-      w.spinGroup.rotation.x = this.wheelSpin;
-      if (w.front) w.steerPivot.rotation.y = this.steerAngle;
-    }
-    if (this.steeringWheel) this.steeringWheel.rotation.z = this.steerAngle * 3.8;
-
-    // Suspension pitch & roll
-    const targetPitch = Math.max(-0.045, Math.min(0.045, -accelMs2 * 0.0042));
-    const targetRoll = Math.max(-0.055, Math.min(0.055, -this.steerAngle * Math.min(1, speedKmh / 90) * 0.14));
-    this.pitch += (targetPitch - this.pitch) * Math.min(1, safeDt * 8);
-    this.roll += (targetRoll - this.roll) * Math.min(1, safeDt * 8);
-
-    this.carRoot.position.set(this.carX, 0, this.carZ);
-    this.carRoot.rotation.y = this.carYaw;
-    this.bodyPivot.rotation.x = this.pitch;
-    this.bodyPivot.rotation.z = this.roll;
-
-    // Hood open/close animation
-    const targetHood = this.hoodOpen ? 1.05 : 0;
-    this.hoodPivot.rotation.x += (targetHood - this.hoodPivot.rotation.x) * Math.min(1, safeDt * 8);
-
-    // Hardware visual sync (Intercooler for Turbo, Blower for Supercharger)
-    if (this.icMesh) this.icMesh.visible = Boolean(physics.hw && physics.hw.hasTurbo);
-    if (this.blowerMesh) this.blowerMesh.visible = Boolean(physics.hw && physics.hw.hasSuper);
-
-    // Brake lights & brake disc glow
-    const braking = physics.brakePedal > 0.1;
-    this.brakeLightMat.emissiveIntensity = braking ? 3.2 : 0.45;
-    this.brakeGlow = braking && speedKmh > 25 ? Math.min(1.0, this.brakeGlow + safeDt * 1.4) : Math.max(0, this.brakeGlow - safeDt * 0.6);
-    for (const dm of this.brakeDiscMats) {
-      dm.emissiveIntensity = this.brakeGlow * 2.2;
-    }
-
-    // Exhaust flames on pops/bangs/ALS
-    const flameAmp = Math.max(physics.exhaustFlame || 0, physics.backfirePulse || 0);
-    for (const fl of this.exhaustFlames) {
-      fl.visible = flameAmp > 0.25;
-      if (fl.visible) {
-        const sc = 0.6 + flameAmp * 1.1 + Math.random() * 0.35;
-        fl.scale.set(1, sc, 1);
-      }
-    }
-
-    // Diesel Rolling Coal smoke & Rear Tire Burnout smoke
-    if (physics.smokeLevel > 0.35 && physics.smokeTint === 'black' && Math.random() < physics.smokeLevel * 0.55) {
-      const pPos = new THREE.Vector3(this.carX + (Math.random() > 0.5 ? 0.56 : -0.56), 0.32, this.carZ + 2.3);
-      this._spawnParticle(pPos, new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.8 + Math.random() * 0.6, speedMs * 0.18), 0x111827, 0.8 + physics.smokeLevel * 0.9, 1.1);
-    }
-    if ((physics.launchCutActive || (physics.effectiveThrottle > 0.85 && speedKmh < 40 && physics.gear === 1)) && Math.random() < 0.45) {
-      for (const sx of [-0.92, 0.92]) {
-        const tPos = new THREE.Vector3(this.carX + sx, 0.12, this.carZ + 1.32);
-        this._spawnParticle(tPos, new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.7 + Math.random() * 0.5, 0.8), 0xe2e8f0, 0.9, 0.95);
-      }
-    }
-
-    // Update particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const pt = this.particles[i];
-      pt.life -= safeDt;
-      if (pt.life <= 0) {
-        this.scene.remove(pt.mesh);
-        pt.mesh.material.dispose();
-        this.particles.splice(i, 1);
-        continue;
-      }
-      pt.mesh.position.addScaledVector(pt.vel, safeDt);
-      const frac = pt.life / pt.maxLife;
-      pt.mesh.material.opacity = frac * 0.45;
-      pt.mesh.scale.setScalar(pt.size * (1.8 - frac * 0.8));
-    }
-
-    // Keep shadow camera following car
-    this.sunLight.position.set(this.carX + 28, 46, this.carZ + 18);
-    this.sunLight.target.position.set(this.carX, 0, this.carZ);
-    this.sunLight.target.updateMatrixWorld();
-
-    // Update camera
-    if (this.cameraMode === 'chase') {
-      const fovTarget = Math.min(78, 56 + speedKmh * 0.08);
-      this.camera.fov += (fovTarget - this.camera.fov) * Math.min(1, safeDt * 4);
-      this.camera.updateProjectionMatrix();
-      const desired = new THREE.Vector3(
-        this.carX + Math.sin(this.carYaw) * 6.8,
-        2.35,
-        this.carZ + Math.cos(this.carYaw) * 6.8
-      );
-      this.camera.position.lerp(desired, Math.min(1, safeDt * 6.5));
-      this.camera.lookAt(this.carX - Math.sin(this.carYaw) * 3.0, 0.85, this.carZ - Math.cos(this.carYaw) * 3.0);
-    } else if (this.cameraMode === 'hood') {
-      this.camera.fov = 66;
-      this.camera.updateProjectionMatrix();
-      this.camera.position.set(
-        this.carX - Math.sin(this.carYaw) * 0.35,
-        1.16,
-        this.carZ - Math.cos(this.carYaw) * 0.35
-      );
-      this.camera.lookAt(this.carX - Math.sin(this.carYaw) * 20, 0.9, this.carZ - Math.cos(this.carYaw) * 20);
-    } else if (this.cameraMode === 'cockpit') {
-      this.camera.fov = 70;
-      this.camera.updateProjectionMatrix();
-      const offX = -0.36;
-      const offZ = 0.16;
-      this.camera.position.set(
-        this.carX + offX * Math.cos(this.carYaw) + offZ * Math.sin(this.carYaw),
-        1.04,
-        this.carZ - offX * Math.sin(this.carYaw) + offZ * Math.cos(this.carYaw)
-      );
-      this.camera.lookAt(this.carX - Math.sin(this.carYaw) * 18, 0.88, this.carZ - Math.cos(this.carYaw) * 18);
-    } else {
-      this.controls.target.set(this.carX, 0.75, this.carZ);
-      this.controls.update();
-    }
-
+    this.effects.update(simStep, this.canvas.height);
+    this._camera(step, speed);
+    this.sun.position.set(d.x + 24, 44, d.z + 26);
+    this.sun.target.position.set(d.x, 0, d.z);
+    this.trackView.sky.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.renderer.render(this.scene, this.camera);
 
+    const { result, best } = this.timer;
     this.onTelemetry({
-      speedKmh,
-      distanceM: this.distanceM,
-      t0100: this.t0100,
-      t100200: this.t100200,
-      tQuarter: this.tQuarter,
-      quarterTrapKmh: this.quarterTrapKmh
+      speedKmh: d.reversing ? REVERSE_MS * 3.6 : physics.vehicleSpeedKmh,
+      distanceM: this.timer.distance,
+      gear: d.reversing ? 'R' : physics.gear === 0 ? 'N' : String(physics.gear),
+      rpm: physics.rpm,
+      boostBar: physics.boostBar,
+      slip: Math.max(d.slip, Math.min(1, Math.abs(d.slipAngle) / 0.5), surface === 'grass' && speed > 3 ? 0.3 : 0),
+      surface,
+      result,
+      best
     });
   }
 
-  dispose() {
-    this.disposed = true;
-    for (const pt of this.particles) {
-      this.scene.remove(pt.mesh);
-      pt.mesh.material.dispose();
+  _animateEngine(physics) {
+    if (!this.engine) return;
+    // Unter der geschlossenen Haube nicht zeichnen und nicht bewegen
+    const visible = this.hood !== 'closed' || this.car.hoodAngle > 0.02;
+    this.car.engine.visible = visible;
+    const cycle = physics.getCycleDegrees();
+    this.crankDeg += (((physics.crankAngleDeg - this.lastCrankDeg) % cycle) + cycle) % cycle;
+    this.lastCrankDeg = physics.crankAngleDeg;
+    this.spin += (physics.turboSpool || 0) * 0.65 * (physics.timeScale || 1);
+    if (!visible) return;
+    this.engine.pose(this.crankDeg, { throttle: Math.max(0, Math.min(1, physics.effectiveThrottle || 0)), spin: this.spin });
+    this.engine.glow(physics.cylinderStates, physics.headerGlow, false);
+    this.engine.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
+  }
+
+  _emit(physics, d, input, dt, surface) {
+    this.effects.setFlames(Math.max(physics.exhaustFlame || 0, physics.backfirePulse || 0));
+    const at = (id) => this.car.parts.get(id).getWorldPosition(new THREE.Vector3());
+    const chance = (perSecond) => Math.random() < perSecond * dt;
+    const drift = () => new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8);
+    const forward = new THREE.Vector3(-Math.cos(d.heading), 0, Math.sin(d.heading));
+    const speed = physics.vehicleSpeedMs;
+
+    this.car.object.updateMatrixWorld();
+    const front = physics.brakePedal > 0.9 && speed > 8 && Math.abs(d.lateralAccel) > 7;
+    for (const w of ['rl', 'rr', ...(front ? ['fl', 'fr'] : [])]) {
+      const p = at(`tire_${w}`);
+      if (d.tireSmoke > 0.05) {
+        this.effects.mark(w, p.x, p.z, d.heading);
+        p.y = 0.12;
+        if (chance(50 * d.tireSmoke)) this.effects.puff(p, drift().addScaledVector(forward, speed * 0.12 - d.slip * 2.5), { size: 0.55, grow: 3.4, alpha: 0.32 * d.tireSmoke + 0.1, tone: 0.86, life: 1.7 });
+      } else this.effects.liftMark(w);
+      if (surface === 'grass' && speed > 5 && chance(18)) this.effects.puff(p.setY(0.1), drift(), { size: 0.4, grow: 2, alpha: 0.22, tone: 0.42, life: 0.9 });
     }
-    this.particles = [];
-    this.particleGeo.dispose();
-    this.controls.dispose();
+    // Ruß des Diesels bzw. blauer Dunst, Stärke kommt aus der Simulation
+    const soot = physics.smokeLevel || 0;
+    if (soot > 0.12) {
+      const black = physics.smokeTint === 'coal';
+      for (const side of ['l', 'r']) {
+        if (!chance(46 * soot)) continue;
+        const p = new THREE.Vector3(2.3, 0.31, side === 'l' ? 0.47 : -0.47).applyMatrix4(this.car.object.matrixWorld);
+        this.effects.puff(p, drift().addScaledVector(forward, speed * 0.25 - 1.4), { size: 0.3, grow: 5, alpha: Math.min(0.75, soot * 0.8), tone: black ? 0.03 : 0.6, life: 1.5 });
+      }
+    }
+  }
+
+  _camera(dt, speed) {
+    const d = this.dynamics;
+    const cam = this.camera;
+    const forward = new THREE.Vector3(-Math.cos(d.heading), 0, Math.sin(d.heading));
+    const fov = (target) => { cam.fov += (target - cam.fov) * Math.min(1, dt * 4); };
+    if (this.cameraMode === 'chase') {
+      // träge nachlaufend, Abstand und Sichtfeld wachsen mit dem Tempo
+      const diff = Math.atan2(Math.sin(d.heading - this.chaseYaw), Math.cos(d.heading - this.chaseYaw));
+      this.chaseYaw = this.snap ? d.heading : this.chaseYaw + diff * Math.min(1, dt * 4.5);
+      const dist = 5.6 + Math.min(1.4, speed * 0.02);
+      cam.position.set(d.x + Math.cos(this.chaseYaw) * dist, 1.95, d.z - Math.sin(this.chaseYaw) * dist);
+      cam.lookAt(d.x + forward.x * 2.5, 0.85, d.z + forward.z * 2.5);
+      fov(Math.min(82, 54 + speed * 0.36));
+    } else if (this.cameraMode === 'orbit') {
+      const move = new THREE.Vector3(d.x, 0.7, d.z).sub(this.orbit.target);
+      this.orbit.target.add(move);
+      cam.position.add(move);
+      this.orbit.update();
+    } else {
+      const inside = this.cameraMode === 'cockpit';
+      const eye = new THREE.Vector3(inside ? 0.42 : -0.55, inside ? 1.07 : 1.13, inside ? 0.37 : 0);
+      const look = new THREE.Vector3(-12, inside ? 0.72 : 0.6, inside ? 0.3 : 0);
+      const pose = this.car ? this.car.body : null;
+      if (pose) {
+        this.car.object.updateMatrixWorld(true);
+        eye.applyMatrix4(pose.matrixWorld);
+        look.applyMatrix4(pose.matrixWorld);
+      } else {
+        eye.set(d.x, 1.1, d.z);
+        look.copy(eye).add(forward);
+      }
+      cam.position.copy(eye);
+      cam.lookAt(look);
+      fov(inside ? 66 : Math.min(80, 60 + speed * 0.25));
+    }
+    this.snap = false;
+    cam.updateProjectionMatrix();
+  }
+
+  dispose(physics) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.controls.detach();
+    this.orbit.dispose();
+    if (physics) {
+      physics.driveMode = false;
+      physics.extraDragN = 0;
+      physics.brakePedal = 0;
+      physics.clutchPedal = 0;
+      physics.ecu.launchControl.activeHold = false;
+    }
+    this._dropEngine();
+    this.scene.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose();
+      if (o.geometry) o.geometry.dispose();
+      for (const m of [].concat(o.material || [])) {
+        if (m.map) m.map.dispose();
+        m.dispose();
+      }
+    });
+    this.sun.shadow.dispose();
+    this.env.dispose();
     this.renderer.dispose();
   }
 }

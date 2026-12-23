@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261224n" />
+  <link rel="stylesheet" href="styles.css?v=20261224q" />
 </head>
 <body>
   <div class="app-shell">
@@ -1015,6 +1015,7 @@
           </div>
           <div class="d3-row">
             <span>Distanz: <strong id="d3DistVal">0 m</strong></span>
+            <span class="d3-slip" title="Reifenschlupf">Schlupf <i><b id="d3SlipBar"></b></i></span>
           </div>
         </div>
 
@@ -1036,24 +1037,29 @@
             <button type="button" data-cam="cockpit" class="seg-btn">Cockpit</button>
             <button type="button" data-cam="orbit" class="seg-btn">Frei</button>
           </div>
-          <button type="button" id="btnD3Hood" class="btn btn-secondary btn-sm">Motorhaube</button>
-          <button type="button" id="btnD3Reset" class="btn btn-ghost btn-sm">↺ Start</button>
+          <button type="button" id="btnD3Hood" class="btn btn-secondary btn-sm" title="Motorhaube schließen, öffnen oder durchsichtig [H]">Haube: zu</button>
+          <button type="button" id="btnD3Auto" class="btn btn-secondary btn-sm" title="Automatisch schalten [T]">Automatik: AUS</button>
+          <button type="button" id="btnD3Reset" class="btn btn-ghost btn-sm" title="Zurück an die Startlinie [Rücktaste]">↺ Start</button>
         </div>
+        <div id="d3Status" class="drive3d-hud drive3d-status" role="status" aria-live="polite" style="display:none;"></div>
 
         <!-- Bottom touch/mouse controls -->
         <div class="drive3d-controls">
           <div class="d3-pad">
-            <button type="button" id="btnD3Left" class="btn btn-secondary">◀ A</button>
-            <button type="button" id="btnD3Right" class="btn btn-secondary">D ▶</button>
+            <button type="button" data-drive="left" class="btn btn-secondary">◀ A</button>
+            <button type="button" data-drive="right" class="btn btn-secondary">D ▶</button>
           </div>
           <div class="d3-pad">
-            <button type="button" id="btnD3Down" class="btn btn-secondary">Gang - [Q]</button>
+            <button type="button" id="btnD3Down" class="btn btn-secondary">Gang − [Q]</button>
             <button type="button" id="btnD3Up" class="btn btn-secondary">Gang + [R]</button>
+            <button type="button" data-drive="clutch" class="btn btn-secondary">Kupplung [C]</button>
+            <button type="button" data-drive="handbrake" class="btn btn-secondary">Handbremse [⎵]</button>
+            <button type="button" data-drive="reverse" class="btn btn-secondary">Rückwärts [X]</button>
+            <button type="button" data-drive="launch" class="btn btn-launch">🚀 Launch [L]</button>
           </div>
           <div class="d3-pad">
-            <button type="button" id="btnD3Launch" class="btn btn-launch">🚀 Launch [L]</button>
-            <button type="button" id="btnD3Brake" class="btn btn-secondary">Bremse [S]</button>
-            <button type="button" id="btnD3Gas" class="btn btn-rev">GAS [W]</button>
+            <button type="button" data-drive="brake" class="btn btn-secondary">Bremse [S]</button>
+            <button type="button" data-drive="throttle" class="btn btn-rev">GAS [W]</button>
           </div>
         </div>
       </div>
@@ -1077,12 +1083,12 @@
   <script defer src="js/engine-calc.js?v=20261224g"></script>
   <script defer src="js/parts.js?v=20261224l"></script>
   <script defer src="js/obd2.js?v=20261224g"></script>
-  <script defer src="js/physics.js?v=20261224l"></script>
+  <script defer src="js/physics.js?v=20261224q"></script>
   <script defer src="js/audio-dsp.js?v=20261223o"></script>
   <script defer src="js/audio.js?v=20261223x"></script>
   <script defer src="js/renderer.js?v=20261224g"></script>
   <script defer src="js/workshop-ecu.js?v=20261224l"></script>
   <script defer src="js/builder.js?v=20261224j"></script>
-  <script defer src="js/app.js?v=20261224n"></script>
+  <script defer src="js/app.js?v=20261224q"></script>
 </body>
 </html>

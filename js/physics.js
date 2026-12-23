@@ -55,14 +55,17 @@
   }
 
   class EnginePhysics {
-    constructor(preset) {
+    constructor(preset, _skipCalib = false) {
       this.damageEnabled = true;
       this.timeScale = 1.0;
       this.dynoHistory = [];
-      this.loadPreset(preset);
+      this._calibratingBase = false;
+      this._idleIntegral = 0;
+      this.loadPreset(preset, _skipCalib);
     }
 
-    loadPreset(preset) {
+    loadPreset(preset, _skipCalib = false) {
+      this._idleIntegral = 0;
       this.preset = JSON.parse(JSON.stringify(preset));
       this.parts = EngineSim.getDefaultPartsForPreset(this.preset);
       this.ecu = EngineSim.createDefaultEcu(this.preset);
@@ -200,83 +203,41 @@
       // Clear per-engine E85 fuel restore & custom exhaust openness on engine switch (fixes #24 & #35)
       this._prevFuelBeforeE85 = null;
       this._userExhaustOpenness = null;
-      // Exact stock torque normalization via mini headless calibration so stock dyno matches peakTorqueNm (fixes #9!)
+      // Exact stock torque normalization on an isolated EnginePhysics instance so zero runtime state leaks (fixes #9 & #51!)
       this._stockTorqueScale = 1.0;
-      const peakRpm = Math.max(500, this.preset.torquePeakRpm || 4000);
-      const stockVeAtPeak = Math.min(1.24, this.computeVolumetricEfficiency(peakRpm));
-      if (stockVeAtPeak > 0.25 && this.preset.peakTorqueNm > 0) {
-        const origDmg = this.damageEnabled;
-        this.damageEnabled = false;
-        const measureStockPeak = (scaleTry) => {
-          this._stockTorqueScale = scaleTry;
-          const prevIgn = this.ignitionOn;
-          const prevRpm = this.rpm;
-          const prevOmega = this.omega;
-          const prevThr = this.throttleInput;
-          const prevEffThr = this.effectiveThrottle;
-          const prevDyno = this.dynoSweep;
-          const prevMap = this.liveDynoMap;
-          const prevHist = this.dynoHistory;
-          const prevCool = this.coolantTempC;
-          const prevOil = this.oilTempC;
-          const prevEgt = this.exhaustTempC;
-          const prevIat = this.iatTempC;
-          const prevAng = this.crankAngleDeg;
-          this.liveDynoMap = new Map();
-          this.dynoHistory = [];
-          this._calibratingBase = true;
-          this.setIgnition(true);
-          this.rpm = this.preset.idleRpm;
-          this.omega = (this.preset.idleRpm * Math.PI) / 30;
-          this.throttleInput = 1.0;
-          this.startDynoSweep();
-          let s = 0;
-          while (this.dynoSweep.active && s < 900) {
-            this.step(0.03);
-            s++;
+      if (!_skipCalib) {
+        const peakRpm = Math.max(500, this.preset.torquePeakRpm || 4000);
+        const stockVeAtPeak = Math.min(1.24, this.computeVolumetricEfficiency(peakRpm));
+        if (stockVeAtPeak > 0.25 && this.preset.peakTorqueNm > 0) {
+          const measureOnIsolated = (scaleTry) => {
+            const tmp = new EngineSim.EnginePhysics(this.preset, true);
+            tmp.damageEnabled = false;
+            tmp._calibratingBase = true;
+            tmp._stockTorqueScale = scaleTry;
+            tmp.setIgnition(true);
+            tmp.rpm = tmp.preset.idleRpm;
+            tmp.omega = (tmp.preset.idleRpm * Math.PI) / 30;
+            tmp.throttleInput = 1.0;
+            tmp.startDynoSweep();
+            let s = 0;
+            while (tmp.dynoSweep.active && s < 900) {
+              tmp.step(0.03);
+              s++;
+            }
+            let pk = 0;
+            for (const pt of tmp.getDynoCurve()) {
+              if (pt.torqueNm > pk) pk = pt.torqueNm;
+            }
+            return pk;
+          };
+          const baseSeed = Math.max(0.65, Math.min(1.55, 1.0 / stockVeAtPeak));
+          const pk1 = measureOnIsolated(baseSeed);
+          if (pk1 > 1) {
+            this._stockTorqueScale = Math.max(0.55, Math.min(1.75, baseSeed * (this.preset.peakTorqueNm / pk1)));
+          } else {
+            this._stockTorqueScale = baseSeed;
           }
-          this._calibratingBase = false;
-          let pk = 0;
-          for (const pt of this.getDynoCurve()) {
-            if (pt.torqueNm > pk) pk = pt.torqueNm;
-          }
-          this.ignitionOn = prevIgn;
-          this.rpm = prevRpm;
-          this.omega = prevOmega;
-          this.throttleInput = prevThr;
-          this.effectiveThrottle = prevEffThr;
-          this.dynoSweep = prevDyno;
-          this.liveDynoMap = prevMap;
-          this.dynoHistory = prevHist;
-          this.coolantTempC = prevCool;
-          this.oilTempC = prevOil;
-          this.exhaustTempC = prevEgt;
-          this.iatTempC = prevIat;
-          this.crankAngleDeg = prevAng;
-          this.boostBar = 0;
-          this.manifoldPressureBar = 1.0;
-          this.torqueNm = 0;
-          this.powerPs = 0;
-          this.powerKw = 0;
-          this.knockLevel = 0;
-          this.knockCount = 0;
-          this.limiterCutActive = false;
-          this.bovPulse = 0;
-          this.backfirePulse = 0;
-          this.exhaustFlame = 0;
-          this.afr = this.hw.stoichAfr || 14.7;
-          if (this.obd) this.obd.resetAll();
-          return pk;
-        };
-        const baseSeed = Math.max(0.65, Math.min(1.55, 1.0 / stockVeAtPeak));
-        const pk1 = measureStockPeak(baseSeed);
-        if (pk1 > 1) {
-          const refined = Math.max(0.55, Math.min(1.75, baseSeed * (this.preset.peakTorqueNm / pk1)));
-          this._stockTorqueScale = refined;
-        } else {
-          this._stockTorqueScale = baseSeed;
         }
-        this.damageEnabled = origDmg;
       }
     }
 
@@ -1038,7 +999,14 @@
           Math.max(0, 1 - (this.rpm - activeIdleRpm) / 950);
         const targetIdle = activeIdleRpm + chokeFastIdle + lope;
         const err = targetIdle - this.rpm;
-        idleThrottle = Math.max(0, Math.min(0.45, 0.055 + err * 0.00055));
+        // PI idle controller with anti-windup integral frozen while driver is on throttle (fixes #52!)
+        if (this._idleIntegral === undefined) this._idleIntegral = 0;
+        if (requestedThrottle < 0.04 && Math.abs(err) < 600) {
+          this._idleIntegral = Math.max(-0.04, Math.min(0.22, this._idleIntegral + err * 0.00028 * dt));
+        }
+        idleThrottle = Math.max(0, Math.min(0.45, 0.055 + err * 0.00065 + this._idleIntegral));
+      } else {
+        this._idleIntegral = 0;
       }
 
       const targetEff = this.ignitionOn ? Math.max(requestedThrottle, idleThrottle) : 0;
@@ -1751,10 +1719,15 @@
           h.cooling = Math.max(0, h.cooling - dt * ((this.coolantTempC - 106) * 0.55));
         }
 
-        // 7. Catalytic converter meltdown / DPF clogging
+        // 7. Catalytic converter meltdown / DPF clogging (proportional above 950°C — fixes #50!)
         if (this.parts && (this.parts.downpipe === 'dp_stock' || this.parts.downpipe === 'dp_300cell' || this.parts.downpipe === 'dp_200cell')) {
-          if (this.exhaustFlame > 0.35 || this.exhaustTempC > 875 || (isDiesel && this.smokeLevel > 0.68)) {
-            h.catalyst = Math.max(0, h.catalyst - dt * 4.8);
+          const egtExcess = Math.max(0, this.exhaustTempC - 950);
+          if (this.exhaustFlame > 0.35) {
+            h.catalyst = Math.max(0, h.catalyst - dt * 3.8);
+          } else if (egtExcess > 0) {
+            h.catalyst = Math.max(0, h.catalyst - dt * Math.min(6.0, (egtExcess / 60) * 2.5));
+          } else if (isDiesel && this.smokeLevel > 0.72) {
+            h.catalyst = Math.max(0, h.catalyst - dt * 1.8);
           }
         }
 

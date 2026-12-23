@@ -753,7 +753,12 @@
           : isTurbo
           ? 'hdr_topmount'
           : 'hdr_cast',
-      downpipe: preset.soundProfile.exhaustOpenness >= 0.8 ? 'dp_200cell' : 'dp_stock',
+      downpipe:
+        preset.isTwoStroke || preset.type === 'radial' || preset.redlineRpm >= 12000 || (preset.soundProfile && preset.soundProfile.exhaustOpenness >= 0.96)
+          ? 'dp_catless'
+          : preset.soundProfile && preset.soundProfile.exhaustOpenness >= 0.8
+          ? 'dp_200cell'
+          : 'dp_stock',
       midpipe: preset.soundProfile.exhaustOpenness >= 0.82 ? 'mid_sport' : 'mid_stock',
       muffler:
         preset.id === 'single-450'

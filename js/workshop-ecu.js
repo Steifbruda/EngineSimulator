@@ -12,6 +12,10 @@
       this.workshopTier = 'all';
       this.activeMapTab = 'afr'; // 'afr' | 'ign' | 'boost' | 'aux' | 'pedal'
       this.selectedCell = { r: 4, c: 4 };
+      this.selectedCells = new Set(['4,4']);
+      this._isDraggingCells = false;
+      this._dragAnchor = null;
+      this.ecuSelectAllBtn = document.getElementById('ecuSelectAllBtn');
 
       this._bindElements();
       this._bindEvents();
@@ -148,13 +152,22 @@
       this.ecuRowDec.addEventListener('click', () => this._nudgeRow(-1));
       this.ecuRowInc.addEventListener('click', () => this._nudgeRow(1));
       this.ecuSmoothBtn.addEventListener('click', () => this._smoothCurrentMap());
+      if (this.ecuSelectAllBtn) {
+        this.ecuSelectAllBtn.addEventListener('click', () => this._selectAllCells());
+      }
+      window.addEventListener('mouseup', () => {
+        this._isDraggingCells = false;
+      });
 
       this.ecuCellInput.addEventListener('change', () => {
         const val = Number(this.ecuCellInput.value);
         if (Number.isNaN(val)) return;
         const map = this._getCurrentMap();
-        const { r, c } = this.selectedCell;
-        map[r][c] = this._clampMapValue(val);
+        const clamped = this._clampMapValue(val);
+        this.selectedCells.forEach((key) => {
+          const [r, c] = key.split(',').map(Number);
+          map[r][c] = clamped;
+        });
         this.renderEcuTable();
       });
 
@@ -955,18 +968,18 @@
       const cornerLabel =
         this.activeMapTab === 'pedal' ? 'Pedal \\ RPM' : this.activeMapTab === 'boost' ? 'Gas \\ RPM' : 'Last \\ RPM';
 
-      let html = `<thead><tr><th>${cornerLabel}</th>`;
+      let html = `<thead><tr><th class="ecu-corner-select" title="Klicken: Ganzes Kennfeld auswählen">${cornerLabel}</th>`;
       for (let c = 0; c < 8; c++) {
-        html += `<th>${ecu.rpmCols[c]}</th>`;
+        html += `<th class="ecu-col-header" data-col="${c}" title="Klicken: Ganze Spalte (${ecu.rpmCols[c]} U/min) auswählen">${ecu.rpmCols[c]}</th>`;
       }
       html += '</tr></thead><tbody>';
 
       // Display high load at top (row 7 down to 0)
       for (let r = 7; r >= 0; r--) {
-        html += `<tr><th>${rowAxis[r]} ${rowUnit}</th>`;
+        html += `<tr><th class="ecu-row-header" data-row="${r}" title="Klicken: Ganze Zeile (${rowAxis[r]} ${rowUnit}) auswählen">${rowAxis[r]} ${rowUnit}</th>`;
         for (let c = 0; c < 8; c++) {
           const val = map[r][c];
-          const isSel = this.selectedCell.r === r && this.selectedCell.c === c;
+          const isSel = this.selectedCells.has(`${r},${c}`);
           const display =
             this.activeMapTab === 'boost' ? val.toFixed(2) : this.activeMapTab === 'afr' ? val.toFixed(1) : val;
           html += `<td data-r="${r}" data-c="${c}" class="ecu-cell${isSel ? ' selected' : ''}" style="background:${this._cellColor(val)}">${display}</td>`;
@@ -976,14 +989,111 @@
       html += '</tbody>';
       this.ecuTableEl.innerHTML = html;
 
-      // Cell click handlers
-      this.ecuTableEl.querySelectorAll('.ecu-cell').forEach((td) => {
-        td.addEventListener('click', () => {
-          this.selectedCell = { r: Number(td.dataset.r), c: Number(td.dataset.c) };
-          this.renderEcuTable();
+      // Corner = Select All 64 cells
+      const cornerEl = this.ecuTableEl.querySelector('.ecu-corner-select');
+      if (cornerEl) {
+        cornerEl.addEventListener('click', () => this._selectAllCells());
+      }
+      // Column header = Select whole column
+      this.ecuTableEl.querySelectorAll('.ecu-col-header').forEach((th) => {
+        th.addEventListener('click', (e) => {
+          const col = Number(th.dataset.col);
+          if (!e.ctrlKey && !e.metaKey) this.selectedCells.clear();
+          for (let r = 0; r < 8; r++) this.selectedCells.add(`${r},${col}`);
+          this.selectedCell = { r: 4, c: col };
+          this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
+        });
+      });
+      // Row header = Select whole row
+      this.ecuTableEl.querySelectorAll('.ecu-row-header').forEach((th) => {
+        th.addEventListener('click', (e) => {
+          const row = Number(th.dataset.row);
+          if (!e.ctrlKey && !e.metaKey) this.selectedCells.clear();
+          for (let c = 0; c < 8; c++) this.selectedCells.add(`${row},${c}`);
+          this.selectedCell = { r: row, c: 4 };
+          this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
         });
       });
 
+      // Cell click, Shift-range, Ctrl-toggle & click-drag multi-selection
+      this.ecuTableEl.querySelectorAll('.ecu-cell').forEach((td) => {
+        td.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          const r = Number(td.dataset.r);
+          const c = Number(td.dataset.c);
+          const key = `${r},${c}`;
+
+          if (e.shiftKey && this.selectedCell) {
+            const rMin = Math.min(this.selectedCell.r, r);
+            const rMax = Math.max(this.selectedCell.r, r);
+            const cMin = Math.min(this.selectedCell.c, c);
+            const cMax = Math.max(this.selectedCell.c, c);
+            if (!e.ctrlKey && !e.metaKey) this.selectedCells.clear();
+            for (let rr = rMin; rr <= rMax; rr++) {
+              for (let cc = cMin; cc <= cMax; cc++) {
+                this.selectedCells.add(`${rr},${cc}`);
+              }
+            }
+            this._isDraggingCells = false;
+          } else if (e.ctrlKey || e.metaKey) {
+            if (this.selectedCells.has(key) && this.selectedCells.size > 1) {
+              this.selectedCells.delete(key);
+            } else {
+              this.selectedCells.add(key);
+            }
+            this.selectedCell = { r, c };
+            this._isDraggingCells = false;
+          } else {
+            this.selectedCells.clear();
+            this.selectedCells.add(key);
+            this.selectedCell = { r, c };
+            this._dragAnchor = { r, c };
+            this._isDraggingCells = true;
+          }
+          this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
+        });
+
+        td.addEventListener('mouseenter', () => {
+          if (!this._isDraggingCells || !this._dragAnchor) return;
+          const r = Number(td.dataset.r);
+          const c = Number(td.dataset.c);
+          const rMin = Math.min(this._dragAnchor.r, r);
+          const rMax = Math.max(this._dragAnchor.r, r);
+          const cMin = Math.min(this._dragAnchor.c, c);
+          const cMax = Math.max(this._dragAnchor.c, c);
+          this.selectedCells.clear();
+          for (let rr = rMin; rr <= rMax; rr++) {
+            for (let cc = cMin; cc <= cMax; cc++) {
+              this.selectedCells.add(`${rr},${cc}`);
+            }
+          }
+          this.selectedCell = { r, c };
+          this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
+        });
+      });
+
+      this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
+    }
+
+    _selectAllCells() {
+      this.selectedCells.clear();
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          this.selectedCells.add(`${r},${c}`);
+        }
+      }
+      this.selectedCell = { r: 4, c: 4 };
+      this.renderEcuTable();
+    }
+
+    _updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster) {
+      if (this.ecuTableEl) {
+        this.ecuTableEl.querySelectorAll('.ecu-cell').forEach((td) => {
+          const isSel = this.selectedCells.has(`${td.dataset.r},${td.dataset.c}`);
+          td.classList.toggle('selected', isSel);
+        });
+      }
       const { r, c } = this.selectedCell;
       const curVal = map[r][c];
       let mapTitle = 'Ziel-AFR';
@@ -1005,15 +1115,25 @@
       } else if (this.activeMapTab === 'pedal') {
         mapTitle = 'E-Gas Gaspedal (%)';
       }
-      this.ecuCellLabel.textContent = `${mapTitle} @ ${ecu.rpmCols[c]} U/min • ${rowAxis[r]} ${rowUnit}`;
+      const count = this.selectedCells.size;
+      if (count >= 64) {
+        this.ecuCellLabel.textContent = `${mapTitle} • Ganzes Kennfeld (64 Zellen)`;
+      } else if (count > 1) {
+        this.ecuCellLabel.textContent = `${mapTitle} • ${count} Zellen ausgewählt`;
+      } else {
+        this.ecuCellLabel.textContent = `${mapTitle} @ ${ecu.rpmCols[c]} U/min • ${rowAxis[r]} ${rowUnit}`;
+      }
       this.ecuCellInput.step = String(this._getStepSize());
       this.ecuCellInput.value = String(curVal);
     }
 
     _nudgeSelectedCell(dir) {
       const map = this._getCurrentMap();
-      const { r, c } = this.selectedCell;
-      map[r][c] = this._clampMapValue(map[r][c] + dir * this._getStepSize());
+      const step = dir * this._getStepSize();
+      this.selectedCells.forEach((key) => {
+        const [r, c] = key.split(',').map(Number);
+        map[r][c] = this._clampMapValue(map[r][c] + step);
+      });
       this.renderEcuTable();
     }
 

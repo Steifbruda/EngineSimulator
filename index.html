@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261223b" />
+  <link rel="stylesheet" href="styles.css?v=20261223k" />
 </head>
 <body>
   <div class="app-shell">
@@ -382,9 +382,10 @@
           <div class="ecu-cell-editor">
             <span id="ecuCellLabel">Zelle</span>
             <div class="ecu-editor-controls">
-              <button id="ecuCellDec" class="btn btn-secondary btn-sm">- Zelle</button>
+              <button id="ecuSelectAllBtn" class="btn btn-ghost btn-sm" title="Ganzes 8×8-Kennfeld auswählen">Alle (64)</button>
+              <button id="ecuCellDec" class="btn btn-secondary btn-sm">- Auswahl</button>
               <input id="ecuCellInput" type="number" class="ecu-num-input" />
-              <button id="ecuCellInc" class="btn btn-secondary btn-sm">+ Zelle</button>
+              <button id="ecuCellInc" class="btn btn-secondary btn-sm">+ Auswahl</button>
               <button id="ecuRowDec" class="btn btn-ghost btn-sm">- Zeile</button>
               <button id="ecuRowInc" class="btn btn-ghost btn-sm">+ Zeile</button>
             </div>
@@ -949,7 +950,7 @@
   <script defer src="js/audio-dsp.js?v=20261223j"></script>
   <script defer src="js/audio.js?v=20261223j"></script>
   <script defer src="js/renderer.js?v=20261223b"></script>
-  <script defer src="js/workshop-ecu.js?v=20261223j"></script>
+  <script defer src="js/workshop-ecu.js?v=20261223k"></script>
   <script defer src="js/builder.js?v=20261223b"></script>
   <script defer src="js/app.js?v=20261223g"></script>
 </body>

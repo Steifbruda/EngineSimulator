@@ -1567,6 +1567,7 @@ input[type="range"] {
 }
 
 .ecu-cell {
+  user-select: none;
   cursor: pointer;
   color: #f8fafc;
   font-weight: 700;
@@ -1979,4 +1980,20 @@ input[type="range"]:disabled {
   color: var(--text-muted);
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* ECU Multi-Cell & Full-Map Selection Headers */
+.ecu-corner-select,
+.ecu-col-header,
+.ecu-row-header {
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.ecu-corner-select:hover,
+.ecu-col-header:hover,
+.ecu-row-header:hover {
+  background: rgba(56, 189, 248, 0.24) !important;
+  color: #e0f2fe !important;
 }

@@ -194,7 +194,7 @@
 
     const builder = new EngineSim.CustomEngineBuilder(physics, {
       onApplyCustomEngine: (builtPreset, goCockpit) => {
-        selectPreset(builtPreset);
+        selectPreset(builtPreset, true);
         populateCategoryFilter();
         renderPresetList();
         if (goCockpit) switchView('cockpit');
@@ -588,7 +588,7 @@
       });
     }
 
-    function selectPreset(preset) {
+    function selectPreset(preset, skipBuilderSync = false) {
       const wasRunning = physics.ignitionOn && physics.rpm > 350;
       physics.loadPreset(preset);
       topSpeedKmh = 0;
@@ -606,6 +606,9 @@
       syncTransmissionUI();
       workshopEcu.renderAll();
       if (obdController) obdController.renderAll();
+      if (!skipBuilderSync && builder) {
+        builder.loadFromPreset(physics.preset);
+      }
       updateGearUI();
       updateIgnitionUI();
     }

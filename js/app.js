@@ -178,6 +178,26 @@
     };
     let activeView = 'cockpit';
 
+    const cutawayPanel = document.getElementById('cutawayPanel');
+    const cockpitCutawayHost = document.getElementById('cockpitCutawayHost');
+    const workshopPreviewMount = document.getElementById('workshopPreviewMount');
+    const wsLiveAsp = document.getElementById('wsLiveAsp');
+    const wsLiveRpm = document.getElementById('wsLiveRpm');
+    const wsLiveBoost = document.getElementById('wsLiveBoost');
+    const wsLivePower = document.getElementById('wsLivePower');
+    const wsLiveCr = document.getElementById('wsLiveCr');
+
+    const mountCutawayForView = (viewName) => {
+      if (!cutawayPanel) return;
+      const target = viewName === 'workshop' ? workshopPreviewMount : cockpitCutawayHost;
+      if (target && cutawayPanel.parentNode !== target) {
+        target.appendChild(cutawayPanel);
+        if (engine3DView && view3DMode) {
+          engine3DView.resize();
+        }
+      }
+    };
+
     function switchView(viewName) {
       activeView = viewName;
       Object.entries(views).forEach(([key, el]) => {
@@ -188,6 +208,7 @@
         tab.classList.toggle('active', isActive);
         tab.setAttribute('aria-selected', String(isActive));
       });
+      mountCutawayForView(viewName);
       if (viewName === 'builder' && builder) {
         builder.refreshTemplates();
         builder.syncUI();
@@ -1437,13 +1458,15 @@
         // Keep animation loop alive even after bad imported data
       }
 
+      if ((activeView === 'cockpit' || activeView === 'workshop') && !animPaused) {
+        if (view3DMode && engine3DView) {
+          engine3DView.render(physics);
+        } else {
+          cutawayRenderer.render(physics);
+        }
+      }
       if (activeView === 'cockpit') {
         if (!animPaused) {
-          if (view3DMode && engine3DView) {
-            engine3DView.render(physics);
-          } else {
-            cutawayRenderer.render(physics);
-          }
           if (scopeMode === 'kin' && kinematicsRenderer) {
             kinematicsRenderer.render(physics);
           } else if (scopeMode === 'audio') {
@@ -1539,6 +1562,20 @@
           workshopEcu.updateLiveEcuTelemetry();
         } else if (activeView === 'workshop') {
           workshopEcu.renderBuildHealth();
+          if (wsLiveAsp) {
+            wsLiveAsp.textContent =
+              physics.hw.hasTurbo && physics.hw.hasSuper
+                ? 'Twin-Charged'
+                : physics.hw.hasTurbo
+                ? 'Turbo'
+                : physics.hw.hasSuper
+                ? 'Kompressor'
+                : 'Sauger';
+          }
+          if (wsLiveRpm) wsLiveRpm.textContent = `${Math.round(physics.rpm)} U/min`;
+          if (wsLiveBoost) wsLiveBoost.textContent = `${physics.boostBar >= 0 ? '+' : ''}${physics.boostBar.toFixed(2)} bar`;
+          if (wsLivePower) wsLivePower.textContent = `${Math.round(physics.powerPs)} PS`;
+          if (wsLiveCr) wsLiveCr.textContent = `${physics.hw.compressionRatio.toFixed(1)}:1`;
         } else if (activeView === 'obd' && obdController) {
           // Do not destroy DOM while user is clicking a Repair button (fixes #12!)
           if (!obdPointerDown) obdController.updateLive();

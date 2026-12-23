@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261224g" />
+  <link rel="stylesheet" href="styles.css?v=20261224h" />
 </head>
 <body>
   <div class="app-shell">
@@ -76,7 +76,8 @@
       <!-- Center: Side-by-Side Cutaway + Dyno, and Ordered Components + Scope below -->
       <section class="panel-center">
         <div class="center-top-grid">
-          <div class="panel cutaway-panel">
+          <div id="cockpitCutawayHost" class="cutaway-host">
+          <div class="panel cutaway-panel" id="cutawayPanel">
             <div class="panel-header">
               <div style="display:flex;align-items:center;gap:8px;">
                 <h2 id="cutawayTitle">Mechanisches Schnittmodell</h2>
@@ -118,6 +119,7 @@
                 <button type="button" data-slow="3" class="seg-btn">3%</button>
               </div>
             </div>
+          </div>
           </div>
 
           <div class="panel dyno-panel">
@@ -358,6 +360,22 @@
         </div>
         <div id="workshopSlots" class="workshop-slots"></div>
       </div>
+
+      <aside class="workshop-preview-host">
+        <div id="workshopPreviewMount" class="cutaway-host"></div>
+        <div class="panel workshop-live-meta" id="workshopLiveMeta">
+          <div class="panel-header" style="margin-bottom:2px;">
+            <h3 style="font-size:11.5px;margin:0;">Live-Status beim Umbau</h3>
+            <span class="badge" id="wsLiveAsp">Sauger</span>
+          </div>
+          <div class="ws-meta-grid">
+            <div class="ws-meta-item"><span>Drehzahl</span><strong id="wsLiveRpm">0 U/min</strong></div>
+            <div class="ws-meta-item"><span>Ladedruck</span><strong id="wsLiveBoost">0.00 bar</strong></div>
+            <div class="ws-meta-item"><span>Leistung</span><strong id="wsLivePower">0 PS</strong></div>
+            <div class="ws-meta-item"><span>Verdichtung</span><strong id="wsLiveCr">-</strong></div>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <!-- VIEW 3: STANDALONE ECU -->

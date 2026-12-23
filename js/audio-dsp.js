@@ -279,16 +279,16 @@
       const feedback2 = Math.min(0.68, 0.26 + st.rasp * 0.27);
       const feedback3 = Math.min(0.55, 0.16 + openFactor * 0.22 + st.rasp * 0.12);
 
-      // Discrete backfire / ALS / Launch pop trigger
-      if (st.backfirePulse > 0.18 && st.backfirePulse > this.lastPopTrigger + 0.06) {
+      // Discrete backfire / ALS / Launch pop trigger (suppressed on Diesel to avoid gasoline backfire boom)
+      if (!st.isDiesel && st.backfirePulse > 0.18 && st.backfirePulse > this.lastPopTrigger + 0.06) {
         this.popEnvelope = Math.min(1.55, this.popEnvelope + st.backfirePulse * (0.95 + Math.abs(this._whiteNoise()) * 0.45));
         this.popSubEnv = Math.min(1.35, this.popSubEnv + st.backfirePulse * 0.9);
         this.popDecayRate = 18 + Math.abs(this._whiteNoise()) * 28;
       }
       this.lastPopTrigger = st.backfirePulse;
 
-      // Subtle random overrun burble crackles
-      const crackleAmt = Math.max(0, Math.min(1.5, st.crackleIntensity || 0));
+      // Subtle random overrun burble crackles (gasoline / rotary / 2-stroke only)
+      const crackleAmt = st.isDiesel ? 0 : Math.max(0, Math.min(1.5, st.crackleIntensity || 0));
       if (isOverrun && crackleAmt > 0.2 && this.popCrackleTimer <= 0) {
         if (Math.abs(this._whiteNoise()) < crackleAmt * 0.095 * (0.4 + openFactor * 0.7)) {
           const strength = 0.28 + Math.abs(this._whiteNoise()) * 0.55 * crackleAmt;
@@ -522,14 +522,14 @@
           turboAudio += Math.tanh((owlNoise * 1.25 + owlTone) * owlLevel) * 0.95;
         }
 
-        // Crispy Diesel Hardcut "Popcorn" Limiter staccato bang-bang-bang
+        // True dry rhythmic TDI Hardcut "Popcorn" Limiter (tight staccato ~13-15 Hz, no gasoline flame boom!)
         if (st.isDiesel && st.limiterCut && running && st.ignitionOn) {
           this.dieselPopTimer--;
           if (this.dieselPopTimer <= 0) {
-            this.popEnvelope = Math.max(this.popEnvelope, 1.15);
-            this.popSubEnv = Math.max(this.popSubEnv, 1.05);
-            this.popDecayRate = 48;
-            this.dieselPopTimer = Math.round(sr * (0.042 + Math.abs(white) * 0.028));
+            this.popEnvelope = 0.92;
+            this.popSubEnv = 1.18;
+            this.popDecayRate = 78;
+            this.dieselPopTimer = Math.round(sr * (0.068 + Math.abs(white) * 0.012));
           }
         }
 

@@ -1111,7 +1111,8 @@
           this.limiterCutActive = true;
           if (isDiesel) {
             if (dieselPopcorn) {
-              this.backfirePulse = Math.min(1.0, this.backfirePulse + 0.88);
+              // Dedicated dry staccato TDI Popcorn pulse runs in audio-dsp.js (no gasoline backfire boom!)
+              this.backfirePulse = 0;
             }
           } else {
             this.backfirePulse = Math.min(1.0, this.backfirePulse + 0.85 * hw.crackleScale);

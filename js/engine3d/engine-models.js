@@ -80,13 +80,25 @@ const q = new THREE.Quaternion();
 const v = new THREE.Vector3();
 
 let loader = null;
-export function loadEngineModel(id) {
+export function loadGlb(path) {
   if (!loader) {
     loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
   }
-  return loader.loadAsync(`${MODEL_BASE}${encodeURIComponent(id)}.glb`);
+  return loader.loadAsync(path);
 }
+
+export function loadEngineModel(id) {
+  return loadGlb(`${MODEL_BASE}${encodeURIComponent(id)}.glb`);
+}
+
+// Krümmerausführungen aus der Werkstatt: [Farbe, Metall, Rauheit]
+const FINISHES = {
+  cast: [0x4b4744, 0.6, 0.75],
+  steel: [0xc9ced4, 1, 0.22],
+  inconel: [0xa8794a, 1, 0.3],
+  titanium: [0x7f8fc4, 1, 0.28]
+};
 
 // Passt das Modell noch zum Motor, oder wurde er im Baukasten/in der Werkstatt umgebaut?
 export function modelMatches(id, physics) {
@@ -132,15 +144,12 @@ export class EngineModel {
     this.flames = [];
     this.spin = 0;
 
-    const housing = new Map();
-    const hot = new Map();
-    const own = (map, list, mat) => {
-      if (!map.has(mat)) {
-        map.set(mat, mat.clone());
-        list.push(map.get(mat));
-      }
-      return map.get(mat);
-    };
+    this.transparent = false;
+    this.stock = null; // Serienteile, solange ein Umbau aktiv ist
+    this.added = [];
+    this.finished = [];
+    this.housing = new Map();
+    this.hot = new Map();
     let root = null;
     this.object.traverse((o) => {
       const d = o.userData || {};
@@ -149,21 +158,176 @@ export class EngineModel {
         root = o;
       }
       if (!o.isMesh || !d.partId) return;
-      d.dims = d.group || '';
-      if (d.housing) o.material = own(housing, this.housingMats, o.material);
-      else if (d.group === 'Abgas' && o.material.name !== 'keramik') o.material = own(hot, this.hotMats, o.material);
-      this.parts.push({
-        obj: o,
-        k: d.k || null,
-        pos: o.position.clone(),
-        quat: o.quaternion.clone(),
-        scale: o.scale.clone(),
-        explode: new THREE.Vector3().fromArray(d.explode || [0, 0, 0])
-      });
+      this.parts.push(this._part(o));
     });
+    this.root = root;
     this.cyl = (this.info.meta && this.info.meta.cyl) || [];
     this.ref = this.cyl.map((c) => (c.r ? sliderCrank(c, 0) : null));
     if (root) this._addFlames(root);
+  }
+
+  // Knoten als bewegliches Einzelteil erfassen, Gehäuse und heiße Teile bekommen eigene Materialien
+  _part(o) {
+    const own = (map, list, mat) => {
+      if (!map.has(mat)) {
+        map.set(mat, mat.clone());
+        list.push(map.get(mat));
+      }
+      return map.get(mat);
+    };
+    const d = o.userData;
+    d.dims = d.group || '';
+    if (d.housing) o.material = own(this.housing, this.housingMats, o.material);
+    else if (d.group === 'Abgas' && o.material.name !== 'keramik') o.material = own(this.hot, this.hotMats, o.material);
+    return {
+      obj: o,
+      k: d.k || null,
+      pos: o.position.clone(),
+      quat: o.quaternion.clone(),
+      scale: o.scale.clone(),
+      explode: new THREE.Vector3().fromArray(d.explode || [0, 0, 0])
+    };
+  }
+
+  // Baut die Umbauteile aus loadTuning() ein; ersetzt den vorherigen Umbau. Liefert die neuen Teile.
+  applyTuning({ plan, kits, units, filter }) {
+    this._removeTuning();
+    this.stock = this.parts;
+    this.parts = [...this.stock];
+    for (const kit of kits) {
+      let kitRoot = null;
+      kit.traverse((o) => {
+        if (o.userData.kit) kitRoot = o;
+      });
+      const nodes = [...kitRoot.children];
+      const replaced = new Set(kitRoot.userData.hide);
+      for (const o of nodes) if (o.isMesh) replaced.add(o.userData.partId);
+      this._take((partId) => replaced.has(partId));
+      for (const o of nodes) {
+        if (o.isMesh) this._add(o);
+        else if (o.userData.unit) this._mount(o, units, plan);
+      }
+    }
+    if (filter) this._replaceFilters(filter);
+    if (plan.finish) this._setFinish(plan.finish);
+    this.setTransparent(this.transparent);
+    return this.added.map((p) => p.obj);
+  }
+
+  _removeTuning() {
+    for (const [obj, material] of this.finished) {
+      this.hotMats.splice(this.hotMats.indexOf(obj.material), 1);
+      obj.material.dispose();
+      obj.material = material;
+    }
+    this.finished = [];
+    if (!this.stock) return;
+    const materials = new Set();
+    for (const { obj } of this.added) {
+      this.root.remove(obj);
+      obj.geometry.dispose();
+      materials.add(obj.material);
+    }
+    this.added = [];
+    for (const m of materials) m.dispose();
+    this.housingMats = this.housingMats.filter((m) => !materials.has(m));
+    this.hotMats = this.hotMats.filter((m) => !materials.has(m));
+    for (const map of [this.housing, this.hot]) for (const [key, m] of map) if (materials.has(m)) map.delete(key);
+    this.parts = this.stock;
+    this.stock = null;
+    for (const { obj } of this.parts) if (obj.parent !== this.root) this.root.add(obj);
+  }
+
+  // Teile ausbauen; sie bleiben für den Rückbau erhalten
+  _take(match) {
+    this.parts = this.parts.filter((p) => {
+      if (!match(p.obj.userData.partId)) return true;
+      this.root.remove(p.obj);
+      const i = this.added.indexOf(p);
+      if (i >= 0) {
+        this.added.splice(i, 1);
+        p.obj.geometry.dispose();
+      }
+      return false;
+    });
+  }
+
+  _add(o) {
+    this.root.add(o);
+    const part = this._part(o);
+    this.parts.push(part);
+    this.added.push(part);
+  }
+
+  // Einheit (Lader, Vergaser, Filter) an einer Aufnahme einsetzen
+  _place(unit, at, suffix, label, explode) {
+    const turn = new THREE.Matrix4().makeRotationFromQuaternion(at.quaternion);
+    unit.traverse((src) => {
+      if (!src.isMesh) return;
+      const o = src.clone();
+      o.userData = { ...src.userData, partId: src.userData.partId + suffix, label: src.userData.label + label };
+      o.position.multiplyScalar(at.scale.x).applyQuaternion(at.quaternion).add(at.position);
+      o.quaternion.premultiply(at.quaternion);
+      o.scale.multiplyScalar(at.scale.x);
+      v.fromArray(src.userData.explode || [0, 0, 0]).applyMatrix4(turn);
+      o.userData.explode = [v.x + explode[0], v.y + explode[1], v.z + explode[2]];
+      if (src.userData.k && src.userData.k.t === 'sl') o.userData.k = { ...src.userData.k, l: src.userData.k.l * at.scale.x };
+      this._add(o);
+    });
+  }
+
+  _mount(node, units, plan) {
+    const { unit, sf, lb, explode, only } = node.userData;
+    if (only > plan.carbCount) return;
+    const suffix = only && plan.carbCount === 1 ? '' : sf;
+    this._place(units[/carb$/.test(unit) ? plan.carb : unit], node, suffix, suffix ? lb : '', explode);
+  }
+
+  // Jeden Luftfilter gegen den gewählten tauschen: Achse und Größe ergeben sich aus dem vorhandenen Filter
+  _replaceFilters(unit) {
+    const measure = (part) => new THREE.Box3().setFromBufferAttribute(part.obj.geometry.attributes.position).getCenter(new THREE.Vector3()).multiply(part.scale).applyQuaternion(part.quat).add(part.pos);
+    for (const part of [...this.parts]) {
+      const [, sf] = /^air_filter(_\d+)?$/.exec(part.obj.userData.partId) || [null, null];
+      if (sf === null) continue;
+      const suffix = sf || '';
+      const find = (name) => this.parts.find((p) => p.obj.userData.partId === `${name}${suffix}`);
+      const cap = find('air_filter_cap');
+      const base = find('air_filter_base');
+      if (!cap && !base) continue;
+      const center = measure(part);
+      const axis = cap ? measure(cap).sub(center) : center.clone().sub(measure(base));
+      axis.normalize();
+      let foot = Infinity;
+      let radius = 0;
+      const points = part.obj.geometry.attributes.position;
+      const p = new THREE.Vector3();
+      for (let i = 0; i < points.count; i++) {
+        p.fromBufferAttribute(points, i).multiply(part.scale).applyQuaternion(part.quat).add(part.pos).sub(center);
+        const along = p.dot(axis);
+        foot = Math.min(foot, along);
+        radius = Math.max(radius, Math.sqrt(Math.max(0, p.lengthSq() - along * along)));
+      }
+      const at = new THREE.Object3D();
+      at.position.copy(center).addScaledVector(axis, foot);
+      at.quaternion.setFromUnitVectors(v.set(0, 0, 1), axis);
+      at.scale.setScalar(radius / 0.062); // Einheiten sind für einen Filterradius von 62 mm gebaut
+      const explode = part.explode.toArray();
+      this._take((partId) => [`air_filter${suffix}`, `air_filter_cap${suffix}`, `air_filter_base${suffix}`].includes(partId));
+      this._place(unit, at, suffix, suffix ? ` ${suffix.slice(1)}` : '', explode);
+    }
+  }
+
+  _setFinish(name) {
+    const [color, metalness, roughness] = FINISHES[name];
+    for (const { obj } of this.parts) {
+      if (!/^exhaust_manifold(_\d+)?$/.test(obj.userData.partId)) continue;
+      this.finished.push([obj, obj.material]);
+      obj.material = obj.material.clone();
+      obj.material.color.setHex(color);
+      obj.material.metalness = metalness;
+      obj.material.roughness = roughness;
+      this.hotMats.push(obj.material);
+    }
   }
 
   // Leuchtscheibe im Brennraum über jedem Kolben
@@ -190,6 +354,7 @@ export class EngineModel {
   }
 
   setTransparent(on) {
+    this.transparent = on;
     for (const m of this.housingMats) {
       m.transparent = on;
       m.opacity = on ? 0.22 : 1;

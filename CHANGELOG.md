@@ -6,6 +6,12 @@
 - **63 Detailmodelle, 17.120 Einzelteile:** Jedes Motorteil ist ein eigener, benannter Knoten mit Explosionsrichtung und Werkstatt-Kategorie. Geladen wird nur das Modell des gewählten Motors (0,2–1,6 MB).
 - **Bewegung aus der Simulation:** Kurbeltrieb, Ventiltrieb, Drosselklappen, Lader und Wankelläufer werden direkt aus dem Kurbelwinkel berechnet, inkl. Nebenpleuel beim Sternmotor.
 
+### 🔧 Umbauteile im 3D-Modell (#49)
+- **Umbauten erscheinen am Detailmodell:** Turbolader (klein/groß/Biturbo/Quad), Kompressoren, Twincharger, Vergaser, Einzeldrosselklappen, Luftfilter und Krümmer ersetzen das Serienteil; der Rückbau stellt den Serienstand wieder her. Bisher fiel die Ansicht beim Laderwechsel auf das einfache Modell zurück.
+- **Kamera** passt den Ausschnitt an und schwenkt zum neuen Teil, wenn es auf der abgewandten Seite sitzt.
+- **Hinweis** nennt Umbauten, die das Modell nicht oder nur vereinfacht zeigt.
+- Geladen werden nur die Dateien des gewählten Umbaus.
+
 ### ⛽ Vergaser
 - Neu: Weber 32/36 DGV, 40/45/48 DCOE, 40/44 IDF, 48 IDA (V8) und Mikuni/Solex 40/44 PHH.
 - „Bedüsung: Optimal“ und die Bedüsungs-Kits richten sich jetzt nach dem verbauten Vergaser statt nach einem festen 38-mm-Vergaser.

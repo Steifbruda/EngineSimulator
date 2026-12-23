@@ -4,6 +4,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
+import { disposeObjectTree } from './materials.js?v=20261224h';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -147,6 +148,7 @@ export class EngineModel {
     this.transparent = false;
     this.stock = null; // Serienteile, solange ein Umbau aktiv ist
     this.added = [];
+    this.scrap = new Set(); // Geometrien und Materialien des Umbaus, werden beim Rückbau freigegeben
     this.finished = [];
     this.housing = new Map();
     this.hot = new Map();
@@ -222,20 +224,22 @@ export class EngineModel {
     }
     this.finished = [];
     if (!this.stock) return;
-    const materials = new Set();
-    for (const { obj } of this.added) {
-      this.root.remove(obj);
-      obj.geometry.dispose();
-      materials.add(obj.material);
-    }
+    for (const { obj } of this.added) this.root.remove(obj);
     this.added = [];
-    for (const m of materials) m.dispose();
-    this.housingMats = this.housingMats.filter((m) => !materials.has(m));
-    this.hotMats = this.hotMats.filter((m) => !materials.has(m));
-    for (const map of [this.housing, this.hot]) for (const [key, m] of map) if (materials.has(m)) map.delete(key);
+    for (const resource of this.scrap) resource.dispose();
+    this.housingMats = this.housingMats.filter((m) => !this.scrap.has(m));
+    this.hotMats = this.hotMats.filter((m) => !this.scrap.has(m));
+    for (const map of [this.housing, this.hot]) for (const [key, m] of map) if (this.scrap.has(m)) map.delete(key);
+    this.scrap.clear();
     this.parts = this.stock;
     this.stock = null;
     for (const { obj } of this.parts) if (obj.parent !== this.root) this.root.add(obj);
+  }
+
+  // Gibt alles frei, auch gerade ausgebaute Serienteile
+  dispose() {
+    this._removeTuning();
+    disposeObjectTree(this.object);
   }
 
   // Teile ausbauen; sie bleiben für den Rückbau erhalten
@@ -244,10 +248,7 @@ export class EngineModel {
       if (!match(p.obj.userData.partId)) return true;
       this.root.remove(p.obj);
       const i = this.added.indexOf(p);
-      if (i >= 0) {
-        this.added.splice(i, 1);
-        p.obj.geometry.dispose();
-      }
+      if (i >= 0) this.added.splice(i, 1);
       return false;
     });
   }
@@ -255,6 +256,7 @@ export class EngineModel {
   _add(o) {
     this.root.add(o);
     const part = this._part(o);
+    this.scrap.add(o.geometry).add(o.material);
     this.parts.push(part);
     this.added.push(part);
   }

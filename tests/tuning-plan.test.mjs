@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EngineSim, offered, preset, stockParts } from './helpers.mjs';
-import { cameraFacing, planTuning } from '../js/engine3d/tuning-kits.js';
+import { cameraFacing, focusPart, planTuning } from '../js/engine3d/tuning-kits.js';
 
 const plan = (id, changes = {}) => {
   const stock = stockParts(id);
@@ -141,4 +141,36 @@ test('nur sinngemäß dargestellte Umbauten werden eigens genannt', () => {
   assert.deepEqual(plan('i4-sport', { superCharger: 'lysholm_16' }).approx, []);
   // Twincharger-Satz hat nur einen Turbolader
   assert.deepEqual(plan('v8-crossplane', { turboCharger: 'twin_turbo', superCharger: 'supercharger' }).approx, ['turboCharger']);
+});
+
+test('offene Einzeldrosseln ab Werk bleiben offen, ein zusätzlicher Filter wird gemeldet', () => {
+  const p = plan('bmw-s54b32', { carbSystem: 'carb_quad_itb', airFilter: 'open_cone' });
+  assert.deepEqual(p.kits, []);
+  assert.equal(p.filter, null);
+  assert.deepEqual(p.missing, ['airFilter']);
+});
+
+test('Ladeluftkühler: gemeldet wird, was das Modell nach dem Umbau wirklich zeigt', () => {
+  const race = plan('mitsubishi-4g63t', { intercooler: 'fmic_race' });
+  assert.deepEqual([race.missing, race.approx], [[], ['intercooler']]);
+  assert.deepEqual(plan('mitsubishi-4g63t', { intercooler: 'none' }).missing, ['intercooler']);
+  assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none', superCharger: 'supercharger' }).missing, ['intercooler']);
+  assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none' }).missing, []);
+});
+
+test('Mehrfachaufladung mit Kompressor zeigt nur einen Lader und gilt als vereinfacht', () => {
+  for (const id of ['v8-40-biturbo', 'w16-80-quad']) {
+    assert.deepEqual(plan(id, { superCharger: 'supercharger' }).approx, ['turboCharger'], id);
+  }
+  assert.deepEqual(plan('w16-80-quad', { superCharger: 'supercharger', turboCharger: 'twin_turbo' }).approx, ['turboCharger']);
+});
+
+test('die Kamera richtet sich nach dem gerade geänderten Slot', () => {
+  const parts = ['exhaust_manifold', 'turbine_housing', 'carb_body_1', 'filter_cone'];
+  assert.equal(focusPart(['airFilter'], parts), 'filter_cone');
+  assert.equal(focusPart(['carbSystem'], parts), 'carb_body_1');
+  assert.equal(focusPart(['header'], parts), 'exhaust_manifold');
+  assert.equal(focusPart(['turboCharger', 'intercooler'], parts), 'turbine_housing');
+  assert.equal(focusPart(['turboCharger'], ['exhaust_manifold']), 'exhaust_manifold');
+  assert.equal(focusPart(['camshaft'], parts), null);
 });

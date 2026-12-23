@@ -211,15 +211,17 @@ export function planTuning(id, parts, stock) {
     const reduced = kit === 'turbo-quad' && !available.includes(kit) && available.includes('turbo-twin');
     const ok = useKit(reduced ? 'turbo-twin' : kit);
     for (const slot of ['turboCharger', 'superCharger']) if (changed(slot)) need(slot, ok);
-    if (ok && (reduced || (kit === 'twincharged' && !single && changed('turboCharger')))) plan.approx.push('turboCharger');
+    if (ok && (reduced || (kit === 'twincharged' && !single))) plan.approx.push('turboCharger');
   }
-  const kitCooler = plan.kits.some((k) => k.startsWith('turbo') || k === 'twincharged');
-  const wantsCooler = parts.intercooler !== 'none';
-  if (kitCooler ? !wantsCooler : changed('intercooler')) plan.missing.push('intercooler');
-  else if (changed('intercooler') && parts.intercooler !== 'fmic_street') plan.approx.push('intercooler');
-
   const boosted = turbo || blower;
-  let carbs = false;
+  // Turbosätze bringen einen Straßen-Ladeluftkühler mit, Sauger- und Kompressorsätze haben keinen
+  const kitCooler = plan.kits.some((k) => k.startsWith('turbo') || k === 'twincharged');
+  const showsCooler = kitCooler || (!plan.kits.length && stock.intercooler !== 'none');
+  const wantsCooler = parts.intercooler !== 'none' && (boosted || changed('intercooler'));
+  if (showsCooler !== wantsCooler) plan.missing.push('intercooler');
+  else if (wantsCooler && changed('intercooler') && !(kitCooler && parts.intercooler === 'fmic_street')) plan.approx.push('intercooler');
+
+  let openStacks = id.startsWith('radial'); // Ansaugung ohne Platz für einen Luftfilter
   if (changed('carbSystem')) {
     const [kit, unit, count] = CARBS[parts.carbSystem] || [];
     const asStock = kit === 'itb' && stockItb;
@@ -227,16 +229,15 @@ export function planTuning(id, parts, stock) {
     if (ok && unit) {
       plan.carb = unit;
       plan.carbCount = count || 1;
-      carbs = true;
     }
+    if (ok) openStacks = true;
     need('carbSystem', ok);
   }
 
   if (changed('airFilter')) {
-    if (parts.airFilter === 'itb') need('airFilter', !boosted && !carbs && (stockItb || useKit('itb')));
+    if (parts.airFilter === 'itb') need('airFilter', !boosted && !openStacks && (stockItb || useKit('itb')));
     else {
-      const open = carbs || plan.kits.includes('itb') || id.startsWith('radial');
-      const ok = !open && parts.airFilter in FILTER_UNITS && (boosted || !stockItb || useKit('plenum'));
+      const ok = !openStacks && parts.airFilter in FILTER_UNITS && (boosted || !stockItb || useKit('plenum'));
       if (ok) plan.filter = parts.airFilter;
       need('airFilter', ok);
     }
@@ -256,6 +257,27 @@ export function planTuning(id, parts, stock) {
   const rank = (k) => (k === 'header-long' ? 1 : /^(carb|itb)/.test(k) ? 2 : 0);
   plan.kits.sort((a, b) => rank(a) - rank(b));
   return plan;
+}
+
+// Teil, das nach einer Änderung ins Bild gehört: je Slot die passenden Bauteile, das wichtigste zuerst
+const FOCUS = {
+  turboCharger: [/^turbine_housing/, /^exhaust_manifold/],
+  superCharger: [/^supercharger_housing/, /^supercharger_/, /^intake_manifold/],
+  carbSystem: [/^carb_(body|main_body)/, /^velocity_stack/],
+  airFilter: [/^filter_/, /^velocity_stack/, /^air_filter/],
+  header: [/^exhaust_manifold/],
+  intercooler: [/^intercooler/]
+};
+
+export function focusPart(slots, partIds) {
+  for (const slot of Object.keys(FOCUS)) {
+    if (!slots.includes(slot)) continue;
+    for (const re of FOCUS[slot]) {
+      const found = partIds.find((partId) => re.test(partId));
+      if (found) return found;
+    }
+  }
+  return null;
 }
 
 export const isStockPlan = (plan) => !plan.kits.length && !plan.filter && !plan.finish;

@@ -249,6 +249,7 @@
           onAction: drive3DAction,
           shortcutsEnabled: () => shortcutsEnabled
         });
+        drive3DView.resetRun(physics); // jede Fahrt beginnt stehend an der Startlinie
         setDrive3DCamera('chase');
         setDrive3DHood('closed');
       } catch (err) {
@@ -392,6 +393,7 @@
         tab.classList.toggle('active', isActive);
         tab.setAttribute('aria-selected', String(isActive));
       });
+      document.body.classList.toggle('drive3d-active', viewName === 'drive3d');
       mountCutawayForView(viewName);
       if (viewName === 'builder' && builder) {
         builder.refreshTemplates();

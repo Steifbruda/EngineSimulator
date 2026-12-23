@@ -2588,6 +2588,9 @@ body.motor-hidden .dock-preview-host {
 
 #drive3dCanvas { touch-action: none; }
 
+body:not(.drive3d-active) .drive3d-only,
+.drive3d-active .drive3d-hide { display: none; }
+
 .drive3d-status {
   top: 50%;
   left: 50%;
@@ -2622,7 +2625,7 @@ body.motor-hidden .dock-preview-host {
 
 @media (max-width: 720px) {
   .drive3d-layout.active { padding: 6px; }
-  .drive3d-stage { min-height: 560px; }
+  .drive3d-stage { min-height: 460px; height: calc(100dvh - 345px); flex: none; }
   .drive3d-hud { padding: 6px 8px; font-size: 11px; }
   .drive3d-hud-tl { top: 6px; left: 6px; max-width: 50%; }
   .drive3d-hud-tr { top: 6px; right: 6px; max-width: 47%; }

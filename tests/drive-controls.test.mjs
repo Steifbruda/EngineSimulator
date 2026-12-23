@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DriveControls } from '../js/drive3d/controls.js';
+import { EngineSim, preset } from './helpers.mjs';
+import { DriveControls, applyDriveInput } from '../js/drive3d/controls.js';
 
 const key = (code, extra = {}) => ({ code, target: { tagName: 'BODY' }, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; }, ...extra });
 
@@ -64,4 +65,49 @@ test('Finger wirken unabhängig, Loslassen aller Eingaben bei Fokusverlust', () 
   assert.equal(c.state.steer, 0);
   c.releaseAll();
   assert.equal(c.state.throttle, 0);
+});
+
+function drive(physics, seconds, input) {
+  const state = { throttle: 0, brake: 0, steer: 0, clutch: 0, handbrake: false, launch: false, reverse: false, ...input };
+  for (let i = 0; i < seconds * 60; i++) {
+    physics.throttleInput = applyDriveInput(physics, state);
+    physics.step(1 / 60);
+  }
+}
+function running(id) {
+  const physics = new EngineSim.EnginePhysics(preset(id));
+  physics.driveMode = true;
+  physics.autoShift = true;
+  physics.setIgnition(true);
+  physics.triggerStarter(true);
+  drive(physics, 2);
+  return physics;
+}
+
+test('Automatik legt beim Gasgeben den ersten Gang ein und schaltet im Stand zurück', () => {
+  const physics = running('i4-sport');
+  assert.equal(physics.gear, 0);
+  drive(physics, 6, { throttle: 1 });
+  assert.ok(physics.gear >= 2, `Gang ${physics.gear}`);
+  physics.vehicleSpeedMs = 0;
+  drive(physics, 1, { brake: 1 });
+  assert.equal(physics.gear, 1);
+});
+
+test('Launch Control hält das Auto auf Drehzahl im Stand und gibt es beim Loslassen frei', () => {
+  const physics = running('mitsubishi-4g63t');
+  drive(physics, 3, { throttle: 1, launch: true });
+  assert.ok(physics.vehicleSpeedKmh < 3, `${physics.vehicleSpeedKmh} km/h`);
+  assert.ok(physics.rpm > 2500, `${physics.rpm} U/min`);
+  drive(physics, 3, { throttle: 1 });
+  assert.ok(physics.vehicleSpeedKmh > 40, `${physics.vehicleSpeedKmh} km/h`);
+});
+
+test('Rückwärts wählt im Stand den Leerlauf', () => {
+  const physics = running('i4-sport');
+  physics.requestShift(1);
+  drive(physics, 0.5);
+  physics.vehicleSpeedMs = 0;
+  drive(physics, 0.6, { reverse: true, brake: 1 });
+  assert.equal(physics.gear, 0);
 });

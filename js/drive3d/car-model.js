@@ -65,9 +65,9 @@ export class CarModel {
     for (const o of this.parts.values()) {
       const { name } = o.material;
       if (name === 'lack') {
-        swap(o, (m) => new THREE.MeshPhysicalMaterial({ name, color: m.color, metalness: 0.35, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05 }));
+        swap(o, (m) => new THREE.MeshPhysicalMaterial({ name, color: m.color, metalness: 0.35, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.7 }));
       } else if (name === 'glas') {
-        swap(o, () => new THREE.MeshPhysicalMaterial({ name, color: 0x0a1013, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.42, depthWrite: false, clearcoat: 1 }));
+        swap(o, () => new THREE.MeshPhysicalMaterial({ name, color: 0x0a1013, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.22, depthWrite: false, clearcoat: 1 }));
         o.castShadow = false;
       } else if (name === 'lichtglas') {
         swap(o, () => new THREE.MeshPhysicalMaterial({ name, color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.18, depthWrite: false, clearcoat: 1 }));

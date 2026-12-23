@@ -92,3 +92,21 @@ export class DriveControls {
     this.release(hold, e.code);
   }
 }
+
+// Überträgt Pedale, Launch Control und Fahrstufenwahl auf die Simulation; liefert die Gaspedalstellung
+export function applyDriveInput(physics, s) {
+  const standing = physics.vehicleSpeedMs < 1;
+  physics.brakePedal = s.brake;
+  // Launch Control hält das Auto mit getretener Kupplung, beim Loslassen fährt es an
+  physics.clutchPedal = s.launch && standing ? 1 : s.clutch;
+  physics.ecu.launchControl.activeHold = s.launch;
+  if (s.reverse) {
+    // Rückwärts rollt das Auto nur aus dem Leerlauf an
+    if (standing && physics.gear !== 0) physics.requestShift(0);
+  } else if (physics.autoShift && standing) {
+    // Automatik: im Stand der erste Gang, aus dem Leerlauf erst beim Gasgeben
+    const start = physics.gear === 0 && s.throttle > 0 && physics.ignitionOn && physics.rpm > 400;
+    if (!physics.shiftState.active && (physics.gear > 1 || start)) physics.requestShift(1);
+  }
+  return s.throttle;
+}

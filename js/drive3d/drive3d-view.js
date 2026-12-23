@@ -7,7 +7,7 @@ import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tu
 import { disposeObjectTree } from '../engine3d/materials.js?v=20261224h';
 import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224q';
 import { CarModel } from './car-model.js?v=20261224q';
-import { DriveControls } from './controls.js?v=20261224q';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224q';
 import { Effects } from './effects.js?v=20261224q';
 import { RunTimer } from './run-timer.js?v=20261224q';
 import { Track } from './track.js?v=20261224q';
@@ -162,18 +162,10 @@ export class Drive3DView {
     this.engine = null;
   }
 
-  // Pedale und Launch Control vor physics.step() übergeben; liefert die Gaspedalstellung
+  // Eingaben vor physics.step() übergeben; liefert die Gaspedalstellung
   applyInput(physics) {
-    const s = this.controls.state;
     physics.driveMode = true;
-    physics.brakePedal = s.brake;
-    physics.clutchPedal = s.clutch;
-    physics.ecu.launchControl.activeHold = s.launch;
-    // Automatik legt beim Gasgeben die Fahrstufe ein
-    if (physics.autoShift && physics.gear === 0 && s.throttle > 0 && !s.reverse && physics.ignitionOn && physics.rpm > 400) physics.requestShift(1);
-    // Rückwärts rollt das Auto nur aus dem Leerlauf an
-    if (s.reverse && physics.gear !== 0 && physics.vehicleSpeedMs < 0.3) physics.requestShift(0);
-    return s.throttle;
+    return applyDriveInput(physics, this.controls.state);
   }
 
   setCameraMode(mode) {

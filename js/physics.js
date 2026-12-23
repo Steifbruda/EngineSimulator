@@ -1285,12 +1285,14 @@
       const nmToBarFactor = 1 / barToNmFactor;
 
       // Baseline FMEP (bar) increases realistically with RPM (Chen-Flynn style rubbing friction)
+      // Two-stroke engines have no camshaft/valvetrain/oil pump so rubbing friction is much lower!
       const stockRpmNorm = Math.min(1.25, this.rpm / Math.max(1000, p.redlineRpm || redline));
-      const baseFmepBar = (isDiesel ? 1.15 : 0.85) + stockRpmNorm * 0.95 + stockRpmNorm * stockRpmNorm * 0.45;
+      const fmepScale = p.isTwoStroke ? 0.55 : 1.0;
+      const baseFmepBar = ((isDiesel ? 1.15 : 0.85) + stockRpmNorm * 0.95 + stockRpmNorm * stockRpmNorm * 0.45) * fmepScale;
       const frictionBar = baseFmepBar * (1 - (hw.oilFrictionBonus || 0));
 
       // Stock indicated mean effective pressure (IMEP) calibrated directly from the preset's real peakTorqueNm
-      const refFmepAtPeak = (isDiesel ? 1.15 : 0.85) + (p.torquePeakRpm / Math.max(1000, p.redlineRpm)) * 0.95;
+      const refFmepAtPeak = ((isDiesel ? 1.15 : 0.85) + (p.torquePeakRpm / Math.max(1000, p.redlineRpm)) * 0.95) * fmepScale;
       const stockImepBar = p.peakTorqueNm * nmToBarFactor + refFmepAtPeak;
 
       let meanCombustionTorque = 0;
@@ -1364,7 +1366,13 @@
       // Dyno / Drivetrain / Realistic Clutch & Vehicle Momentum
       const wheelRadius = 0.32;
       const vehicleMass = 1420;
-      const engineInertia = p.flywheelInertia * hw.flywheelScale;
+      // Realistic flywheel inertia scaling for small-displacement & 2-stroke engines
+      // (a 50cc/125cc 2-stroke crank weighs a fraction of a car flywheel!)
+      let engineInertia = p.flywheelInertia * hw.flywheelScale;
+      if (p.isTwoStroke || bmepDispL < 0.75) {
+        const physicalInertia = Math.max(0.0032, Math.min(engineInertia, bmepDispL * (p.isTwoStroke ? 0.048 : 0.085) * hw.flywheelScale));
+        engineInertia = physicalInertia;
+      }
       let loadTorque = 0;
       let clutchTorque = 0;
 
@@ -1438,7 +1446,7 @@
       this.vehicleSpeedKmh = this.vehicleSpeedMs * 3.6;
 
       const netTorque = combustionTorque + starterTorque - frictionTorque - engineBraking - loadTorque - clutchTorque;
-      const alpha = netTorque / Math.max(0.03, engineInertia);
+      const alpha = netTorque / Math.max(0.003, engineInertia);
       this.omega = Math.max(0, this.omega + alpha * dt);
       this.rpm = (this.omega * 30) / Math.PI;
 

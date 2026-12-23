@@ -64,11 +64,8 @@
       const jumpBtn = part3dToast.querySelector('[data-act="jump"]');
       if (jumpBtn && info.workshopGroup) {
         jumpBtn.onclick = () => {
-          if (typeof workshopEcu.setCategory === 'function') {
-            workshopEcu.setCategory(info.workshopGroup);
-          }
           switchView('workshop');
-          workshopEcu.renderAll();
+          workshopEcu.setCategory(info.workshopGroup);
         };
       }
       const hideBtn = part3dToast.querySelector('[data-act="hide"]');
@@ -112,7 +109,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261224g');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224h');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
         } catch (err) {
           console.error('3D load error:', err);

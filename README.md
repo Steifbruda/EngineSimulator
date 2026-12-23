@@ -4,6 +4,7 @@ Echtzeit-Motorensimulation im Browser mit 2D-Schnittmodell, prozeduralem Verbren
 
 ## Funktionen
 - **Cockpit & Prüfstand:** Animiertes 2D-Schnittmodell (anklickbare Baugruppen), Drehzahlmesser, digitale `km/h`-Anzeige mit `Vmax` und Gang-Info, Dyno mit 3-Kurven-Vergleich, stufenlose Zeitlupe (`2%–100%`) und Live-Schnelltuning.
+- **3D-Ansicht:** Für jeden der 63 Motoren ein Detailmodell mit einzeln anwählbaren Teilen (`assets/models/engines/`), angetrieben vom Kurbelwinkel der Simulation. Umgebaute Aufladung und eigene Motoren nutzen die prozedurale Ansicht.
 - **Werkstatt (10 Kategorien, 190+ Teile):** Getrennte Kategorien für Turbolader, Kompressoren (inkl. Twin-Charged), Ladeluftkühlung & WMI, Ansaugung, Kraftstoff/Vergaser/Injektoren, Zündung & NOS, Motorblock/Zylinderkopf/VVL (OHV, SOHC, DOHC, Desmo, Freevalve, VTEC), Kühlung & Schmierung, Abgasanlage sowie Getriebe/Kupplung/Differential.
 - **Steuergerät (ECU) & Vergaser:** 8×8-Kennfelder (Ziel-AFR, Zündwinkel/SOI, Ladedruck, VVT/Rail/PV/OMP, Gaspedal), Stage 1–4 Presets, Rolling Coal (Diesel), Anti-Lag, Launch Control & Schubknallen – im Vergaser-Modus automatisch umgeschaltet auf Bedüsung, Venturi, Nadelclip, Choke & Zündverteiler.
 - **Motorenbauer:** Eigene Motoren konfigurieren (Bauart, Zylinder, Bohrung, Hub, Verdichtung, Aufladung u. v. m.) und lokal speichern/exportieren.

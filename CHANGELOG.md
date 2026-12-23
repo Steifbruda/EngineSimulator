@@ -1,5 +1,18 @@
 # Changelog / Patchnotes – Real Engine Simulator
 
+## Unveröffentlicht
+
+### 🧊 3D-Modelle für alle Motoren
+- **63 Detailmodelle, 17.120 Einzelteile:** Jedes Motorteil ist ein eigener, benannter Knoten mit Explosionsrichtung und Werkstatt-Kategorie. Geladen wird nur das Modell des gewählten Motors (0,2–1,6 MB).
+- **Bewegung aus der Simulation:** Kurbeltrieb, Ventiltrieb, Drosselklappen, Lader und Wankelläufer werden direkt aus dem Kurbelwinkel berechnet, inkl. Nebenpleuel beim Sternmotor.
+
+### ⛽ Vergaser
+- Neu: Weber 32/36 DGV, 40/45/48 DCOE, 40/44 IDF, 48 IDA (V8) und Mikuni/Solex 40/44 PHH.
+- „Bedüsung: Optimal“ und die Bedüsungs-Kits richten sich jetzt nach dem verbauten Vergaser statt nach einem festen 38-mm-Vergaser.
+
+### 🐛 Behoben
+- Turbolader oder Kompressor wechseln brach mit `prevForced is not defined` ab.
+
 ## Beta 0.2.1 – 23.12.2026 (3D-Motormodell, 12 neue Presets, Suche, Metriken & Issue-Fixes)
 
 ### 🧊 Interaktive 3D-Ansicht (`Three.js r170`)

@@ -156,7 +156,36 @@
         : 0;
 
     const fuelDensity = isDiesel ? FUEL_DENSITY_DIESEL : FUEL_DENSITY_GAS;
-    const bsfcGPerKwh = isDiesel ? 225 : isTwoStroke ? 390 : boostBar > 0.2 ? 315 : 275;
+    let bsfcGPerKwh;
+    if (isDiesel) {
+      bsfcGPerKwh = 228 - (cr - 16.5) * 4.5 + Math.max(0, boostBar - 1.5) * 8;
+      bsfcGPerKwh = Math.max(195, Math.min(290, bsfcGPerKwh));
+    } else if (isTwoStroke) {
+      bsfcGPerKwh = 395 - (cr - 10) * 6 + boostBar * 18;
+      bsfcGPerKwh = Math.max(310, Math.min(480, bsfcGPerKwh));
+    } else if (isRotary) {
+      bsfcGPerKwh = 345 - (cr - 9) * 8 + boostBar * 24 + camOverlap * 30;
+      bsfcGPerKwh = Math.max(295, Math.min(450, bsfcGPerKwh));
+    } else {
+      bsfcGPerKwh = 272 - (cr - 10) * 6.5 + (boostBar > 0.15 ? 26 + boostBar * 14 : 0) + Math.max(0, camOverlap - 0.35) * 45;
+      bsfcGPerKwh = Math.max(220, Math.min(410, bsfcGPerKwh));
+    }
+    bsfcGPerKwh = Math.round(bsfcGPerKwh);
+
+    // Thermal efficiency eta = 360000 / (BSFC [g/kWh] * LHV [MJ/kg])
+    const lhvMjPerKg = isDiesel ? 42.8 : 43.5;
+    const thermalEffPct = Math.max(12, Math.min(52, 360000 / (bsfcGPerKwh * lhvMjPerKg)));
+
+    // Rough road-load consumption estimate (L/100km)
+    const cruiseSpeedKmh = dispL < 0.25 ? 55 : dispL < 0.65 ? 85 : 100;
+    const cruiseKw =
+      dispL < 0.25
+        ? 1.5 + dispL * 14
+        : 11 + dispL * 3.8 + (isDiesel ? -1.5 : 0);
+    const partLoadFactor = isRotary ? 1.35 : isTwoStroke ? 1.28 : 1.18;
+    const cruiseFuelLH = (cruiseKw * bsfcGPerKwh * partLoadFactor) / (fuelDensity * 1000);
+    const estLPer100km = Math.max(1.5, Math.min(95, (cruiseFuelLH * 100) / cruiseSpeedKmh));
+
     const refPowerKw = Math.max(currentPowerKw, naPowerKw * (1 + boostBar * 0.82));
     const fuelKgH = (refPowerKw * bsfcGPerKwh) / 1000;
     const fuelLH = fuelKgH / fuelDensity;
@@ -245,6 +274,80 @@
     const sevRank = { Kritisch: 3, Warnung: 2, Info: 1 };
     warnings.sort((a, b) => (sevRank[b.severity] || 0) - (sevRank[a.severity] || 0));
 
+    // Automation-inspired engineering scores: Smoothness, Reliability, Noise (dB)
+    const layoutType = String(preset.type || 'inline').toLowerCase();
+    let smoothnessBase = 68;
+    if (isRotary) {
+      smoothnessBase = cyls >= 4 ? 98 : cyls === 3 ? 96 : 92;
+    } else if (layoutType === 'inline') {
+      if (cyls === 1) smoothnessBase = 32;
+      else if (cyls === 2) smoothnessBase = 48;
+      else if (cyls === 3) smoothnessBase = 60;
+      else if (cyls === 4) smoothnessBase = 68;
+      else if (cyls === 5) smoothnessBase = 76;
+      else smoothnessBase = 92; // I6+
+    } else if (layoutType === 'boxer') {
+      smoothnessBase = cyls >= 6 ? 94 : cyls >= 4 ? 86 : 62;
+    } else if (layoutType === 'v') {
+      if (cyls <= 2) smoothnessBase = 42;
+      else if (cyls <= 4) smoothnessBase = 64;
+      else if (cyls === 6) smoothnessBase = Number(preset.bankAngleDeg) <= 20 ? 74 : 78;
+      else if (cyls === 8) {
+        const isFlatPlane = Array.isArray(preset.crankThrowsDeg) && preset.crankThrowsDeg.every((a) => a % 180 === 0);
+        smoothnessBase = isFlatPlane ? 74 : 85;
+      } else if (cyls === 10) smoothnessBase = 84;
+      else smoothnessBase = 96; // V12+
+    } else if (layoutType === 'w') {
+      smoothnessBase = cyls >= 16 ? 98 : 94;
+    } else if (layoutType === 'radial') {
+      smoothnessBase = cyls >= 9 ? 76 : cyls >= 7 ? 70 : 62;
+    }
+    const rodBonus = isRotary ? 0 : Math.max(-8, Math.min(6, (rodRatio - 1.55) * 14));
+    const smoothPenalty =
+      (isTwoStroke ? 12 : 0) +
+      (isDiesel ? 10 : 0) +
+      Math.max(0, camOverlap - 0.30) * 18;
+    const smoothnessScore = Math.round(Math.max(15, Math.min(99, smoothnessBase + rodBonus - smoothPenalty)));
+
+    let rel = 96;
+    if (!isRotary) {
+      if (meanPistonSpeed > 16) rel -= (meanPistonSpeed - 16) * 2.8;
+      if (meanPistonSpeed > 22) rel -= (meanPistonSpeed - 22) * 2.2;
+      if (maxAccelG > 2200) rel -= (maxAccelG - 2200) / 160;
+      if (rodRatio < 1.5) rel -= (1.5 - rodRatio) * 35;
+    } else {
+      rel -= 12; // apex seal wear
+    }
+    if (isTwoStroke) rel -= 10;
+    if (boostBar > 1.0) rel -= (boostBar - 1.0) * 12;
+    if (!isDiesel && cr > 11.5) rel -= (cr - 11.5) * 3.2;
+    if (isDiesel && cr > 20.5) rel -= (cr - 20.5) * 4.0;
+    if (isInterference) rel -= 25;
+    else if (minValveClearanceMm !== null && minValveClearanceMm < 1.0) rel -= 8;
+    const reliabilityScore = Math.round(Math.max(10, Math.min(99, rel)));
+
+    const exhaustOpenness = Math.max(
+      0.15,
+      Math.min(
+        1.0,
+        Number(
+          opts.exhaustOpenness !== undefined
+            ? opts.exhaustOpenness
+            : preset.soundProfile && preset.soundProfile.exhaustOpenness
+        ) || 0.72
+      )
+    );
+    const rawDb =
+      76 +
+      exhaustOpenness * 28 +
+      Math.log10(Math.max(0.05, dispL) * 4) * 5.5 +
+      Math.log10(Math.max(1000, ratedRpm) / 1000) * 6.5 +
+      (isRotary ? 6 : 0) +
+      (isTwoStroke ? 5 : 0) +
+      (isDiesel ? -2 : 0) -
+      Math.min(8, boostBar * 4.2);
+    const estimatedDb = Math.max(68, Math.min(138, rawDb));
+
     return {
       singleCc,
       totalCc,
@@ -266,6 +369,12 @@
       airflowKgH,
       naPowerPs,
       reqBoostBar,
+      bsfcGPerKwh,
+      thermalEffPct,
+      estLPer100km,
+      smoothnessScore,
+      reliabilityScore,
+      estimatedDb,
       fuelKgH,
       fuelLH,
       perInjCcMin,

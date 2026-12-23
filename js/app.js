@@ -748,6 +748,7 @@
           ve: hw.vePeak,
           camOverlap: hw.camOverlap,
           boostBar: physics.tuning.maxBoostBar || 0,
+          exhaustOpenness: hw.exhaustOpenness,
           powerPs: Math.max(physics.powerPs, p.peakTorqueNm * (p.torquePeakRpm / 7023.5)),
           torqueNm: Math.max(physics.torqueNm, p.peakTorqueNm)
         });
@@ -756,6 +757,9 @@
         rows.push(['Kolbengeschw.', `Ø ${calc.meanPistonSpeed.toFixed(1)} • max ${calc.maxPistonSpeed.toFixed(1)} m/s`]);
         rows.push(['Kolbenbeschl.', `${Math.round(calc.maxAccelG)} g • max ${calc.maxRodAngleDeg.toFixed(1)}°`]);
         rows.push(['Luft / Düse', `${Math.round(calc.airflowKgH)} kg/h • ~${Math.round(calc.perInjCcMin)} cc/min`]);
+        rows.push(['Verbrauch / η', `~${calc.bsfcGPerKwh} g/kWh • ${calc.thermalEffPct.toFixed(0)} % • ~${calc.estLPer100km.toFixed(1)} L/100km`]);
+        rows.push(['Laufkultur / Zuverl.', `${calc.smoothnessScore}/100 • ${calc.reliabilityScore}/100`]);
+        rows.push(['Schallpegel', `~${Math.round(calc.estimatedDb)} dB (Volllast)`]);
         if (calc.minValveClearanceMm !== null) {
           rows.push([
             'Ventil-Freigang',

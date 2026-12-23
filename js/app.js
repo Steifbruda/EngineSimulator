@@ -19,7 +19,27 @@
     const cutawayRenderer = new EngineSim.EngineRenderer(cutawayCanvas);
     const gaugeRenderer = new EngineSim.GaugeRenderer(document.getElementById('gaugeCanvas'));
     const dynoRenderer = new EngineSim.DynoRenderer(document.getElementById('dynoCanvas'));
-    const scopeRenderer = new EngineSim.ScopeRenderer(document.getElementById('scopeCanvas'));
+    const scopeCanvasEl = document.getElementById('scopeCanvas');
+    const scopeRenderer = new EngineSim.ScopeRenderer(scopeCanvasEl);
+    const kinematicsRenderer = EngineSim.KinematicsRenderer ? new EngineSim.KinematicsRenderer(scopeCanvasEl) : null;
+    const btnScopeAudio = document.getElementById('btnScopeAudio');
+    const btnScopeKin = document.getElementById('btnScopeKin');
+    const scopePanelTitle = document.getElementById('scopePanelTitle');
+    let scopeMode = 'audio';
+    if (btnScopeAudio && btnScopeKin) {
+      btnScopeAudio.addEventListener('click', () => {
+        scopeMode = 'audio';
+        btnScopeAudio.classList.add('active');
+        btnScopeKin.classList.remove('active');
+        if (scopePanelTitle) scopePanelTitle.textContent = 'Abgas-Wellenform';
+      });
+      btnScopeKin.addEventListener('click', () => {
+        scopeMode = 'kin';
+        btnScopeKin.classList.add('active');
+        btnScopeAudio.classList.remove('active');
+        if (scopePanelTitle) scopePanelTitle.textContent = 'Kolben-Kinematik';
+      });
+    }
 
     // Navigation & Views
     const mainNav = document.getElementById('mainNav');
@@ -502,9 +522,43 @@
         ],
         ['Ventiltrieb-Limit', `${hw.safeRpmLimit} U/min`]
       ];
-      specsGridEl.innerHTML = rows
-        .map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`)
-        .join('');
+      let warningsHtml = '';
+      if (EngineSim.computeEngineAnalysis) {
+        const calc = EngineSim.computeEngineAnalysis(p, {
+          ratedRpm: physics.ecu.revLimiterRpm,
+          ve: hw.vePeak,
+          camOverlap: hw.camOverlap,
+          boostBar: physics.tuning.maxBoostBar || 0,
+          powerPs: Math.max(physics.powerPs, p.peakTorqueNm * (p.torquePeakRpm / 7023.5)),
+          torqueNm: Math.max(physics.torqueNm, p.peakTorqueNm)
+        });
+        rows.push(['B/H & Pleuel', `${calc.boreStroke.toFixed(2)} (${calc.boreStrokeClass}) • L/S ${calc.rodRatio.toFixed(2)}`]);
+        rows.push(['Dyn. Verdichtung', `${calc.dynamicCr.toFixed(1)}:1 (ABDC ${Math.round(calc.closeAbdcDeg)}°)`]);
+        rows.push(['Kolbengeschw.', `Ø ${calc.meanPistonSpeed.toFixed(1)} • max ${calc.maxPistonSpeed.toFixed(1)} m/s`]);
+        rows.push(['Kolbenbeschl.', `${Math.round(calc.maxAccelG)} g • max ${calc.maxRodAngleDeg.toFixed(1)}°`]);
+        rows.push(['Luft / Düse', `${Math.round(calc.airflowKgH)} kg/h • ~${Math.round(calc.perInjCcMin)} cc/min`]);
+        if (calc.minValveClearanceMm !== null) {
+          rows.push([
+            'Ventil-Freigang',
+            calc.isInterference
+              ? `⚠ CRASH ${calc.minValveClearanceMm.toFixed(2)} mm`
+              : `${calc.minValveClearanceMm.toFixed(2)} mm @ ${calc.crashAngleDeg}°`
+          ]);
+        }
+        if (calc.warnings && calc.warnings.length > 0) {
+          warningsHtml = calc.warnings
+            .slice(0, 3)
+            .map((w) => {
+              const col = w.severity === 'Kritisch' ? '#ef4444' : w.severity === 'Warnung' ? '#f59e0b' : '#38bdf8';
+              return `<div style="grid-column:1/-1;font-size:10px;line-height:1.3;padding:3px 6px;border-radius:4px;border-left:2px solid ${col};background:rgba(15,23,42,0.7);color:${col};">${w.severity}: ${w.text}</div>`;
+            })
+            .join('');
+        }
+      }
+      specsGridEl.innerHTML =
+        rows
+          .map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`)
+          .join('') + warningsHtml;
     }
 
     function syncTuningUI() {
@@ -1048,7 +1102,11 @@
         cutawayRenderer.render(physics);
         gaugeRenderer.render(physics);
         dynoRenderer.render(physics);
-        scopeRenderer.render(audio);
+        if (scopeMode === 'kin' && kinematicsRenderer) {
+          kinematicsRenderer.render(physics);
+        } else {
+          scopeRenderer.render(audio);
+        }
       }
 
       uiTick += dt;

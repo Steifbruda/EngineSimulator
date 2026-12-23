@@ -50,7 +50,7 @@
       <aside class="panel panel-left">
         <div class="panel-header">
           <h2>Motoren-Auswahl</h2>
-          <span class="badge" id="presetCountBadge">44</span>
+          <span class="badge" id="presetCountBadge">51</span>
         </div>
         <div class="preset-filter-row">
           <select id="presetCatFilter" class="ecu-select" title="Nach Kategorie filtern">
@@ -123,7 +123,13 @@
 
           <div class="panel scope-panel">
             <div class="panel-header">
-              <h2>Abgas-Wellenform</h2>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <h2 id="scopePanelTitle">Abgas-Wellenform</h2>
+                <div class="segmented" style="font-size:10px;">
+                  <button type="button" id="btnScopeAudio" class="seg-btn active">Audio</button>
+                  <button type="button" id="btnScopeKin" class="seg-btn">Kolben-Kurve</button>
+                </div>
+              </div>
               <span class="audio-mode-tag" id="audioModeBadge">Klicken für Audio</span>
             </div>
             <div class="canvas-wrap scope-wrap">
@@ -943,15 +949,16 @@
     </footer>
   </div>
 
-  <script defer src="js/presets.js?v=20261223m"></script>
+  <script defer src="js/presets.js?v=20261223u"></script>
+  <script defer src="js/engine-calc.js?v=20261223u"></script>
   <script defer src="js/parts.js?v=20261223m"></script>
   <script defer src="js/obd2.js?v=20261223b"></script>
   <script defer src="js/physics.js?v=20261223t"></script>
   <script defer src="js/audio-dsp.js?v=20261223o"></script>
   <script defer src="js/audio.js?v=20261223o"></script>
-  <script defer src="js/renderer.js?v=20261223b"></script>
+  <script defer src="js/renderer.js?v=20261223u"></script>
   <script defer src="js/workshop-ecu.js?v=20261223k"></script>
   <script defer src="js/builder.js?v=20261223b"></script>
-  <script defer src="js/app.js?v=20261223r"></script>
+  <script defer src="js/app.js?v=20261223u"></script>
 </body>
 </html>

@@ -2748,8 +2748,97 @@
     }
   }
 
+  class KinematicsRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+    }
+
+    render(physics) {
+      const { ctx, w, h } = fitCanvas(this.canvas);
+      ctx.clearRect(0, 0, w, h);
+      if (!EngineSim.samplePistonKinematics) return;
+
+      const p = physics.preset;
+      const rpm = Math.max(800, physics.rpm || p.idleRpm || 1000);
+      const samples = EngineSim.samplePistonKinematics(p, rpm, 8);
+      if (!samples || samples.length < 2) return;
+
+      const padL = 8, padR = 8, padT = 18, padB = 16;
+      const plotW = Math.max(40, w - padL - padR);
+      const plotH = Math.max(30, h - padT - padB);
+      const cycleEnd = samples[samples.length - 1].angleDeg;
+
+      let maxPos = 1, maxVel = 1, maxAcc = 1;
+      for (const s of samples) {
+        if (s.posMm > maxPos) maxPos = s.posMm;
+        if (Math.abs(s.velMps) > maxVel) maxVel = Math.abs(s.velMps);
+        if (Math.abs(s.accMps2) > maxAcc) maxAcc = Math.abs(s.accMps2);
+      }
+
+      ctx.save();
+      // Center line
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT + plotH * 0.5);
+      ctx.lineTo(padL + plotW, padT + plotH * 0.5);
+      ctx.stroke();
+
+      const drawCurve = (getter, scaleMax, centerZero, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let i = 0; i < samples.length; i++) {
+          const s = samples[i];
+          const x = padL + (s.angleDeg / cycleEnd) * plotW;
+          const v = getter(s) / Math.max(1e-6, scaleMax);
+          const y = centerZero
+            ? padT + plotH * 0.5 - v * (plotH * 0.44)
+            : padT + (1 - v) * plotH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+
+      drawCurve((s) => s.posMm, maxPos, false, '#38bdf8'); // Travel
+      drawCurve((s) => s.velMps, maxVel, true, '#fbbf24'); // Velocity
+      drawCurve((s) => s.accMps2, maxAcc, true, '#f87171'); // Acceleration
+
+      // Live crank angle cursor
+      const curDeg = ((physics.crankAngleDeg % cycleEnd) + cycleEnd) % cycleEnd;
+      const cx = padL + (curDeg / cycleEnd) * plotW;
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx, padT);
+      ctx.lineTo(cx, padT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Tiny crisp legend
+      ctx.font = '600 9.5px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`Weg ${maxPos.toFixed(0)}mm`, padL + 2, 11);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText(`v ±${maxVel.toFixed(1)}m/s`, padL + 78, 11);
+      ctx.fillStyle = '#f87171';
+      ctx.fillText(`a ±${Math.round(maxAcc / 9.80665)}g`, padL + 158, 11);
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+      ctx.fillText(`0°`, padL, h - 4);
+      ctx.textAlign = 'center';
+      ctx.fillText(`${Math.round(cycleEnd / 2)}°`, padL + plotW * 0.5, h - 4);
+      ctx.textAlign = 'right';
+      ctx.fillText(`${cycleEnd}° KW`, padL + plotW, h - 4);
+      ctx.restore();
+    }
+  }
+
   EngineSim.EngineRenderer = EngineRenderer;
   EngineSim.GaugeRenderer = GaugeRenderer;
   EngineSim.DynoRenderer = DynoRenderer;
   EngineSim.ScopeRenderer = ScopeRenderer;
+  EngineSim.KinematicsRenderer = KinematicsRenderer;
 })(window);

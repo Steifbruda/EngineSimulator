@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224p';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224p';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224r';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224r';
 import { createMaterials, disposeObjectTree } from './materials.js?v=20261224h';
 import {
   createPiston,
@@ -253,18 +253,20 @@ export class Engine3DView {
     const key = JSON.stringify(physics.parts);
     if (key === this.tuningKey) return;
     const stock = sim.getDefaultPartsForPreset(stockPreset);
-    const first = this.tuningKey === '';
-    const before = first ? stock : JSON.parse(this.tuningKey);
-    const changed = Object.keys(physics.parts).filter((slot) => physics.parts[slot] !== before[slot]);
+    // Verglichen wird mit dem Stand am Modell: ein noch ladender Umbau zählt nicht als eingebaut
+    const before = this.model.appliedParts || stock;
+    const parts = { ...physics.parts };
+    const changed = Object.keys(parts).filter((slot) => parts[slot] !== before[slot]);
     this.tuningKey = key;
-    this._applyTuning(stockPreset.id, planTuning(stockPreset.id, physics.parts, stock), key, first, changed);
+    this._applyTuning(stockPreset.id, planTuning(stockPreset.id, parts, stock), parts, !this.model.appliedParts, changed);
   }
 
-  async _applyTuning(id, plan, key, first, changed) {
+  async _applyTuning(id, plan, parts, first, changed) {
     const model = this.model;
+    const key = this.tuningKey;
     const current = () => !this.disposed && this.model === model && this.tuningKey === key;
-    const visual = JSON.stringify([plan.kits, plan.carb, plan.carbCount, plan.filter, plan.finish]);
-    if (visual !== (model.tuning || JSON.stringify([[], null, 1, null, null]))) {
+    const visual = JSON.stringify([plan.kits, plan.carb, plan.carbCount, plan.filter, plan.finish, plan.tints]);
+    if (visual !== (model.tuning || JSON.stringify([[], null, 1, null, null, []]))) {
       if (!isStockPlan(plan)) this.onLoadStatus('Lädt Umbauteile…');
       try {
         const tuning = await loadTuning(id, plan, loadGlb);
@@ -279,15 +281,19 @@ export class Engine3DView {
         return;
       }
     }
+    model.appliedParts = parts;
     this.onLoadStatus(this._tuningHint(plan));
   }
 
   _tuningHint(plan) {
     const slots = window.EngineSim.PART_CATEGORIES.flatMap((c) => c.slots);
     const names = (ids) => ids.map((id) => (slots.find((s) => s.slotId === id) || { label: id }).label).join(', ');
+    const tinted = plan.tints.filter((slot) => this.model.tinted(slot));
+    const missing = [...plan.missing, ...plan.tints.filter((slot) => !tinted.includes(slot))];
+    const approx = [...plan.approx, ...tinted];
     const hints = [];
-    if (plan.missing.length) hints.push(`Im 3D-Modell nicht dargestellt: ${names(plan.missing)}`);
-    if (plan.approx.length) hints.push(`vereinfacht: ${names(plan.approx)}`);
+    if (missing.length) hints.push(`Im 3D-Modell nicht dargestellt: ${names(missing)}`);
+    if (approx.length) hints.push(`vereinfacht: ${names(approx)}`);
     return hints.join(' • ');
   }
 
@@ -881,6 +887,7 @@ export class Engine3DView {
   }
 
   showAllParts() {
+    if (this.model) this.model.showAll();
     this.root.traverse((obj) => {
       obj.visible = true;
     });

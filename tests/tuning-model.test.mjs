@@ -195,3 +195,30 @@ test('Ladeluftkühler ist nach jedem Turboumbau vorhanden, nach Kompressorumbau 
     assert.ok(!has((await build(id, { turboCharger: 'tc_none', superCharger: 'supercharger' })).model, /^intercooler/), id);
   }
 });
+
+test('Einfärbungen wirken nur auf vorhandene Teile, bleiben durchsichtig und sind umkehrbar', async () => {
+  const { model, apply } = await build('i4-sport', {});
+  const part = (id) => model.parts.find((p) => p.obj.userData.partId === id).obj;
+  const color = () => ['valve_cover', 'fuel_rail', 'ignition_coil_1'].map((id) => part(id).material.color.getHex());
+  const stock = color();
+  const lists = [model.housingMats.length, model.hotMats.length];
+  await apply({ camshaft: 'cam_race', injectors: 'inj_1200', ignitionSystem: 'ign_cdi' });
+  color().forEach((c, i) => assert.notEqual(c, stock[i]));
+  model.setTransparent(true);
+  assert.ok(part('valve_cover').material.transparent);
+  assert.ok(model.tinted('injectors'));
+  await apply({ injectors: 'inj_1200', carbSystem: 'carb_dcoe45' });
+  assert.ok(!model.tinted('injectors'), 'mit Vergaser gibt es keine Kraftstoffleiste');
+  await apply({});
+  assert.deepEqual(color(), stock);
+  assert.deepEqual([model.housingMats.length, model.hotMats.length], lists);
+});
+
+test('ausgeblendete Serienteile sind nach „Alle Teile“ und Rückbau wieder da', async () => {
+  const { model, apply } = await build('i4-sport', {});
+  for (const p of model.parts) p.obj.visible = false;
+  await apply({ turboCharger: 'single_k04' });
+  model.showAll();
+  await apply({});
+  assert.ok(model.parts.every((p) => p.obj.visible));
+});

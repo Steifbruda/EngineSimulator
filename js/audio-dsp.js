@@ -2,15 +2,40 @@
   'use strict';
 
   /**
+   * Lightweight State-Variable Filter (SVF) with simultaneous LP / BP / HP outputs.
+   * Stable under rapid audio-rate frequency modulation (ideal for turbo flutter,
+   * spool whistle, BOV sweep, and exhaust pipe formants).
+   */
+  class SVF {
+    constructor(sr) {
+      this.sr = sr || 48000;
+      this.low = 0;
+      this.band = 0;
+      this.high = 0;
+    }
+
+    process(input, freqHz, q) {
+      const clampedFreq = Math.max(40, Math.min(this.sr * 0.42, freqHz));
+      const f = Math.min(0.85, 2 * Math.sin((Math.PI * clampedFreq) / this.sr));
+      const damp = Math.max(0.06, Math.min(1.6, 1 / Math.max(0.65, q)));
+      this.low += f * this.band;
+      this.high = input - this.low - damp * this.band;
+      this.band += f * this.high;
+      return this.band;
+    }
+  }
+
+  /**
    * Shared procedural cycle-by-cycle engine audio DSP core.
-   * Features:
-   * - Cycle-to-cycle per-cylinder combustion dispersion (organic idle & rev texture)
+   * Physically modeled:
+   * - Cycle-to-cycle per-cylinder combustion dispersion
    * - Asymmetric exhaust blowdown pulses tailored for 4-stroke, 2-stroke, Diesel, and Wankel
-   * - 3-path exhaust waveguide (primary header collector + secondary pipe + Helmholtz chamber)
-   * - Asymmetric exhaust saturation for realistic rasp, bark, and V8/Boxer rumble
+   * - 3-path exhaust waveguide + SVF pipe formant body + tailpipe radiation shelf
+   * - Realistic discrete Compressor Surge ("STUTUTU") pulse-train with slowing rhythm,
+   *   downward resonant SVF chirp per blade-stall burst, and intake cavity thump
+   * - Two-stage pressurized Blow-Off Valve ("PSSSHHHT") with sweeping turbine bleed
+   * - Noise-excited resonant Turbo Spool Whistle + coast-down whoosh (no raw sine whistle)
    * - Discrete multi-layered overrun pops & bangs / ALS / Launch bangs with sub-thump
-   * - Resonant intake/ITB induction roar, turbo spool whistle, pitch-sweeping compressor flutter,
-   *   supercharger whine, screamer pipe, diesel injection clatter, knock ping, and gear whine.
    */
   class EngineAudioDSP {
     constructor(sampleRate) {
@@ -57,15 +82,26 @@
 
       // 3-path exhaust waveguide delay lines
       this.pipeLenMax = 2048;
-      this.pipeBuf1 = new Float32Array(this.pipeLenMax); // Main exhaust pipe (bass/rumble)
-      this.pipeBuf2 = new Float32Array(this.pipeLenMax); // Secondary pipe (mid growl/rasp)
-      this.pipeBuf3 = new Float32Array(this.pipeLenMax); // Short header/collector reflection
+      this.pipeBuf1 = new Float32Array(this.pipeLenMax);
+      this.pipeBuf2 = new Float32Array(this.pipeLenMax);
+      this.pipeBuf3 = new Float32Array(this.pipeLenMax);
       this.pipeIdx1 = 0;
       this.pipeIdx2 = 0;
       this.pipeIdx3 = 0;
       this.pipeLp1 = 0;
       this.pipeLp2 = 0;
       this.pipeLp3 = 0;
+
+      // SVF resonators for physically modeled air, turbo, flutter & exhaust formants
+      this.turboSvf1 = new SVF(this.sampleRate); // Primary turbine blade-pass whistle
+      this.turboSvf2 = new SVF(this.sampleRate); // Secondary intake air whoosh
+      this.bovSvfHi = new SVF(this.sampleRate);  // High-pressure valve hiss ("PSSH")
+      this.bovSvfBody = new SVF(this.sampleRate);// Pipe air cavity resonance
+      this.flutSvf = new SVF(this.sampleRate);   // Swept compressor-surge chirp ("TU")
+      this.flutBodySvf = new SVF(this.sampleRate);// Hollow intake duct thump
+      this.exhFormant = new SVF(this.sampleRate);// Metallic exhaust pipe bark
+      this.intakeFormant = new SVF(this.sampleRate);
+      this.screamerSvf = new SVF(this.sampleRate);
 
       // Filter states
       this.dcPrevX = 0;
@@ -77,8 +113,6 @@
       this.subLp = 0;
       this.intakeLp = 0;
       this.intakeHp = 0;
-      this.intakeRes = 0;
-      this.bovLp = 0;
       this.popLp = 0;
       this.popSubLp = 0;
       this.mechHp = 0;
@@ -89,10 +123,25 @@
       this.superPhase = 0;
       this.starterPhase = 0;
       this.knockPhase = 0;
-      this.flutterPhase = 0;
       this.gearPhase = 0;
       this.twoStrokeRingPhase = 0;
       this.twoStrokeRingEnv = 0;
+
+      // Discrete Compressor Surge ("STUTUTU") state machine
+      this.flutterActive = false;
+      this.flutterPulsesLeft = 0;
+      this.flutterPulseIndex = 0;
+      this.flutterPulseTotal = 5;
+      this.flutterSamplePos = 0;
+      this.flutterPulseLen = 2800;
+      this.flutterStrength = 0;
+      this.bovJetEnv = 0;
+      this.bovJetPeakFreq = 4200;
+      this.lastBovInput = 0;
+      this.bovCooldown = 0;
+      this.turboCoastEnv = 0;
+      this.prevSpool = 0;
+      this.smoothedSpool = 0;
 
       // Per-cylinder cyclic dispersion (max 24 cyls)
       this.cylJitterAmp = new Float32Array(24);
@@ -114,7 +163,6 @@
       this.popDecayRate = 28;
       this.popCrackleTimer = 0;
       this.lastPopTrigger = 0;
-      this.prevRpm = 0;
 
       // Oscilloscope ring buffer
       this.scopeBuffer = new Float32Array(128);
@@ -140,6 +188,38 @@
       return (this.pinkB0 + this.pinkB1 + this.pinkB2 + white * 0.1848) * 0.24;
     }
 
+    _triggerTurboRelease(strength, isFlutter) {
+      const sr = this.sampleRate;
+      const amt = Math.max(0.2, Math.min(1.3, strength));
+      if (isFlutter) {
+        this.flutterActive = true;
+        this.flutterPulseTotal = amt > 0.72 ? 6 : amt > 0.42 ? 5 : 4;
+        this.flutterPulsesLeft = this.flutterPulseTotal;
+        this.flutterPulseIndex = 0;
+        this.flutterSamplePos = 0;
+        this.flutterPulseLen = Math.round(sr * (0.048 + (1 - Math.min(1, amt)) * 0.014));
+        this.flutterStrength = amt;
+        // Slight initial high-pressure puff right before the first compressor stall chop
+        this.bovJetEnv = Math.min(0.45, amt * 0.35);
+        this.bovJetPeakFreq = 3200 + amt * 1600;
+      } else {
+        this.bovJetEnv = Math.min(1.35, Math.max(this.bovJetEnv, amt * 1.15));
+        this.bovJetPeakFreq = 3600 + amt * 2600;
+        // Tiny subtle tail-flutter on big boost BOV releases (very realistic!)
+        if (amt > 0.55) {
+          this.flutterActive = true;
+          this.flutterPulseTotal = 3;
+          this.flutterPulsesLeft = 3;
+          this.flutterPulseIndex = 0;
+          this.flutterSamplePos = -Math.round(sr * 0.055);
+          this.flutterPulseLen = Math.round(sr * 0.056);
+          this.flutterStrength = amt * 0.36;
+        }
+      }
+      this.turboCoastEnv = Math.min(1.0, amt * 0.85);
+      this.bovCooldown = Math.round(sr * 0.14);
+    }
+
     processBlock(output, gain) {
       const st = this.state;
       const sr = this.sampleRate;
@@ -162,16 +242,31 @@
       const rpmNorm = Math.min(1.35, rpm / Math.max(1000, st.redlineRpm));
       const openFactor = Math.max(0.12, Math.min(1.0, st.exhaustOpenness));
 
-      // Detect rapid throttle lift for subtle organic overrun burble
       const isOverrun = running && st.ignitionOn && throttle < 0.08 && rpm > Math.max(1600, st.redlineRpm * 0.28);
 
-      // Exhaust low-pass cutoff scales strongly with throttle, RPM, and exhaust openness
+      // Detect rising edge of BOV/flutter release from physics
+      if (this.bovCooldown > 0) this.bovCooldown = Math.max(0, this.bovCooldown - n);
+      const bovIn = st.bovPulse || 0;
+      if (bovIn > 0.14 && bovIn > this.lastBovInput + 0.07 && this.bovCooldown <= 0) {
+        const isFlutter = (st.compressorFlutter || 0) >= 0.28;
+        this._triggerTurboRelease(bovIn, isFlutter);
+      }
+      this.lastBovInput = bovIn;
+
+      // Detect rapid turbo deceleration for realistic turbine coast-down hiss
+      const spoolDelta = (st.turboSpool || 0) - this.prevSpool;
+      if (spoolDelta < -0.045 && this.prevSpool > 0.25) {
+        this.turboCoastEnv = Math.min(1.0, Math.max(this.turboCoastEnv, this.prevSpool * 0.72));
+      }
+      this.prevSpool = st.turboSpool || 0;
+
+      // Exhaust low-pass cutoff
       const exhCutoffHz =
-        (580 + openFactor * 3600 + throttle * 1650 * openFactor + rpmNorm * 2100 * openFactor) *
+        (600 + openFactor * 3700 + throttle * 1750 * openFactor + rpmNorm * 2200 * openFactor) *
         (0.28 + 0.72 * ts);
       const lpAlpha = Math.min(0.95, (2 * Math.PI * exhCutoffHz) / (2 * Math.PI * exhCutoffHz + sr));
 
-      // 3-path waveguide delay lengths tuned to engine's exhaust resonance
+      // 3-path waveguide delay lengths tuned to engine resonance
       const resHz = Math.max(52, Math.min(340, st.exhaustResonanceHz));
       const delaySamples1 = Math.max(24, Math.min(this.pipeLenMax - 2, Math.round(sr / (resHz * 1.48))));
       const delaySamples2 = Math.max(24, Math.min(this.pipeLenMax - 2, Math.round(sr / (resHz * 2.31))));
@@ -201,11 +296,15 @@
       }
       if (this.popCrackleTimer > 0) this.popCrackleTimer = Math.max(0, this.popCrackleTimer - n);
 
-      // Dispersion factor higher at idle, tighter at high RPM
       const dispScale = Math.max(0.02, 0.14 - rpmNorm * 0.09);
 
       for (let i = 0; i < n; i++) {
         this.crankDeg = (this.crankDeg + degPerSample) % cycleDeg;
+        const white = this._whiteNoise();
+        const pink = this._pinkNoise();
+
+        // Smooth turbo spool for glitch-free filter sweeps
+        this.smoothedSpool += 0.0028 * ((st.turboSpool || 0) - this.smoothedSpool);
 
         let exhaustPulseSum = 0;
         let mechImpulse = 0;
@@ -217,10 +316,9 @@
             const delayDeg = ((bankDelayMs[bank] || 0) * 0.001) * (rpm / 60) * 360;
             const basePhase = (this.crankDeg - (offsets[c] || 0) - delayDeg + cycleDeg * 2) % cycleDeg;
 
-            // Update per-cylinder cyclic dispersion once per cycle wrap
             if (basePhase < this.cylPrevPhase[c]) {
-              this.cylJitterAmp[c] = 1.0 + this._whiteNoise() * dispScale * (st.isDiesel ? 1.2 : 1.0);
-              this.cylJitterPhase[c] = this._whiteNoise() * (st.isTwoStroke ? 2.5 : 4.2) * (1.0 - Math.min(0.7, rpmNorm));
+              this.cylJitterAmp[c] = 1.0 + white * dispScale * (st.isDiesel ? 1.2 : 1.0);
+              this.cylJitterPhase[c] = pink * (st.isTwoStroke ? 3.5 : 6.0) * (1.0 - Math.min(0.7, rpmNorm));
             }
             this.cylPrevPhase[c] = basePhase;
 
@@ -231,28 +329,24 @@
               const pulseWidth = st.isRotary ? 62 : st.isTwoStroke ? 58 : st.isDiesel ? 96 : 112;
               if (phase < pulseWidth) {
                 const u = phase / pulseWidth;
-                // Sharp exhaust blowdown rise + exponential decay
                 const rise = Math.min(1, u * (st.isTwoStroke ? 30.0 : st.isRotary ? 28.0 : 24.0));
                 const decay = Math.exp(-u * (4.0 - st.rasp * 1.15 - throttle * 0.45));
                 const env = rise * decay * cAmp;
 
                 let wave;
                 if (st.isRotary) {
-                  // Sawtooth-leaning peripheral port brap with biting upper harmonics
                   wave =
                     Math.sin(u * Math.PI * 1.95) * 0.90 +
                     Math.sin(u * Math.PI * 4.1) * (0.68 + st.rasp * 0.35) +
                     Math.sin(u * Math.PI * 8.2) * (0.36 + st.rasp * 0.28) -
                     0.22 * (u > 0.55 ? 1 : 0);
                 } else if (st.isTwoStroke) {
-                  // Crisp expansion-chamber blowdown
                   wave =
                     Math.sin(u * Math.PI * 2.2) * 0.85 +
                     Math.sin(u * Math.PI * 5.0) * (0.62 + st.rasp * 0.3) +
                     Math.sin(u * Math.PI * 9.5) * 0.34;
                   if (u < 0.08) this.twoStrokeRingEnv = Math.min(1.2, this.twoStrokeRingEnv + 0.08 * cAmp);
                 } else {
-                  // 4-stroke asymmetric blowdown + load-dependent harmonic bark
                   const bark = 0.25 + throttle * 0.65;
                   wave =
                     Math.sin(u * Math.PI * 1.75) * 0.98 +
@@ -261,18 +355,15 @@
                     Math.sin(u * Math.PI * 11.4) * (0.12 * openFactor * throttle * (0.4 + st.rasp));
                 }
 
-                // Subtle low-end pressure thump for physical weight
                 subPulse += Math.exp(-u * 6.5) * Math.sin(u * Math.PI * 1.15) * cAmp * load;
                 exhaustPulseSum += env * wave * load;
               }
 
-              // Exhaust scavenge/rarefaction secondary wave on 4-stroke engines
               if (!st.isRotary && !st.isTwoStroke && phase >= 160 && phase < 250) {
                 const v = (phase - 160) / 90;
                 exhaustPulseSum -= Math.sin(v * Math.PI) * Math.cos(v * Math.PI * 1.5) * 0.21 * load * cAmp;
               }
 
-              // Mechanical valvetrain / Diesel pilot+main injection knock transient
               if (phase < 18) {
                 const m = 1 - phase / 18;
                 const mainKnock = m * m * st.mechanicalNoise * (st.isDiesel ? 2.55 : 0.85);
@@ -280,7 +371,6 @@
                 mechImpulse += (mainKnock + pilotKnock) * cAmp;
               }
             } else {
-              // Compression / overrun pumping chug when ignition or limiter is cut
               const compPhase = st.isRotary || st.isTwoStroke ? (phase + 45) % 360 : (phase + 120) % 720;
               if (compPhase < 90) {
                 const u = compPhase / 90;
@@ -296,7 +386,7 @@
           subPulse /= normDiv;
         }
 
-        // Two-stroke expansion chamber high-Q metallic ring ("ring-ding-ding")
+        // Two-stroke expansion chamber ring
         let twoStrokeRing = 0;
         if (st.isTwoStroke && this.twoStrokeRingEnv > 0.005) {
           const ringHz = 360 + resHz * 1.35 + rpmNorm * 420;
@@ -305,7 +395,7 @@
           this.twoStrokeRingEnv *= Math.exp(-42 * invSr);
         }
 
-        // 3-path exhaust waveguide resonator
+        // 3-path exhaust waveguide resonator + SVF metallic bark formant
         const rIdx1 = (this.pipeIdx1 - delaySamples1 + this.pipeLenMax) % this.pipeLenMax;
         const rIdx2 = (this.pipeIdx2 - delaySamples2 + this.pipeLenMax) % this.pipeLenMax;
         const rIdx3 = (this.pipeIdx3 - delaySamples3 + this.pipeLenMax) % this.pipeLenMax;
@@ -317,7 +407,6 @@
         this.pipeLp2 += 0.42 * (tap2 - this.pipeLp2);
         this.pipeLp3 += 0.58 * (tap3 - this.pipeLp3);
 
-        // Asymmetric exhaust pressure waveshaper (adds realistic even-harmonic warmth & rasp)
         const drive = 1.65 + openFactor * 1.35 + throttle * 0.75;
         const drivenPulse = Math.tanh(exhaustPulseSum * drive + 0.12 * exhaustPulseSum * exhaustPulseSum * (openFactor - 0.1));
 
@@ -328,18 +417,20 @@
         this.pipeIdx2 = (this.pipeIdx2 + 1) % this.pipeLenMax;
         this.pipeIdx3 = (this.pipeIdx3 + 1) % this.pipeLenMax;
 
-        // Low-end sub-body filter for satisfying chest rumble
         this.subLp += 0.015 * (subPulse - this.subLp);
 
+        const formantHz = resHz * (1.85 + rpmNorm * 1.15);
+        const exhaustBark = this.exhFormant.process(drivenPulse, formantHz, 2.2 + st.rasp * 2.5);
+
         const resonatorMix =
-          drivenPulse * 0.68 +
+          drivenPulse * 0.62 +
+          exhaustBark * (0.28 + 0.28 * st.rasp) * openFactor +
           this.pipeLp1 * (0.58 * st.bassGain) +
-          this.pipeLp2 * (0.42 + 0.26 * st.rasp) +
-          this.pipeLp3 * (0.20 + 0.22 * openFactor) +
-          this.subLp * (0.42 * st.bassGain) +
+          this.pipeLp2 * (0.40 + 0.24 * st.rasp) +
+          this.pipeLp3 * (0.18 + 0.20 * openFactor) +
+          this.subLp * (0.44 * st.bassGain) +
           twoStrokeRing;
 
-        // 2-pole exhaust low-pass + tailpipe tip radiation presence
         this.lpExh1 += lpAlpha * (resonatorMix - this.lpExh1);
         this.lpExh2 += lpAlpha * (this.lpExh1 - this.lpExh2);
         const tailDiff = this.lpExh2 - this.tailPrev;
@@ -348,37 +439,89 @@
         const exhaustAudio = (this.lpExh2 + this.tailShelf * (0.45 + openFactor * 0.95)) * (0.92 + openFactor * 0.48);
 
         // Resonant Intake / ITB induction roar
-        const pink = this._pinkNoise();
-        const intakeAlpha = 0.08 + rpmNorm * 0.21 + throttle * 0.06;
-        this.intakeLp += intakeAlpha * (pink - this.intakeLp);
-        this.intakeHp += 0.022 * (this.intakeLp - this.intakeHp);
-        const intakeBand = this.intakeLp - this.intakeHp;
-        // Subtle airbox resonance boost linked to crank pulses
-        this.intakeRes += 0.14 * (intakeBand * (1 + drivenPulse * 0.35) - this.intakeRes);
+        const intakeCenterHz = 360 + rpmNorm * 1150 + throttle * 450;
+        const intakeBand = this.intakeFormant.process(pink * (1 + drivenPulse * 0.35), intakeCenterHz, 1.8 + st.itbRasp * 2.6);
         const intakeLevel =
           running && st.ignitionOn
-            ? (0.07 + throttle * (0.52 + st.itbRasp * 0.25) * st.intakeGain) * (0.32 + 0.8 * rpmNorm)
+            ? (0.07 + throttle * (0.58 + st.itbRasp * 0.3) * st.intakeGain) * (0.35 + 0.85 * rpmNorm)
             : 0;
-        const intakeAudio = (intakeBand * 0.6 + this.intakeRes * 0.55) * intakeLevel;
+        const intakeAudio = intakeBand * intakeLevel;
 
-        // Mechanical noise (valvetrain, chain, injectors, diesel clatter)
-        const white = this._whiteNoise();
+        // Mechanical noise
         this.mechHp = 0.78 * (this.mechHp + white - this.prevWhite);
         this.prevWhite = white;
         const mechAudio =
           (mechImpulse * (0.4 + 0.6 * white) * 0.34 + this.mechHp * 0.085 * st.mechanicalNoise * (0.28 + rpmNorm)) *
           (running ? 1 : 0);
 
-        // Turbocharger spool whistle (fundamental + airy hiss)
+        // ===== REALISTIC NOISE-EXCITED TURBO SPOOL WHISTLE =====
         let turboAudio = 0;
-        if (st.turboWhistle > 0.05 && st.turboSpool > 0.05) {
-          const whistleHz = 1950 + st.turboSpool * 5400;
+        const activeSpool = Math.max(this.smoothedSpool, this.turboCoastEnv * 0.65);
+        if (st.turboWhistle > 0.04 && activeSpool > 0.03) {
+          // Subtle aerodynamic frequency wobble so it feels like real spinning air, not a sine wave
+          const whistleHz = 1650 + activeSpool * 4400 + pink * 45;
+          const whooshHz = 620 + activeSpool * 1850;
+          const bladeWhistle = this.turboSvf1.process(white * 0.85 + pink * 0.35, whistleHz, 9.5 + activeSpool * 7.5);
+          const airWhoosh = this.turboSvf2.process(pink, whooshHz, 1.6);
+          // Very faint turbine shaft harmonic underneath
           this.turboPhase = (this.turboPhase + 2 * Math.PI * whistleHz * invSr) % (Math.PI * 2);
+          const shaftTint = Math.sin(this.turboPhase) * 0.14;
+          const spoolEnv = Math.pow(activeSpool, 1.25) * (0.45 + 0.55 * Math.max(throttle, this.turboCoastEnv));
           turboAudio =
-            (Math.sin(this.turboPhase) * 0.60 + Math.sin(this.turboPhase * 1.98) * 0.14 + white * 0.30) *
+            (bladeWhistle * 0.88 + airWhoosh * 0.42 + shaftTint) *
             st.turboWhistle *
-            Math.pow(st.turboSpool, 1.15) *
-            0.19;
+            spoolEnv *
+            0.52;
+        }
+        if (this.turboCoastEnv > 0.002) {
+          this.turboCoastEnv *= Math.exp(-3.4 * invSr);
+        }
+
+        // ===== REALISTIC TWO-STAGE BLOW-OFF VALVE ("PSSSHHHT") =====
+        let bovAudio = 0;
+        if (this.bovJetEnv > 0.004) {
+          const jetFreq = 1200 + this.bovJetEnv * (this.bovJetPeakFreq - 1200);
+          const jetHiss = this.bovSvfHi.process(white, jetFreq, 1.45);
+          const jetBody = this.bovSvfBody.process(pink, 620 + this.bovJetEnv * 980, 2.8);
+          bovAudio += (jetHiss * 0.92 + jetBody * 0.45) * this.bovJetEnv * 0.95;
+          this.bovJetEnv *= Math.exp(-5.2 * invSr);
+        }
+
+        // ===== REALISTIC COMPRESSOR SURGE ("STUTUTU") =====
+        if (this.flutterActive) {
+          if (this.flutterSamplePos >= 0) {
+            const u = this.flutterSamplePos / this.flutterPulseLen;
+            if (u >= 1.0) {
+              this.flutterPulseIndex++;
+              this.flutterPulsesLeft--;
+              this.flutterSamplePos = 0;
+              // Each subsequent "tu" gets slightly slower & longer as boost pressure bleeds off
+              this.flutterPulseLen = Math.round(sr * (0.050 + this.flutterPulseIndex * 0.0115));
+              if (this.flutterPulsesLeft <= 0) {
+                this.flutterActive = false;
+              }
+            } else {
+              // Decaying amplitude across the pulse train (1.0 -> 0.78 -> 0.58 -> 0.41 -> ...)
+              const trainAmp = Math.pow(0.76, this.flutterPulseIndex) * this.flutterStrength;
+              // Crisp blade-stall envelope: ~4ms sharp snap attack + smooth exponential drop
+              const attack = Math.min(1, u * 16.0);
+              const env = attack * Math.pow(1 - u, 1.85) * trainAmp;
+
+              // Downward resonant pitch sweep inside EACH individual "TU" burst
+              // AND lower start pitch for each consecutive burst!
+              const baseStartHz = 2150 - this.flutterPulseIndex * 210 + this.flutterStrength * 420;
+              const sweepHz = Math.max(460, baseStartHz * Math.pow(0.36, u));
+              const bodyHz = Math.max(240, (680 - this.flutterPulseIndex * 58) * Math.pow(0.55, u));
+
+              const chopExcite = white * 0.78 + pink * 0.55;
+              const chirp = this.flutSvf.process(chopExcite, sweepHz, 6.2 + (1 - u) * 3.5);
+              const ductThump = this.flutBodySvf.process(pink, bodyHz, 3.6);
+              const crispSnap = Math.tanh(chirp * 2.4 + ductThump * 1.6);
+
+              bovAudio += crispSnap * env * 1.15;
+            }
+          }
+          this.flutterSamplePos++;
         }
 
         // Supercharger belt-driven whine
@@ -387,30 +530,24 @@
           const scHz = 920 + rpmNorm * 3550;
           this.superPhase = (this.superPhase + 2 * Math.PI * scHz * invSr) % (Math.PI * 2);
           superAudio =
-            (Math.sin(this.superPhase) * 0.68 + Math.sin(this.superPhase * 2) * 0.24 + Math.sin(this.superPhase * 3) * 0.08) *
+            Math.tanh(
+              (Math.sin(this.superPhase) * 0.68 +
+                Math.sin(this.superPhase * 2) * 0.24 +
+                Math.sin(this.superPhase * 3) * 0.08) *
+                1.35
+            ) *
             st.superWhine *
             (0.18 + 0.82 * throttle) *
             rpmNorm *
-            0.17;
-        }
-
-        // BOV / Compressor Surge Flutter ("Stututu" with subtle pitch decay)
-        let bovAudio = 0;
-        if (st.bovPulse > 0.02) {
-          this.bovLp += 0.24 * (white - this.bovLp);
-          const flutterRate = st.compressorFlutter > 0.3 ? 16 + st.bovPulse * 6 : 6.5;
-          this.flutterPhase = (this.flutterPhase + 2 * Math.PI * flutterRate * invSr) % (Math.PI * 2);
-          const flutter =
-            st.compressorFlutter > 0.3
-              ? Math.pow(Math.max(0, Math.sin(this.flutterPhase)), 1.6)
-              : 0.62 + 0.38 * Math.sin(this.flutterPhase);
-          bovAudio = (white - this.bovLp * 0.44) * st.bovPulse * flutter * 0.56;
+            0.16;
         }
 
         // External Wastegate Screamer Pipe
         let screamerAudio = 0;
         if (st.screamerPipe > 0.1 && st.wastegateOpen > 0.05 && firingActive) {
-          screamerAudio = (white * 0.62 + drivenPulse * 0.58) * st.screamerPipe * st.wastegateOpen * 0.36;
+          const rawScream = white * 0.72 + drivenPulse * 0.62;
+          const filteredScream = this.screamerSvf.process(rawScream, 1350 + rpmNorm * 1450, 2.0);
+          screamerAudio = (filteredScream * 0.8 + rawScream * 0.35) * st.screamerPipe * st.wastegateOpen * 0.44;
         }
 
         // Knock metallic ping
@@ -434,7 +571,7 @@
             0.14;
         }
 
-        // Exhaust Pops & Bangs / ALS / Launch Control (sharp crack + deep sub-boom)
+        // Exhaust Pops & Bangs / ALS / Launch Control
         let popAudio = 0;
         if (this.popEnvelope > 0.004 || this.popSubEnv > 0.004) {
           this.popLp += 0.18 * (white - this.popLp);
@@ -473,7 +610,7 @@
         this.dcPrevX = rawMix;
         this.dcPrevY = dcBlocked;
 
-        const outSample = Math.tanh(dcBlocked * gain * 1.38);
+        const outSample = Math.tanh(dcBlocked * gain * 1.42);
         output[i] = outSample;
 
         this.scopeDecim++;
@@ -483,8 +620,6 @@
           this.scopeIdx = (this.scopeIdx + 1) & 127;
         }
       }
-
-      this.prevRpm = rpm;
     }
   }
 

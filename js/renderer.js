@@ -2580,11 +2580,11 @@
           }
         }
       } else {
-        ctx.fillStyle = '#64748b';
+        ctx.fillStyle = '#94a3b8';
         ctx.font = '500 11.5px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('„Dyno-Lauf starten“ oder Vollgas geben', padL + plotW / 2, padT + plotH / 2 - 8);
-        ctx.fillText('Speichert die letzten 3 Läufe automatisch zum Vergleich', padL + plotW / 2, padT + plotH / 2 + 10);
+        ctx.fillText('„Dyno-Lauf“ oder Vollgas geben', padL + plotW / 2, padT + plotH / 2 - 8);
+        ctx.fillText('Letzte 3 Läufe gespeichert', padL + plotW / 2, padT + plotH / 2 + 10);
       }
 
       // Live RPM vertical marker

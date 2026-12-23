@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261224e" />
+  <link rel="stylesheet" href="styles.css?v=20261224g" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,12 +18,12 @@
         </div>
       </div>
 
-      <nav class="main-nav" id="mainNav">
-        <button data-view="cockpit" class="nav-tab active">🔧 Cockpit &amp; Prüfstand</button>
-        <button data-view="builder" class="nav-tab">🧬 Motorenbauer</button>
-        <button data-view="workshop" class="nav-tab">🛠️ Werkstatt (Teilebau)</button>
-        <button data-view="ecu" class="nav-tab">💻 Steuergerät (ECU)</button>
-        <button data-view="obd" id="navTabObd" class="nav-tab">🔌 OBD-II Diagnose <span id="obdMilBadge" class="obd-mil-badge" style="display:none;">0</span></button>
+      <nav class="main-nav" id="mainNav" role="tablist" aria-label="Hauptnavigation">
+        <button data-view="cockpit" role="tab" aria-selected="true" class="nav-tab active">🔧 Cockpit &amp; Prüfstand</button>
+        <button data-view="builder" role="tab" aria-selected="false" class="nav-tab">🧬 Motorenbauer</button>
+        <button data-view="workshop" role="tab" aria-selected="false" class="nav-tab">🛠️ Werkstatt (Teilebau)</button>
+        <button data-view="ecu" role="tab" aria-selected="false" class="nav-tab">💻 Steuergerät (ECU)</button>
+        <button data-view="obd" id="navTabObd" role="tab" aria-selected="false" class="nav-tab">🔌 OBD-II Diagnose <span id="obdMilBadge" class="obd-mil-badge" style="display:none;">0</span></button>
       </nav>
 
       <div class="topbar-actions">
@@ -56,6 +56,7 @@
           <input
             id="presetSearchInput"
             type="search"
+            aria-label="Motoren durchsuchen"
             class="preset-search-input"
             placeholder="Suche z.B. 1.9 tdi, v8 turbo, >6L, 2t..."
             autocomplete="off"
@@ -65,7 +66,7 @@
           <button type="button" id="presetSearchClear" class="preset-search-clear" title="Suche leeren" style="display:none;">✕</button>
         </div>
         <div class="preset-filter-row">
-          <select id="presetCatFilter" class="ecu-select" title="Nach Kategorie filtern">
+          <select id="presetCatFilter" class="ecu-select" aria-label="Nach Motorkategorie filtern" title="Nach Kategorie filtern">
             <option value="all">Alle Kategorien (nach Hubraum)</option>
           </select>
         </div>
@@ -92,17 +93,21 @@
               </div>
             </div>
             <div class="canvas-wrap cutaway-wrap" style="position:relative;">
-              <canvas id="cutawayCanvas"></canvas>
-              <canvas id="cutawayCanvas3D" style="display:none;width:100%;height:100%;"></canvas>
-              <div id="part3dToast" class="part3d-toast" style="display:none;"></div>
+              <canvas id="cutawayCanvas" role="img" aria-label="2D-Schnittmodell des Motors"></canvas>
+              <canvas id="cutawayCanvas3D" role="img" aria-label="Interaktives 3D-Motormodell" style="display:none;width:100%;height:100%;"></canvas>
+              <div id="glbLoadStatus" class="part3d-loading" role="status" aria-live="polite" style="display:none;"></div>
+              <div id="part3dToast" class="part3d-toast" role="status" aria-live="polite" style="display:none;"></div>
             </div>
             <div id="controls3DBar" class="controls-3d-bar" style="display:none;">
               <label for="sliderExplode3D">💥 Explosion:</label>
               <input id="sliderExplode3D" type="range" min="0" max="100" value="0" />
               <label class="switch-label" style="font-size:10.5px;"><input id="chkTrans3D" type="checkbox" checked /> Transparent</label>
+              <label class="switch-label" style="font-size:10.5px;"><input id="chkClip3D" type="checkbox" /> Schnitt</label>
+              <button type="button" id="btnShowAll3D" class="btn btn-ghost btn-sm" title="Alle ausgeblendeten 3D-Teile wieder anzeigen">👁 Alle</button>
               <button type="button" id="btnResetCam3D" class="btn btn-ghost btn-sm">↺ Ansicht</button>
             </div>
             <div class="slowmo-bar">
+              <button type="button" id="btnAnimPause" class="seg-btn" title="Animation pausieren" aria-label="Animation pausieren">⏸</button>
               <label for="sliderSlowMo">⏱ Zeitlupe:</label>
               <input id="sliderSlowMo" type="range" min="2" max="100" step="1" value="100" title="Zeit stufenlos verlangsamen (2 % bis 100 % Echtzeit)" />
               <span id="valSlowMo" class="slowmo-val">100 % (1.00×)</span>
@@ -125,7 +130,7 @@
               </div>
             </div>
             <div class="canvas-wrap dyno-wrap">
-              <canvas id="dynoCanvas"></canvas>
+              <canvas id="dynoCanvas" role="img" aria-label="Prüfstand-Leistungsdiagramm (PS und Nm)"></canvas>
             </div>
           </div>
         </div>
@@ -150,7 +155,7 @@
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;">
-                <button id="btnEditCurrentEngine" class="btn btn-accent btn-sm" style="white-space:nowrap;" title="Aktuellen Motor im Motorenbauer modifizieren">🧬 Umbauen</button>
+                <button id="btnEditCurrentEngine" class="btn btn-accent btn-sm" style="white-space:nowrap;" title="Aktuellen Motor im Motorenbauer modifizieren">🧬 Motor-Setup</button>
                 <span class="audio-mode-tag" id="audioModeBadge" style="display:none;">Klicken für Audio</span>
               </div>
             </div>
@@ -158,7 +163,7 @@
               <div id="specsGrid" class="specs-grid specs-grid-wide"></div>
             </div>
             <div id="scopeCanvasWrap" class="canvas-wrap scope-wrap" style="display:none;">
-              <canvas id="scopeCanvas"></canvas>
+              <canvas id="scopeCanvas" role="img" aria-label="Oszilloskop für Abgas-Wellenform oder Kolben-Kinematik"></canvas>
             </div>
           </div>
         </div>
@@ -177,7 +182,7 @@
         </div>
 
         <div class="gauge-wrap">
-          <canvas id="gaugeCanvas"></canvas>
+          <canvas id="gaugeCanvas" role="img" aria-label="Drehzahlmesser"></canvas>
         </div>
 
         <div class="telemetry-grid">
@@ -236,7 +241,7 @@
 
           <div class="gear-row">
             <div class="gear-header-row">
-              <select id="quickTransSelect" class="ecu-select" title="Getriebeart schnell wählen"></select>
+              <select id="quickTransSelect" class="ecu-select" aria-label="Getriebeart schnell wählen" title="Getriebeart schnell wählen"></select>
               <button id="btnAutoShift" class="btn btn-ghost btn-sm" title="Automatisches Schalten ein/aus">Manuell</button>
             </div>
             <div class="gear-controls-line">
@@ -340,7 +345,7 @@
         </div>
         <div class="workshop-toolbar">
           <div class="workshop-search-row">
-            <input id="workshopSearchInput" type="search" class="ecu-select workshop-search-input" placeholder="🔍 Teil suchen über alle Kategorien (z. B. Garrett, NOS, E85, Trockensumpf, Titan)..." />
+            <input id="workshopSearchInput" type="search" aria-label="Werkstatt-Teile durchsuchen" class="ecu-select workshop-search-input" placeholder="🔍 Teil suchen über alle Kategorien (z. B. Garrett, NOS, E85, Trockensumpf, Titan)..." />
             <div class="segmented" id="workshopTierFilter">
               <button data-tier="all" class="seg-btn active">Alle</button>
               <button data-tier="stock" class="seg-btn">Serie</button>
@@ -370,7 +375,7 @@
           <div class="ecu-stat"><span>Klopfen</span><strong id="ecuLiveKnock">0</strong></div>
         </div>
         <div class="ecu-io-actions">
-          <select id="ecuCarbSwitch" class="ecu-select" title="Zwischen Einspritzung (EFI) und Vergaser wechseln">
+          <select id="ecuCarbSwitch" class="ecu-select" aria-label="Einspritzung oder Vergaser wählen" title="Zwischen Einspritzung (EFI) und Vergaser wechseln">
             <option value="efi">EFI (Einspritzung)</option>
             <option value="carb_single">1× Vergaser (Weber 34)</option>
             <option value="carb_twinchoke">Doppel-Vergaser (DCOE / Holley)</option>
@@ -380,7 +385,7 @@
             <option value="mfi_kugelfischer">Mech. MFI (Kugelfischer/Hilborn)</option>
             <option value="carb_blowthrough">Blow-Through Turbo-Vergaser</option>
           </select>
-          <select id="ecuPresetSelect" class="ecu-select" title="Motorenspezifisches ECU-Kennfeld wählen"></select>
+          <select id="ecuPresetSelect" class="ecu-select" aria-label="ECU-Kennfeld-Vorlage wählen" title="Motorenspezifisches ECU-Kennfeld wählen"></select>
           <button id="ecuApplyPresetBtn" class="btn btn-accent btn-sm">Map laden</button>
           <button id="ecuExportBtn" class="btn btn-secondary btn-sm">Export JSON</button>
           <label class="btn btn-ghost btn-sm" style="display:inline-flex;align-items:center;">
@@ -406,8 +411,9 @@
             <button id="ecuSmoothBtn" class="btn btn-ghost btn-sm">Kennfeld glätten</button>
           </div>
 
+          <div id="ecuFuelWarnBanner" class="ecu-fuel-warn" role="alert" aria-live="polite" style="display:none;"></div>
           <div class="ecu-table-wrap">
-            <table id="ecuHeatmapTable" class="ecu-table"></table>
+            <table id="ecuHeatmapTable" class="ecu-table" role="grid" aria-label="ECU 8 mal 8 Kennfeld"></table>
           </div>
 
           <div class="ecu-cell-editor">
@@ -415,7 +421,7 @@
             <div class="ecu-editor-controls">
               <button id="ecuSelectAllBtn" class="btn btn-ghost btn-sm" title="Ganzes 8×8-Kennfeld auswählen">Alle (64)</button>
               <button id="ecuCellDec" class="btn btn-secondary btn-sm">- Auswahl</button>
-              <input id="ecuCellInput" type="number" class="ecu-num-input" />
+              <input id="ecuCellInput" type="number" aria-label="Wert der ausgewählten ECU-Zellen" class="ecu-num-input" />
               <button id="ecuCellInc" class="btn btn-secondary btn-sm">+ Auswahl</button>
               <button id="ecuRowDec" class="btn btn-ghost btn-sm">- Zeile</button>
               <button id="ecuRowInc" class="btn btn-ghost btn-sm">+ Zeile</button>
@@ -788,7 +794,7 @@
         <div class="panel builder-col">
           <div class="panel-header">
             <h2>2. Kurbelwelle &amp; Zündfolge</h2>
-            <select id="bldCrankPattern" class="ecu-select">
+            <select id="bldCrankPattern" class="ecu-select" aria-label="Kurbelwellen-Zündmuster">
               <option value="even">Gleichmäßig (Even-Fire)</option>
               <option value="crossplane">Cross-Plane (90° V8-Blubbern)</option>
               <option value="flatplane">Flat-Plane (180° Racing)</option>
@@ -974,16 +980,16 @@
     </footer>
   </div>
 
-  <script defer src="js/presets.js?v=20261224f"></script>
-  <script defer src="js/engine-calc.js?v=20261224f"></script>
+  <script defer src="js/presets.js?v=20261224g"></script>
+  <script defer src="js/engine-calc.js?v=20261224g"></script>
   <script defer src="js/parts.js?v=20261224c"></script>
-  <script defer src="js/obd2.js?v=20261224b"></script>
-  <script defer src="js/physics.js?v=20261224c"></script>
+  <script defer src="js/obd2.js?v=20261224g"></script>
+  <script defer src="js/physics.js?v=20261224g"></script>
   <script defer src="js/audio-dsp.js?v=20261223o"></script>
   <script defer src="js/audio.js?v=20261223x"></script>
-  <script defer src="js/renderer.js?v=20261223v"></script>
-  <script defer src="js/workshop-ecu.js?v=20261224c"></script>
-  <script defer src="js/builder.js?v=20261224c"></script>
-  <script defer src="js/app.js?v=20261224f"></script>
+  <script defer src="js/renderer.js?v=20261224g"></script>
+  <script defer src="js/workshop-ecu.js?v=20261224g"></script>
+  <script defer src="js/builder.js?v=20261224g"></script>
+  <script defer src="js/app.js?v=20261224g"></script>
 </body>
 </html>

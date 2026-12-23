@@ -28,9 +28,10 @@ function tagGroup(obj, partId, label, group, dims = '') {
 }
 
 export class Engine3DView {
-  constructor(canvas, onSelectPart) {
+  constructor(canvas, onSelectPart, onLoadStatus) {
     this.canvas = canvas;
     this.onSelectPart = onSelectPart || (() => {});
+    this.onLoadStatus = typeof onLoadStatus === 'function' ? onLoadStatus : () => {};
     this.explode = 0;
     this.transparent = true;
     this.engineSignature = '';
@@ -172,10 +173,15 @@ export class Engine3DView {
     ].join('|');
   }
 
-  _loadR4Glb() {
+  _loadR4Glb(onStatus) {
     if (this.r4GlbPromise) return this.r4GlbPromise;
-    this.r4GlbPromise = this.gltfLoader.loadAsync('./assets/models/engine-r4.glb').catch((err) => {
+    if (typeof onStatus === 'function') onStatus('Lädt 3D-Modell (10,3 MB)…');
+    this.r4GlbPromise = this.gltfLoader.loadAsync('./assets/models/engine-r4.glb').then((gltf) => {
+      if (typeof onStatus === 'function') onStatus('');
+      return gltf;
+    }).catch((err) => {
       console.warn('[3D] engine-r4.glb load failed, falling back to procedural:', err);
+      if (typeof onStatus === 'function') onStatus('');
       this.r4GlbPromise = null;
       return null;
     });
@@ -193,24 +199,46 @@ export class Engine3DView {
 
     const explodeEntries = [];
     const blockMats = [];
+    const exhaustMats = [];
+    // Map English & German GLB group names to real PART_CATEGORIES IDs (fixes #28!)
     const groupMap = {
-      block: 'block',
-      cranktrain: 'block',
-      head: 'block',
-      valvetrain: 'block',
-      timing: 'block',
+      block: 'internals',
+      cranktrain: 'internals',
+      kurbeltrieb: 'internals',
+      motorblock: 'internals',
+      head: 'internals',
+      zylinderkopf: 'internals',
+      valvetrain: 'internals',
+      ventiltrieb: 'internals',
+      timing: 'internals',
+      steuertrieb: 'internals',
       intake: 'intake',
+      ansaugung: 'intake',
       exhaust: 'exhaust',
+      abgas: 'exhaust',
+      abgasanlage: 'exhaust',
+      turbo: 'turbo',
       fuel: 'fuel',
+      kraftstoff: 'fuel',
+      einspritzung: 'fuel',
       ignition: 'ignition',
-      cooling: 'cooling',
-      drivetrain: 'drivetrain'
+      zuendung: 'ignition',
+      zündung: 'ignition',
+      cooling: 'coolingOil',
+      kuehlung: 'coolingOil',
+      kühlung: 'coolingOil',
+      oel: 'coolingOil',
+      öl: 'coolingOil',
+      drivetrain: 'drivetrain',
+      antrieb: 'drivetrain',
+      getriebe: 'drivetrain'
     };
 
     sceneObj.traverse((obj) => {
       if (obj.userData) {
-        if (obj.userData.group && !obj.userData.workshopGroup) {
-          obj.userData.workshopGroup = groupMap[obj.userData.group] || 'block';
+        const gKey = String(obj.userData.group || obj.userData.workshopGroup || '').trim().toLowerCase();
+        if (gKey) {
+          obj.userData.workshopGroup = groupMap[gKey] || 'internals';
         }
         if (Array.isArray(obj.userData.explode) && obj.userData.explode.length === 3) {
           explodeEntries.push({
@@ -232,8 +260,13 @@ export class Engine3DView {
           obj.material = obj.material.clone();
           blockMats.push(obj.material);
         }
+        if (nm.includes('exhaust') || nm.includes('manifold') || nm.includes('header') || nm.includes('kruemmer') || nm.includes('krümmer')) {
+          obj.material = obj.material.clone();
+          exhaustMats.push(obj.material);
+        }
       }
     });
+    this._glbExhaustMats = exhaustMats;
 
     // Fallback radial explode vectors for meshes if GLTF extras omitted explode arrays
     if (explodeEntries.length === 0) {
@@ -301,10 +334,10 @@ export class Engine3DView {
     const isDiesel = p.fuelType === 'diesel';
     const isTwoStroke = Boolean(p.isTwoStroke);
 
-    // Trigger async load of the 202-part Blender GLB model for i4-sport (falls back seamlessly while loading!)
-    if (p.id === 'i4-sport' && window.location && window.location.protocol !== 'file:') {
+    // Load the 202-part NA Blender GLB model for stock i4-sport (only when no Turbo/Supercharger is bolted on — fixes #28!)
+    if (p.id === 'i4-sport' && !hw.hasTurbo && !hw.hasSuper && window.location && window.location.protocol !== 'file:') {
       const targetSig = this._signature(physics);
-      this._loadR4Glb().then((gltf) => {
+      this._loadR4Glb(this.onLoadStatus).then((gltf) => {
         if (gltf && this.engineSignature === targetSig && !this.disposed) {
           this._activateR4Glb(gltf);
         }
@@ -744,6 +777,33 @@ export class Engine3DView {
           e.obj.position.addScaledVector(e.vec, this.explode * 0.45);
         }
       }
+      // Exhaust glow & block health tint on GLB model too (fixes #28!)
+      const egt = physics.exhaustTempC || 200;
+      if (this._glbExhaustMats && this._glbExhaustMats.length) {
+        const glow = Math.max(0, Math.min(1, (egt - 520) / 420));
+        for (const m of this._glbExhaustMats) {
+          if (m.emissive) {
+            m.emissive.setRGB(glow * 0.9, glow * 0.25, glow * 0.04);
+            m.emissiveIntensity = glow * 1.4;
+          }
+        }
+      }
+      if (g.blockMats && g.blockMats.length) {
+        const blkHp = physics.damageEnabled && physics.health ? physics.health.block : 100;
+        if (blkHp < 65) {
+          const tint = blkHp < 30 ? 0xef4444 : 0xf59e0b;
+          for (const m of g.blockMats) {
+            if (m.emissive) {
+              m.emissive.setHex(tint);
+              m.emissiveIntensity = blkHp < 30 ? 0.32 : 0.18;
+            }
+          }
+        } else {
+          for (const m of g.blockMats) {
+            if (m.emissive) m.emissiveIntensity = 0;
+          }
+        }
+      }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       return;
@@ -828,6 +888,14 @@ export class Engine3DView {
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  setClipping(enabled) {
+    if (!this.clipPlane) {
+      this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.15);
+    }
+    this.renderer.localClippingEnabled = Boolean(enabled);
+    this.renderer.clippingPlanes = enabled ? [this.clipPlane] : [];
   }
 
   setPartVisibility(partId, visible) {

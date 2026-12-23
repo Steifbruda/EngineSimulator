@@ -631,7 +631,12 @@
       }
 
       if (!this.obdHealthGrid) return;
-      this.obdHealthGrid.innerHTML = '';
+      // Update existing rows in-place so keyboard focus & text selection survive 50ms redraws (fixes #12!)
+      const existingRows = this.obdHealthGrid.querySelectorAll('.obd-part-row[data-subsys]');
+      const needRebuild = existingRows.length !== SUBSYSTEM_META.length;
+      if (needRebuild) {
+        this.obdHealthGrid.innerHTML = '';
+      }
       for (const meta of SUBSYSTEM_META) {
         const val = Math.round(h[meta.key] ?? 100);
         let dispName = meta.name;
@@ -653,33 +658,56 @@
         }
         const barColor = val < 35 ? '#ef4444' : val < 75 ? '#f59e0b' : '#22c55e';
 
-        const row = document.createElement('div');
-        row.className = 'obd-part-row';
-        row.innerHTML = `
-          <div class="obd-part-head">
-            <div>
-              <strong style="font-size:12px;">${dispName}</strong>
-              <div style="font-size:10.5px;color:#94a3b8;">Verbaut: ${partDesc}</div>
+        let row = needRebuild ? null : this.obdHealthGrid.querySelector(`.obd-part-row[data-subsys="${meta.key}"]`);
+        if (!row) {
+          row = document.createElement('div');
+          row.className = 'obd-part-row';
+          row.dataset.subsys = meta.key;
+          row.innerHTML = `
+            <div class="obd-part-head">
+              <div>
+                <strong class="obd-sub-name" style="font-size:12px;"></strong>
+                <div class="obd-sub-part" style="font-size:10.5px;color:#94a3b8;"></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong class="obd-sub-val" style="font-family:monospace;"></strong>
+                <button type="button" class="btn btn-secondary btn-sm obd-fix-btn" data-fix="${meta.key}">Reparieren</button>
+              </div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <strong style="font-family:monospace;color:${barColor};">${val} %</strong>
-              ${val < 100 ? `<button class="btn btn-secondary btn-sm" data-fix="${meta.key}">Reparieren</button>` : ''}
+            <div class="obd-health-bar">
+              <div class="obd-health-fill"></div>
             </div>
-          </div>
-          <div class="obd-health-bar">
-            <div class="obd-health-fill" style="width:${val}%;background:${barColor};"></div>
-          </div>
-        `;
-        const fixBtn = row.querySelector('[data-fix]');
-        if (fixBtn) {
-          fixBtn.addEventListener('click', () => {
-            p.repairSubsystem(fixBtn.dataset.fix);
-            p.obd.evaluate(p, 0.1);
-            this.renderAll();
-            if (this.callbacks.onStateChanged) this.callbacks.onStateChanged();
-          });
+          `;
+          const fixBtn = row.querySelector('[data-fix]');
+          if (fixBtn) {
+            fixBtn.addEventListener('click', () => {
+              p.repairSubsystem(fixBtn.dataset.fix);
+              p.obd.evaluate(p, 0.1);
+              this.renderAll();
+              if (this.callbacks.onStateChanged) this.callbacks.onStateChanged();
+            });
+          }
+          this.obdHealthGrid.appendChild(row);
         }
-        this.obdHealthGrid.appendChild(row);
+        const nameEl = row.querySelector('.obd-sub-name');
+        const partEl = row.querySelector('.obd-sub-part');
+        const valEl = row.querySelector('.obd-sub-val');
+        const fixBtn = row.querySelector('.obd-fix-btn');
+        const fillEl = row.querySelector('.obd-health-fill');
+        if (nameEl && nameEl.textContent !== dispName) nameEl.textContent = dispName;
+        const partTxt = `Verbaut: ${partDesc}`;
+        if (partEl && partEl.textContent !== partTxt) partEl.textContent = partTxt;
+        if (valEl) {
+          valEl.textContent = `${val} %`;
+          valEl.style.color = barColor;
+        }
+        if (fixBtn) {
+          fixBtn.style.display = val < 100 ? '' : 'none';
+        }
+        if (fillEl) {
+          fillEl.style.width = `${val}%`;
+          fillEl.style.background = barColor;
+        }
       }
     }
 

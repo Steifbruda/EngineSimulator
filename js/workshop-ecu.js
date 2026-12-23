@@ -175,6 +175,7 @@
       });
 
       this.ecuApplyPresetBtn.addEventListener('click', () => {
+        if (!confirm('Aktuelle ECU-Kennfelder und Strategien mit der gewählten Map überschreiben?')) return;
         this._applyEcuMacroPreset(this.ecuPresetSelect.value);
       });
 
@@ -212,19 +213,42 @@
             Array.isArray(m) &&
             m.length === 8 &&
             m.every((row) => Array.isArray(row) && row.length === 8 && row.every((v) => Number.isFinite(Number(v))));
+          const nestedKeys = ['antilag', 'overrun', 'launchControl', 'carb', 'diesel', 'twoStroke', 'rotary'];
+          let nextEcu = null;
           if (parsed.ecu && typeof parsed.ecu === 'object') {
             for (const mapKey of ['afrMap', 'ignMap', 'boostMap', 'auxMap', 'pedalMap']) {
               if (parsed.ecu[mapKey] !== undefined && !isValid8x8(parsed.ecu[mapKey])) {
                 throw new Error(`Kennfeld "${mapKey}" ist ungültig (erwartet 8×8 Zahlen).`);
               }
             }
+            // Deep-merge onto a cloned copy so invalid/null nested objects never corrupt live ECU (fixes #16!)
+            nextEcu = JSON.parse(JSON.stringify(this.physics.ecu));
+            for (const [k, v] of Object.entries(parsed.ecu)) {
+              if (nestedKeys.includes(k)) {
+                if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+                  throw new Error(`Ungültiges Steuergerät-Objekt "${k}" im Import.`);
+                }
+                nextEcu[k] = Object.assign({}, nextEcu[k] || {}, v);
+              } else if (v !== undefined) {
+                nextEcu[k] = v;
+              }
+            }
+            for (const nk of ['antilag', 'overrun', 'launchControl']) {
+              if (!nextEcu[nk] || typeof nextEcu[nk] !== 'object') {
+                throw new Error(`Erforderlicher Abschnitt "${nk}" fehlt.`);
+              }
+            }
           }
           if (parsed.parts && typeof parsed.parts === 'object') {
-            Object.assign(this.physics.parts, parsed.parts);
+            const safeParts = {};
+            for (const [slotId, optId] of Object.entries(parsed.parts)) {
+              if (typeof optId === 'string') safeParts[slotId] = optId;
+            }
+            Object.assign(this.physics.parts, safeParts);
             this.physics.recomputeHardwareStats();
           }
-          if (parsed.ecu && typeof parsed.ecu === 'object') {
-            Object.assign(this.physics.ecu, parsed.ecu);
+          if (nextEcu) {
+            this.physics.ecu = nextEcu;
           }
           this.renderAll();
           if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
@@ -855,13 +879,24 @@
       }
 
       // Warn if E85/Methanol is selected manually while still running a gasoline AFR map (fixes #35!)
+      let ecuFuelWarnText = '';
       if ((p.parts.fuelType === 'e85' || p.parts.fuelType === 'methanol') && p.ecu && p.ecu.afrMap) {
         const wotAfr = p.ecu.afrMap[7] ? p.ecu.afrMap[7][5] : 12.5;
-        if (wotAfr > (p.parts.fuelType === 'methanol' ? 7.5 : 10.6)) {
-          alerts.push({
-            type: 'warn',
-            text: `⚠ ${p.parts.fuelType.toUpperCase()} getankt, aber Ziel-AFR-Map steht noch auf Benzin (${wotAfr.toFixed(1)}) – bitte passende E85-Map laden oder AFR anpassen!`
-          });
+        if (p.parts.fuelType === 'methanol' && wotAfr > 7.5) {
+          ecuFuelWarnText = `⚠ METHANOL getankt, aber Ziel-AFR-Map steht noch auf ${wotAfr.toFixed(1)} (für Methanol ca. 4,5–6,4 AFR manuell anpassen)!`;
+          alerts.push({ type: 'warn', text: ecuFuelWarnText });
+        } else if (p.parts.fuelType === 'e85' && wotAfr > 10.6) {
+          ecuFuelWarnText = `⚠ E85 getankt, aber Ziel-AFR-Map steht noch auf Benzin (${wotAfr.toFixed(1)}) – bitte passende E85-Map laden oder AFR auf ~8,5–9,8 anpassen!`;
+          alerts.push({ type: 'warn', text: ecuFuelWarnText });
+        }
+      }
+      const ecuWarnEl = document.getElementById('ecuFuelWarnBanner');
+      if (ecuWarnEl) {
+        if (ecuFuelWarnText) {
+          ecuWarnEl.textContent = ecuFuelWarnText;
+          ecuWarnEl.style.display = 'block';
+        } else {
+          ecuWarnEl.style.display = 'none';
         }
       }
 
@@ -1049,10 +1084,47 @@
         });
       });
 
-      // Cell click, Shift-range, Ctrl-toggle & touch/mouse drag multi-selection (Pointer Events — fixes #26!)
+      // Cell click, Shift-range, Ctrl-toggle & touch/mouse drag multi-selection (Pointer Events — fixes #26 & #37!)
       this.ecuTableEl.querySelectorAll('.ecu-cell').forEach((td) => {
+        const rIdx = Number(td.dataset.r);
+        const cIdx = Number(td.dataset.c);
+        td.tabIndex = 0;
+        td.setAttribute('role', 'gridcell');
+        td.setAttribute('aria-label', `${rowAxis[rIdx]}${rowUnit}, ${ecu.rpmCols[cIdx]} U/min: ${map[rIdx][cIdx]}`);
+        td.addEventListener('keydown', (e) => {
+          const rCur = Number(td.dataset.r);
+          const cCur = Number(td.dataset.c);
+          let nr = rCur;
+          let nc = cCur;
+          if (e.key === 'ArrowUp') nr = Math.max(0, rCur - 1);
+          else if (e.key === 'ArrowDown') nr = Math.min(7, rCur + 1);
+          else if (e.key === 'ArrowLeft') nc = Math.max(0, cCur - 1);
+          else if (e.key === 'ArrowRight') nc = Math.min(7, cCur + 1);
+          else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this.selectedCells.clear();
+            this.selectedCells.add(`${rCur},${cCur}`);
+            this.selectedCell = { r: rCur, c: cCur };
+            this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
+            if (this.ecuCellInput) this.ecuCellInput.focus();
+            return;
+          } else return;
+          e.preventDefault();
+          const nextTd = this.ecuTableEl.querySelector(`.ecu-cell[data-r="${nr}"][data-c="${nc}"]`);
+          if (nextTd) {
+            this.selectedCells.clear();
+            this.selectedCells.add(`${nr},${nc}`);
+            this.selectedCell = { r: nr, c: nc };
+            this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
+            nextTd.focus();
+          }
+        });
+
         td.addEventListener('pointerdown', (e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (e.pointerType === 'touch' && td.releasePointerCapture) {
+            try { td.releasePointerCapture(e.pointerId); } catch (_err) {}
+          }
           e.preventDefault();
           const r = Number(td.dataset.r);
           const c = Number(td.dataset.c);

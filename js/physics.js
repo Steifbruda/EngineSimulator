@@ -197,29 +197,86 @@
       this._initialPresetSnapshot = JSON.parse(JSON.stringify(preset));
       // Auto-detect Auto / CVT shifting AFTER recomputeHardwareStats() (fixes #15)
       this.autoShift = this.hw && this.hw.transmission ? (this.hw.transmission.kind === 'auto' || this.hw.transmission.kind === 'cvt') : false;
-      // Clear per-engine E85 fuel restore state on engine switch (fixes #35)
+      // Clear per-engine E85 fuel restore & custom exhaust openness on engine switch (fixes #24 & #35)
       this._prevFuelBeforeE85 = null;
-      // Exact stock torque normalization using the preset's ACTUAL boost map at torquePeakRpm (fixes #9!)
+      this._userExhaustOpenness = null;
+      // Exact stock torque normalization via mini headless calibration so stock dyno matches peakTorqueNm (fixes #9!)
       this._stockTorqueScale = 1.0;
       const peakRpm = Math.max(500, this.preset.torquePeakRpm || 4000);
       const stockVeAtPeak = Math.min(1.24, this.computeVolumetricEfficiency(peakRpm));
-      const stockMaxB = Math.max(0, this.preset.maxBoostBar || 0);
-      let mapBoostAtPeak = 0;
-      if ((this.hw.hasTurbo || this.hw.hasSuper) && this.ecu && this.ecu.boostMap && stockMaxB > 0.02) {
-        const rpmCols = this.ecu.rpmCols || [800, 1800, 2800, 3800, 4800, 5800, 6800, 7800];
-        const thrIdx = 7; // WOT row
-        let ci = 0;
-        while (ci < rpmCols.length - 1 && rpmCols[ci + 1] < peakRpm) ci++;
-        mapBoostAtPeak = this.ecu.boostMap[thrIdx][ci] || stockMaxB * 0.85;
-      }
-      const effStockB = Math.max(0, Math.min(stockMaxB, mapBoostAtPeak) - (this.hw.intercoolerDropBar || 0));
-      const icBoostComp = stockMaxB > 0.05
-        ? Math.pow((1.0 + stockMaxB) / Math.max(0.5, 1.0 + effStockB), 0.92)
-        : 1.0;
-      const isDsl = this.preset.fuelType === 'diesel';
-      const dieselScaleComp = isDsl ? 1.06 : 1.0;
-      if (stockVeAtPeak > 0.25) {
-        this._stockTorqueScale = Math.max(0.65, Math.min(1.55, (1.0 / stockVeAtPeak) * icBoostComp * dieselScaleComp));
+      if (stockVeAtPeak > 0.25 && this.preset.peakTorqueNm > 0) {
+        const origDmg = this.damageEnabled;
+        this.damageEnabled = false;
+        const measureStockPeak = (scaleTry) => {
+          this._stockTorqueScale = scaleTry;
+          const prevIgn = this.ignitionOn;
+          const prevRpm = this.rpm;
+          const prevOmega = this.omega;
+          const prevThr = this.throttleInput;
+          const prevEffThr = this.effectiveThrottle;
+          const prevDyno = this.dynoSweep;
+          const prevMap = this.liveDynoMap;
+          const prevHist = this.dynoHistory;
+          const prevCool = this.coolantTempC;
+          const prevOil = this.oilTempC;
+          const prevEgt = this.exhaustTempC;
+          const prevIat = this.iatTempC;
+          const prevAng = this.crankAngleDeg;
+          this.liveDynoMap = new Map();
+          this.dynoHistory = [];
+          this._calibratingBase = true;
+          this.setIgnition(true);
+          this.rpm = this.preset.idleRpm;
+          this.omega = (this.preset.idleRpm * Math.PI) / 30;
+          this.throttleInput = 1.0;
+          this.startDynoSweep();
+          let s = 0;
+          while (this.dynoSweep.active && s < 900) {
+            this.step(0.03);
+            s++;
+          }
+          this._calibratingBase = false;
+          let pk = 0;
+          for (const pt of this.getDynoCurve()) {
+            if (pt.torqueNm > pk) pk = pt.torqueNm;
+          }
+          this.ignitionOn = prevIgn;
+          this.rpm = prevRpm;
+          this.omega = prevOmega;
+          this.throttleInput = prevThr;
+          this.effectiveThrottle = prevEffThr;
+          this.dynoSweep = prevDyno;
+          this.liveDynoMap = prevMap;
+          this.dynoHistory = prevHist;
+          this.coolantTempC = prevCool;
+          this.oilTempC = prevOil;
+          this.exhaustTempC = prevEgt;
+          this.iatTempC = prevIat;
+          this.crankAngleDeg = prevAng;
+          this.boostBar = 0;
+          this.manifoldPressureBar = 1.0;
+          this.torqueNm = 0;
+          this.powerPs = 0;
+          this.powerKw = 0;
+          this.knockLevel = 0;
+          this.knockCount = 0;
+          this.limiterCutActive = false;
+          this.bovPulse = 0;
+          this.backfirePulse = 0;
+          this.exhaustFlame = 0;
+          this.afr = this.hw.stoichAfr || 14.7;
+          if (this.obd) this.obd.resetAll();
+          return pk;
+        };
+        const baseSeed = Math.max(0.65, Math.min(1.55, 1.0 / stockVeAtPeak));
+        const pk1 = measureStockPeak(baseSeed);
+        if (pk1 > 1) {
+          const refined = Math.max(0.55, Math.min(1.75, baseSeed * (this.preset.peakTorqueNm / pk1)));
+          this._stockTorqueScale = refined;
+        } else {
+          this._stockTorqueScale = baseSeed;
+        }
+        this.damageEnabled = origDmg;
       }
     }
 
@@ -231,9 +288,9 @@
       this.parts[slotId] = optionId;
       this.recomputeHardwareStats();
 
-      // Only reset component health when actually swapping to a DIFFERENT part (fixes #23)
+      // Only reset component health when actually swapping to a DIFFERENT part (fixes #23 — head gasket swap must NOT unseize block!)
       if (partChanged) {
-        if (slotId === 'pistonsRods' || slotId === 'compression' || slotId === 'blockMaterial' || slotId === 'rotarySeals') this.health.block = 100;
+        if (slotId === 'pistonsRods' || slotId === 'blockMaterial' || slotId === 'rotarySeals') this.health.block = 100;
         else if (slotId === 'valvesprings' || slotId === 'camshaft' || slotId === 'headValvetrain' || slotId === 'vvlSystem' || slotId === 'twoStrokePorting' || slotId === 'rotaryPorting') this.health.valvetrain = 100;
         else if (slotId === 'turboCharger' || slotId === 'superCharger' || slotId === 'intercooler' || slotId === 'wastegate') this.health.turbo = 100;
         else if (slotId === 'injectors' || slotId === 'fuelPump' || slotId === 'fuelRegulator' || slotId === 'carbSystem' || slotId === 'twoStrokeCarb' || slotId === 'dieselPump') this.health.fuelSystem = 100;
@@ -242,6 +299,9 @@
         else if (slotId === 'downpipe') this.health.catalyst = 100;
         else if (slotId === 'clutch' || slotId === 'transmission') this.health.clutch = 100;
         if (this.health.block > 0) this.engineSeized = false;
+        if (slotId === 'downpipe' || slotId === 'midpipe' || slotId === 'muffler' || slotId === 'twoStrokePipe' || slotId === 'twoStrokeSilencer') {
+          this._userExhaustOpenness = null;
+        }
       }
 
       if (slotId === 'carbSystem' || slotId === 'twoStrokeCarb') {
@@ -464,8 +524,15 @@
         coolRate: cool ? cool.coolRate : 1.0,
         oilCoolMarginC: !is2T && oil ? oil.oilCoolMarginC : 0,
         oilFrictionBonus: (!is2T && oil ? oil.frictionBonus : 0) + (blk ? blk.frictionMod : 0),
-        exhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + (is2T ? (tsPipe ? tsPipe.openness * 0.65 : 0) + (tsSil ? tsSil.openness : 0) : dp.openness + mid.openness + muf.openness))),
         baseExhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + (is2T ? (tsPipe ? tsPipe.openness * 0.65 : 0) + (tsSil ? tsSil.openness : 0) : dp.openness + mid.openness + muf.openness))),
+        exhaustOpenness: (() => {
+          const baseO = Math.min(1.0, Math.max(0.2, 0.35 + (is2T ? (tsPipe ? tsPipe.openness * 0.65 : 0) + (tsSil ? tsSil.openness : 0) : dp.openness + mid.openness + muf.openness)));
+          if (typeof this._userExhaustOpenness === 'number' && Number.isFinite(this._userExhaustOpenness)) {
+            const minO = Math.max(0.2, baseO - 0.25);
+            return Math.min(1.0, Math.max(minO, this._userExhaustOpenness));
+          }
+          return baseO;
+        })(),
         exhaustBass: Math.min(1.1, Math.max(0.35, p.soundProfile.bassGain + (is2T ? (tsSil ? tsSil.bassDelta : 0) : mid.bassDelta + muf.bassDelta))),
         exhaustRasp: Math.min(1.1, Math.max(0.2, p.soundProfile.rasp + (is2T ? 0.14 : hdr.raspDelta) + air.itbRasp * 0.5)),
         crackleScale: is2T ? (tsPipe ? tsPipe.crackleScale : 1.0) * (tsSil ? tsSil.crackleScale : 1.0) : dp.crackleScale * muf.crackleScale,
@@ -1336,7 +1403,9 @@
       const curCr = Math.max(6.0, hw.compressionRatio || refCr);
       const etaStock = 1.0 - Math.pow(refCr, -0.3);
       const etaCur = 1.0 - Math.pow(curCr, -0.3);
-      const crPowerMult = Math.max(0.75, Math.min(1.22, etaCur / Math.max(0.1, etaStock)));
+      const crPowerMult = this._calibratingBase
+        ? 1.0
+        : Math.max(0.75, Math.min(1.22, etaCur / Math.max(0.1, etaStock)));
 
       // Physical density-based boost scaling normalized to the engine's REAL stock boost pressure.
       // At stock boost (boostBar === p.maxBoostBar), ratio is strictly 1.00 (no phantom power bonus!).

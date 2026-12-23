@@ -689,7 +689,6 @@
         } else {
           d.crankThrowsDeg = throws;
         }
-        d.crankThrowsDeg = throws;
       }
       d.bankIndices = banks;
     }
@@ -713,6 +712,7 @@
       const d = this._clonePreset(this.draft);
       d.description = `${d.cylinders}-Zylinder Custom-Motor (${EngineSim.getPresetDisplacementLiters(d).toFixed(2)} L)`;
       d.maxRpm = Math.max(d.redlineRpm + 500, d.maxRpm || d.redlineRpm + 500);
+      d.isCustom = true;
       return d;
     }
 
@@ -970,37 +970,31 @@
 
     _renderSummary(dispL, dispCc) {
       const d = this.draft;
-      // Estimate peak PS accurately via headless EnginePhysics sampling across RPM band (fixes #11!)
+      // Estimate peak PS accurately via headless EnginePhysics Dyno sweep (fixes #11!)
       let estPs = 0;
       if (EngineSim.EnginePhysics) {
         try {
-          const tmpPhys = new EngineSim.EnginePhysics(this.buildPresetCopy());
-          tmpPhys.setIgnition(true);
+          const built = this.buildPresetCopy();
+          // Preserve stock reference when previewing an existing non-custom preset template
+          const orig = EngineSim.PRESETS.find((x) => x.id === this.draft.id);
+          if (orig && !orig.isCustom && Math.abs((orig.compressionRatio || 10) - (this.draft.compressionRatio || 10)) < 0.05) {
+            built.isCustom = false;
+          }
+          const tmpPhys = new EngineSim.EnginePhysics(built);
           tmpPhys.damageEnabled = false;
+          tmpPhys.setIgnition(true);
+          tmpPhys.rpm = built.idleRpm;
+          tmpPhys.omega = (built.idleRpm * Math.PI) / 30;
           tmpPhys.throttleInput = 1.0;
-          tmpPhys.effectiveThrottle = 1.0;
-          const startRpm = Math.max(d.idleRpm + 200, Math.round(d.torquePeakRpm * 0.7));
-          const stepRpm = Math.max(150, Math.round((d.redlineRpm - startRpm) / 14));
-          for (let rpm = startRpm; rpm <= d.redlineRpm; rpm += stepRpm) {
-            tmpPhys.rpm = rpm;
-            tmpPhys.omega = (rpm * Math.PI) / 30;
-            tmpPhys.boostBar = tmpPhys.hw.hasTurbo || tmpPhys.hw.hasSuper ? Math.max(0, d.maxBoostBar || 0) : 0;
-            tmpPhys.manifoldPressureBar = 1.0 + tmpPhys.boostBar;
-            const ve = tmpPhys.computeVolumetricEfficiency(rpm) * (tmpPhys._stockTorqueScale || 1.0);
-            const disp = Math.max(0.05, EngineSim.getPresetDisplacementLiters(d));
-            const cyc = d.type === 'rotary' || d.isTwoStroke ? 1.0 : 0.5;
-            const barToNm = (cyc * disp * 100) / (2 * Math.PI);
-            const isD = d.fuelType === 'diesel';
-            const fScale = d.isTwoStroke ? 0.55 : 1.0;
-            const rn = Math.min(1.25, rpm / Math.max(1000, d.redlineRpm));
-            const fricBar = ((isD ? 1.15 : 0.85) + rn * 0.95 + rn * rn * 0.45) * fScale;
-            const refFric = ((isD ? 1.15 : 0.85) + (d.torquePeakRpm / Math.max(1000, d.redlineRpm)) * 0.95) * fScale;
-            const stockImep = d.peakTorqueNm / barToNm + refFric;
-            const dslComp = isD ? 0.85 : 1.0;
-            const imep = stockImep * Math.min(1.24, ve) * dslComp;
-            const tNm = Math.max(0, (imep - fricBar) * barToNm);
-            const ps = (tNm * rpm) / 7023.5;
-            if (ps > estPs) estPs = ps;
+          tmpPhys.startDynoSweep();
+          let steps = 0;
+          while (tmpPhys.dynoSweep.active && steps < 1200) {
+            tmpPhys.step(0.025);
+            steps++;
+          }
+          const curve = tmpPhys.getDynoCurve();
+          for (const pt of curve) {
+            if (pt.powerPs > estPs) estPs = pt.powerPs;
           }
           estPs = Math.round(estPs);
         } catch (_err) {

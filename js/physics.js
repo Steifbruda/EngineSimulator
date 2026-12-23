@@ -1430,11 +1430,11 @@
       let aeroCdA = 0.42;
       let rollingResN = 150;
       if (bmepDispL <= 0.08) {
-        // 50cc Moped + Rider
+        // 50cc Moped + upright Rider (realistic Cd*A ~0.34 caps top speed around ~90 km/h)
         wheelRadius = 0.24;
         vehicleMass = 145;
-        aeroCdA = 0.16;
-        rollingResN = 28;
+        aeroCdA = 0.34;
+        rollingResN = 32;
       } else if (bmepDispL <= 0.32) {
         // 125cc-250cc Kart / MX / 2T + Rider
         wheelRadius = 0.27;
@@ -1481,14 +1481,28 @@
         loadTorque = this.tuning.dynoBrakeLoad * p.peakTorqueNm * 1.35 * Math.min(1, this.rpm / 1500);
       }
 
+      // Radial aircraft engines drive a propeller (cubic/quadratic aerodynamic load), NOT a car (fixes #22!)
+      const isPropeller = p.type === 'radial';
+      const tireMu = isPropeller ? 0 : bmepDispL <= 0.32 ? 0.90 : bmepDispL >= 9.0 && isDiesel ? 0.78 : p.id === 'w16-80-quad' ? 1.25 : 1.02;
+      const maxTractionN = vehicleMass * 9.81 * tireMu;
+
       // Launch Control only disengages clutch in 1st gear below ~10 km/h (fixes #27)
       const launchDisengage = ecu.launchControl.enabled && ecu.launchControl.activeHold && this.gear <= 1 && this.vehicleSpeedKmh < 10;
       const drivingConnected =
+        !isPropeller &&
         this.gear > 0 &&
         !this.dynoSweep.active &&
         !this.shiftState.active &&
         this.clutchPedal < 0.7 &&
         !launchDisengage;
+
+      if (isPropeller && !this.dynoSweep.active) {
+        const refOmega = (p.redlineRpm * Math.PI) / 30;
+        const propK = (p.peakTorqueNm * 0.92) / Math.max(1, refOmega * refOmega);
+        loadTorque = Math.max(loadTorque, propK * this.omega * this.omega);
+        this.vehicleSpeedMs = 0;
+        this.vehicleSpeedKmh = 0;
+      }
 
       if (drivingConnected) {
         // Compute gear ratio (CVT varies continuously)
@@ -1515,7 +1529,8 @@
           const targetOmegaEq = wheelOmega * totalRatio;
           const kConv = 0.14 * stallProgress * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-250, Math.min(950, (this.omega - targetOmegaEq) * kConv));
-          const wheelForce = ((clutchTorque * mult * totalRatio) / wheelRadius);
+          const rawWheelForce = ((clutchTorque * mult * totalRatio) / wheelRadius);
+          const wheelForce = Math.max(-maxTractionN, Math.min(maxTractionN, rawWheelForce));
           const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
         } else {
@@ -1531,7 +1546,8 @@
           const kClutch = 0.36 * effClutch * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-maxTorqueCap, Math.min(maxTorqueCap, deltaOmega * kClutch));
 
-          const wheelForce = (clutchTorque * totalRatio) / wheelRadius;
+          const rawWheelForce = (clutchTorque * totalRatio) / wheelRadius;
+          const wheelForce = Math.max(-maxTractionN, Math.min(maxTractionN, rawWheelForce));
           const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
         }

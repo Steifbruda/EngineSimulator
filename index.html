@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261224m" />
+  <link rel="stylesheet" href="styles.css?v=20261224n" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,6 +24,7 @@
         <button data-view="workshop" role="tab" aria-selected="false" class="nav-tab">🛠️ Werkstatt (Teilebau)</button>
         <button data-view="ecu" role="tab" aria-selected="false" class="nav-tab">💻 Steuergerät (ECU)</button>
         <button data-view="obd" id="navTabObd" role="tab" aria-selected="false" class="nav-tab">🔌 OBD-II Diagnose <span id="obdMilBadge" class="obd-mil-badge" style="display:none;">0</span></button>
+        <button data-view="drive3d" id="navTabDrive3D" role="tab" aria-selected="false" class="nav-tab">🏁 3D-Testfahrt</button>
       </nav>
 
       <div class="topbar-actions">
@@ -996,6 +997,65 @@
         <aside class="dock-preview-host" id="obdPreviewHost">
           <div id="obdPreviewMount" class="cutaway-host"></div>
         </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 6: 3D TEST DRIVE -->
+    <section id="viewDrive3D" class="view-section drive3d-layout">
+      <div class="drive3d-stage">
+        <canvas id="drive3dCanvas" role="img" aria-label="Interaktive 3D-Testfahrt"></canvas>
+
+        <!-- Top-left live HUD -->
+        <div class="drive3d-hud drive3d-hud-tl">
+          <div class="d3-speed"><span id="d3SpeedVal">0</span><small>km/h</small></div>
+          <div class="d3-row">
+            <span>Gang: <strong id="d3GearVal">N</strong></span>
+            <span>RPM: <strong id="d3RpmVal">0</strong></span>
+            <span>Boost: <strong id="d3BoostVal">0.00 bar</strong></span>
+          </div>
+          <div class="d3-row">
+            <span>Distanz: <strong id="d3DistVal">0 m</strong></span>
+          </div>
+        </div>
+
+        <!-- Top-right acceleration timers -->
+        <div class="drive3d-hud drive3d-hud-tr">
+          <div class="d3-timer-grid">
+            <div><span>0–100 km/h</span><strong id="d3T0100">—</strong></div>
+            <div><span>100–200 km/h</span><strong id="d3T100200">—</strong></div>
+            <div><span>¼-Meile</span><strong id="d3TQuarter">—</strong></div>
+            <div><span>Trap Speed</span><strong id="d3Trap">—</strong></div>
+          </div>
+        </div>
+
+        <!-- Top-center camera & hood controls -->
+        <div class="drive3d-hud drive3d-hud-tc">
+          <div class="segmented" id="d3CamBtns">
+            <button type="button" data-cam="chase" class="seg-btn active">Verfolger</button>
+            <button type="button" data-cam="hood" class="seg-btn">Haube</button>
+            <button type="button" data-cam="cockpit" class="seg-btn">Cockpit</button>
+            <button type="button" data-cam="orbit" class="seg-btn">Frei</button>
+          </div>
+          <button type="button" id="btnD3Hood" class="btn btn-secondary btn-sm">Motorhaube</button>
+          <button type="button" id="btnD3Reset" class="btn btn-ghost btn-sm">↺ Start</button>
+        </div>
+
+        <!-- Bottom touch/mouse controls -->
+        <div class="drive3d-controls">
+          <div class="d3-pad">
+            <button type="button" id="btnD3Left" class="btn btn-secondary">◀ A</button>
+            <button type="button" id="btnD3Right" class="btn btn-secondary">D ▶</button>
+          </div>
+          <div class="d3-pad">
+            <button type="button" id="btnD3Down" class="btn btn-secondary">Gang - [Q]</button>
+            <button type="button" id="btnD3Up" class="btn btn-secondary">Gang + [R]</button>
+          </div>
+          <div class="d3-pad">
+            <button type="button" id="btnD3Launch" class="btn btn-launch">🚀 Launch [L]</button>
+            <button type="button" id="btnD3Brake" class="btn btn-secondary">Bremse [S]</button>
+            <button type="button" id="btnD3Gas" class="btn btn-rev">GAS [W]</button>
+          </div>
+        </div>
       </div>
     </section>
 

@@ -1,0 +1,46 @@
+name: Ergonomie & Barrierefreiheit
+description: Probleme bei Tastaturbedienung, Kontrast, Lesbarkeit, Mobil-Layout oder Screenreader melden
+labels: ["accessibility"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Kategorie
+      options:
+        - Tastaturbedienung & Fokus
+        - Kontrast & Farben
+        - Schriftgröße, Skalierung & Zoom
+        - Mobil / Responsive Layout
+        - Screenreader, ARIA & Beschriftungen
+        - Animationen & Audio
+        - Verständlichkeit & Fehlerrobustheit
+    validations:
+      required: true
+
+  - type: dropdown
+    id: view
+    attributes:
+      label: Betroffene Ansicht
+      options:
+        - Alle Ansichten / Global
+        - Cockpit & Prüfstand
+        - Motorenbauer
+        - Werkstatt (Teilebau)
+        - Steuergerät (ECU)
+        - OBD-II Diagnose
+    validations:
+      required: true
+
+  - type: textarea
+    id: finding
+    attributes:
+      label: Befund & Reproduktion
+      description: Welches Element ist betroffen? Gern mit Viewport-Größe (z. B. 390 px oder 1280×800), Zoomstufe oder Kontrastwert.
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Vorschlag zur Verbesserung (optional)
+      description: Wie sollte das Verhalten oder die Darstellung idealerweise aussehen?

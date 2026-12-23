@@ -453,9 +453,10 @@
         const maxDisp = formatDispBadge(EngineSim.getPresetDisplacementLiters(items[items.length - 1]));
         const rangeTxt = items.length > 1 ? `${minDisp} – ${maxDisp}` : minDisp;
 
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
         const groupHeader = document.createElement('div');
         groupHeader.className = 'preset-group-header';
-        groupHeader.innerHTML = `<span>${cat}</span><span class="preset-group-range">${rangeTxt}</span>`;
+        groupHeader.innerHTML = `<span>${esc(cat)}</span><span class="preset-group-range">${esc(rangeTxt)}</span>`;
         presetListEl.appendChild(groupHeader);
 
         for (const p of items) {
@@ -468,13 +469,13 @@
           const delHtml = p.isCustom ? '<span class="preset-del" title="Eigenen Motor löschen">✕</span>' : '';
           btn.innerHTML = `
             <div class="preset-top">
-              <span class="preset-name">${p.name}</span>
+              <span class="preset-name">${esc(p.name)}</span>
               <span style="display:flex;align-items:center;gap:4px;">
-                <span class="preset-cat">${formatDispBadge(dispL)}</span>
+                <span class="preset-cat">${esc(formatDispBadge(dispL))}</span>
                 ${delHtml}
               </span>
             </div>
-            <div class="preset-meta">${cylText} ${strokeTag} • ${aspText} • Max ${p.redlineRpm} U/min</div>
+            <div class="preset-meta">${esc(cylText)} ${esc(strokeTag)} • ${esc(aspText)} • Max ${Number(p.redlineRpm) || 0} U/min</div>
           `;
           btn.addEventListener('click', (e) => {
             if (e.target.closest('.preset-del')) {
@@ -597,8 +598,9 @@
         tuneBoostVal.textContent = 'Kein Lader verbaut';
       }
 
-      // 3. Exhaust openness constrained by installed muffler/downpipe
-      const minExhaustPct = Math.round(Math.max(20, (hw.exhaustOpenness - 0.25) * 100));
+      // 3. Exhaust openness constrained by hardware baseExhaustOpenness (fixes #24 drift!)
+      const baseExh = hw.baseExhaustOpenness !== undefined ? hw.baseExhaustOpenness : hw.exhaustOpenness;
+      const minExhaustPct = Math.round(Math.max(20, (baseExh - 0.25) * 100));
       tuneExhaust.min = minExhaustPct;
       tuneExhaust.max = 100;
       const curExhPct = Math.max(minExhaustPct, Math.round(hw.exhaustOpenness * 100));
@@ -975,11 +977,15 @@
     });
 
     btnResetTuning.addEventListener('click', () => {
-      const orig = presets.find((x) => x.id === physics.preset.id) || presets[0];
+      // Restore initial snapshot (keeps unsaved custom engines!) and preserve running state (fixes #18)
+      const wasRunning = physics.ignitionOn && physics.rpm > 350;
+      const orig = physics._initialPresetSnapshot || presets.find((x) => x.id === physics.preset.id) || presets[0];
       physics.loadPreset(orig);
-      physics.setIgnition(true);
-      physics.rpm = physics.preset.idleRpm;
-      physics.omega = (physics.preset.idleRpm * Math.PI) / 30;
+      if (wasRunning) {
+        physics.setIgnition(true);
+        physics.rpm = physics.preset.idleRpm;
+        physics.omega = (physics.preset.idleRpm * Math.PI) / 30;
+      }
       renderSpecs();
       renderInstalledPartsList();
       syncTuningUI();
@@ -987,10 +993,40 @@
       populateQuickTransSelect();
       syncTransmissionUI();
       workshopEcu.renderAll();
+      updateIgnitionUI();
     });
 
-    // Keyboard shortcuts
+    // Release all held inputs on blur / visibilitychange / touchcancel (fixes #13)
+    const releaseAllHolds = () => {
+      revHoldActive = false;
+      launchHoldActive = false;
+      setBrakeHold(false);
+      setClutchHold(false);
+      physics.throttleInput = 0;
+    };
+    window.addEventListener('blur', releaseAllHolds);
+    window.addEventListener('touchcancel', releaseAllHolds);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        releaseAllHolds();
+        if (audio && !audio.muted) audio.setMuted(true);
+      } else if (audio && !btnMute.classList.contains('muted')) {
+        audio.setMuted(false);
+      }
+    });
+
+    // Track pointer-down state inside OBD view so 50ms refresh never swallows Repair clicks (fixes #12)
+    let obdPointerDown = false;
+    const viewObdEl = document.getElementById('viewObd');
+    if (viewObdEl) {
+      viewObdEl.addEventListener('pointerdown', () => { obdPointerDown = true; });
+      window.addEventListener('pointerup', () => { obdPointerDown = false; });
+      window.addEventListener('pointercancel', () => { obdPointerDown = false; });
+    }
+
+    // Keyboard shortcuts (ignore Ctrl/Meta/Alt combos so Strg+R etc. work normally — fixes #14!)
     window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
       if (e.target.tagName === 'SELECT') return;
       const key = e.key.toLowerCase();
@@ -1079,7 +1115,9 @@
     let uiTick = 0;
 
     function frame(now) {
-      const dt = (now - lastTime) / 1000;
+      // Schedule next frame FIRST so a single error never freezes the whole app (fixes #16!)
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
       const targetPedal = revHoldActive || launchHoldActive ? 1.0 : baseThrottle;
@@ -1095,8 +1133,12 @@
         sliderThrottle.value = Math.round(physics.effectiveThrottle * 100);
       }
 
-      physics.step(dt);
-      audio.syncFromPhysics(physics);
+      try {
+        physics.step(dt);
+        audio.syncFromPhysics(physics);
+      } catch (_err) {
+        // Keep animation loop alive even after bad imported data
+      }
 
       if (activeView === 'cockpit') {
         cutawayRenderer.render(physics);
@@ -1195,13 +1237,12 @@
         } else if (activeView === 'workshop') {
           workshopEcu.renderBuildHealth();
         } else if (activeView === 'obd' && obdController) {
-          obdController.updateLive();
+          // Do not destroy DOM while user is clicking a Repair button (fixes #12!)
+          if (!obdPointerDown) obdController.updateLive();
         } else if (obdController) {
           obdController.syncMilBadges();
         }
       }
-
-      requestAnimationFrame(frame);
     }
 
     requestAnimationFrame(frame);

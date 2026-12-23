@@ -155,7 +155,10 @@
       if (this.ecuSelectAllBtn) {
         this.ecuSelectAllBtn.addEventListener('click', () => this._selectAllCells());
       }
-      window.addEventListener('mouseup', () => {
+      window.addEventListener('pointerup', () => {
+        this._isDraggingCells = false;
+      });
+      window.addEventListener('pointercancel', () => {
         this._isDraggingCells = false;
       });
 
@@ -1015,10 +1018,10 @@
         });
       });
 
-      // Cell click, Shift-range, Ctrl-toggle & click-drag multi-selection
+      // Cell click, Shift-range, Ctrl-toggle & touch/mouse drag multi-selection (Pointer Events — fixes #26!)
       this.ecuTableEl.querySelectorAll('.ecu-cell').forEach((td) => {
-        td.addEventListener('mousedown', (e) => {
-          if (e.button !== 0) return;
+        td.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
           e.preventDefault();
           const r = Number(td.dataset.r);
           const c = Number(td.dataset.c);
@@ -1054,7 +1057,7 @@
           this._updateSelectionUI(map, rowAxis, rowUnit, ecu, family, auxKind, hasBooster);
         });
 
-        td.addEventListener('mouseenter', () => {
+        td.addEventListener('pointerenter', () => {
           if (!this._isDraggingCells || !this._dragAnchor) return;
           const r = Number(td.dataset.r);
           const c = Number(td.dataset.c);
@@ -1190,12 +1193,14 @@
         }
       };
 
-      // Reset base tables first cleanly
+      // Reset FULL ECU state cleanly from defaults before applying any macro preset (fixes #19!)
+      Object.assign(ecu, JSON.parse(JSON.stringify(fresh)));
       ecu.afrMap = fresh.afrMap.map((row) => row.slice());
       ecu.ignMap = fresh.ignMap.map((row) => row.slice());
       ecu.auxMap = fresh.auxMap.map((row) => row.slice());
       ecu.pedalMap = fresh.pedalMap.map((row) => row.slice());
       ecu.revLimiterRpm = p.preset.redlineRpm;
+      ecu.idleRpm = p.preset.idleRpm;
       p.tuning.redlineRpm = ecu.revLimiterRpm;
       ecu.calibrationGain = 1.0;
       ecu.overboostAllow = 0.0;

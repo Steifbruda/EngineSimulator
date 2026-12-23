@@ -539,11 +539,68 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
-          if (parsed && parsed.cylinders && parsed.boreMm && parsed.strokeMm) {
-            this.loadFromPreset(parsed);
+          if (!parsed || typeof parsed !== 'object') {
+            throw new Error('Ungültige JSON-Struktur');
           }
-        } catch (_err) {
-          // Ignore malformed JSON
+          const cyls = Math.max(1, Math.min(16, Math.round(Number(parsed.cylinders) || 0)));
+          const bore = Number(parsed.boreMm);
+          const stroke = Number(parsed.strokeMm);
+          if (!cyls || !(bore > 10) || !(stroke > 10)) {
+            throw new Error('Pflichtfelder fehlen (cylinders, boreMm, strokeMm)');
+          }
+          // Sanitize text fields & fill missing defaults safely (fixes #16 & #17!)
+          const safeType = ['inline', 'v', 'boxer', 'radial', 'rotary'].includes(parsed.type) ? parsed.type : 'inline';
+          const cycleDeg = safeType === 'rotary' || parsed.isTwoStroke ? 360 : 720;
+          const sanitized = Object.assign({
+            id: `custom-${Date.now()}`,
+            category: 'Eigene Motoren',
+            description: 'Importierter Custom-Motor',
+            bankAngleDeg: safeType === 'v' ? 90 : safeType === 'boxer' ? 180 : 0,
+            rodLengthMm: Math.round(stroke * 1.65),
+            compressionRatio: 10.5,
+            idleRpm: 850,
+            redlineRpm: 7000,
+            maxRpm: 7500,
+            flywheelInertia: 0.2,
+            peakTorqueNm: Math.max(10, Math.round((Math.PI / 4) * bore * bore * stroke * cyls / 10000)),
+            torquePeakRpm: 4500,
+            camOverlap: 0.3,
+            fuelType: 'gasoline',
+            aspiration: 'na',
+            maxBoostBar: 0.0
+          }, parsed, {
+            name: String(parsed.name || 'Importierter Motor').slice(0, 48),
+            shortName: String(parsed.shortName || parsed.name || 'Custom').slice(0, 20),
+            category: String(parsed.category || 'Eigene Motoren').slice(0, 28),
+            type: safeType,
+            cylinders: cyls,
+            boreMm: bore,
+            strokeMm: stroke,
+            firingOffsetsDeg: Array.isArray(parsed.firingOffsetsDeg) && parsed.firingOffsetsDeg.length === cyls
+              ? parsed.firingOffsetsDeg.map(Number)
+              : Array.from({ length: cyls }, (_, i) => (i * cycleDeg) / cyls),
+            crankThrowsDeg: Array.isArray(parsed.crankThrowsDeg) && parsed.crankThrowsDeg.length === cyls
+              ? parsed.crankThrowsDeg.map(Number)
+              : Array.from({ length: cyls }, (_, i) => (i * 360) / cyls),
+            bankIndices: Array.isArray(parsed.bankIndices) && parsed.bankIndices.length === cyls
+              ? parsed.bankIndices.map(Number)
+              : new Array(cyls).fill(0),
+            bankPhaseOffsetMs: Array.isArray(parsed.bankPhaseOffsetMs) && parsed.bankPhaseOffsetMs.length >= 2
+              ? [Number(parsed.bankPhaseOffsetMs[0]) || 0, Number(parsed.bankPhaseOffsetMs[1]) || 0]
+              : [0, 0],
+            soundProfile: Object.assign({
+              exhaustResonanceHz: 135,
+              exhaustOpenness: 0.72,
+              bassGain: 0.75,
+              rasp: 0.55,
+              mechanicalNoise: 0.35,
+              crackleIntensity: 0.45,
+              turboWhistle: 0.0
+            }, parsed.soundProfile || {})
+          });
+          this.loadFromPreset(sanitized);
+        } catch (err) {
+          alert(`Motor-Import fehlgeschlagen: ${err && err.message ? err.message : 'Ungültige JSON-Datei'}`);
         } finally {
           this.importInput.value = '';
         }
@@ -844,19 +901,35 @@
 
     _renderSummary(dispL, dispCc) {
       const d = this.draft;
-      const estPs = Math.round(((d.peakTorqueNm * d.torquePeakRpm * Math.PI * 2) / 60000) * 1.35962 * 0.96);
+      // Estimate peak PS across the powerband (not just at torquePeakRpm — fixes #11!)
+      const peakPowerRpm = Math.max(d.torquePeakRpm * 1.12, d.redlineRpm * 0.88);
+      const tAtPeakPower = d.peakTorqueNm * (d.torquePeakRpm >= d.redlineRpm * 0.78 ? 0.94 : 0.83);
+      const estPs = Math.round((tAtPeakPower * peakPowerRpm) / 7023.5);
       const pistonSpeed = (2 * (d.strokeMm / 1000) * (d.redlineRpm / 60)).toFixed(1);
       const ratio = d.strokeMm / Math.max(1, d.boreMm);
       const charTxt = ratio < 0.94 ? 'Kurzhuber' : ratio > 1.06 ? 'Langhuber' : 'Quadratisch';
-      const rodRatio = ((d.strokeMm * 0.5) / Math.max(1, d.rodLengthMm)).toFixed(2);
+      const rodRatio = (d.rodLengthMm / Math.max(1, d.strokeMm)).toFixed(2);
       const cycleDeg = d.type === 'rotary' || d.isTwoStroke ? 360 : 720;
+
+      // Disable crossplane/flatplane options when cylinders !== 8 (fixes #25)
+      if (this.selCrankPattern) {
+        const is8 = Number(d.cylinders) === 8;
+        Array.from(this.selCrankPattern.options).forEach((opt) => {
+          if (opt.value === 'crossplane' || opt.value === 'flatplane') {
+            opt.disabled = !is8;
+          }
+        });
+        if (!is8 && (this.selCrankPattern.value === 'crossplane' || this.selCrankPattern.value === 'flatplane')) {
+          this.selCrankPattern.value = 'even';
+        }
+      }
 
       const rows = [
         ['Hubraum', `${dispL.toFixed(2)} L (${dispCc} cc)`],
         ['Geschätzte Leistung', `ca. ${estPs} PS`],
         ['Kolbengeschwindigkeit', `${pistonSpeed} m/s${Number(pistonSpeed) > 25 ? ' ⚠' : ''}`],
         ['Charakteristik', `${charTxt} (${ratio.toFixed(2)})`],
-        ['Pleuelverhältnis r/L', rodRatio],
+        ['Pleuelverhältnis L/S', rodRatio],
         ['Zündabstand (Ø)', `${Math.round(cycleDeg / d.cylinders)}°`]
       ];
       this.summaryGrid.innerHTML = rows

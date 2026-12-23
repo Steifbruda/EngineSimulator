@@ -652,22 +652,32 @@
           : preset.type === 'radial'
           ? 'carb_bendix'
           : 'efi',
-      injectors:
-        preset.id === 'single-450'
-          ? 'inj_120'
-          : isHeavy
-          ? 'inj_1200'
-          : preset.peakTorqueNm > 500
-          ? 'inj_550'
-          : 'inj_330',
-      fuelPump:
-        preset.id === 'single-450'
-          ? 'pump_60'
-          : isHeavy
-          ? 'pump_450'
-          : preset.peakTorqueNm > 500
-          ? 'pump_255'
-          : 'pump_180',
+      injectors: (() => {
+        if (preset.id === 'single-450') return 'inj_120';
+        if (isHeavy) return 'inj_1200';
+        // Power- & cylinder-count-based stock injector sizing with >= 25% headroom (fixes #4!)
+        const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
+        const bsfcMult = isDiesel ? 0.82 : preset.type === 'rotary' ? 1.28 : isTurbo ? 1.08 : 0.96;
+        const needPerCylCc = ((estStockPs * 6.4 * bsfcMult) / Math.max(1, preset.cylinders)) * 1.25;
+        if (needPerCylCc > 1050) return 'inj_1700';
+        if (needPerCylCc > 820) return 'inj_1200';
+        if (needPerCylCc > 620) return 'inj_1000';
+        if (needPerCylCc > 490) return 'inj_750';
+        if (needPerCylCc > 380) return 'inj_550';
+        if (needPerCylCc > 260) return 'inj_440';
+        return 'inj_330';
+      })(),
+      fuelPump: (() => {
+        if (preset.id === 'single-450') return 'pump_60';
+        if (isHeavy) return 'pump_450';
+        const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
+        const totalLph = (estStockPs * (isDiesel ? 0.32 : preset.type === 'rotary' ? 0.56 : 0.44)) * 1.25;
+        if (totalLph > 420) return 'pump_900';
+        if (totalLph > 290) return 'pump_450';
+        if (totalLph > 210) return 'pump_340';
+        if (totalLph > 155) return 'pump_255';
+        return 'pump_180';
+      })(),
       fuelType:
         isDiesel
           ? 'diesel_std'

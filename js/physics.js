@@ -107,6 +107,7 @@
       this.autoShift = false;
       this.cvtRatio = 2.85;
       this.shiftCutActive = false;
+      this._initialPresetSnapshot = null;
       this.shiftState = {
         active: false,
         timer: 0,
@@ -192,25 +193,32 @@
       this.dynoHistory = [];
       this._lastArchivedHash = '';
       this._pendingDynoArchive = false;
+      // Save deep snapshot for Reset on unsaved custom engines (fixes #18)
+      this._initialPresetSnapshot = JSON.parse(JSON.stringify(preset));
+      // Auto-detect Auto / CVT shifting AFTER recomputeHardwareStats() (fixes #15)
+      this.autoShift = this.hw && this.hw.transmission ? (this.hw.transmission.kind === 'auto' || this.hw.transmission.kind === 'cvt') : false;
     }
 
     /**
      * Equips a part in the given slot and adjusts ECU/tuning coherently.
      */
     equipPart(slotId, optionId) {
-      const prevForced = this.hw ? (this.hw.hasTurbo || this.hw.hasSuper) : false;
+      const partChanged = this.parts[slotId] !== optionId;
       this.parts[slotId] = optionId;
       this.recomputeHardwareStats();
 
-      if (slotId === 'pistonsRods' || slotId === 'compression' || slotId === 'blockMaterial' || slotId === 'rotarySeals') this.health.block = 100;
-      else if (slotId === 'valvesprings' || slotId === 'camshaft' || slotId === 'headValvetrain' || slotId === 'vvlSystem' || slotId === 'twoStrokePorting' || slotId === 'rotaryPorting') this.health.valvetrain = 100;
-      else if (slotId === 'turboCharger' || slotId === 'superCharger' || slotId === 'intercooler' || slotId === 'wastegate') this.health.turbo = 100;
-      else if (slotId === 'injectors' || slotId === 'fuelPump' || slotId === 'fuelRegulator' || slotId === 'carbSystem' || slotId === 'twoStrokeCarb' || slotId === 'dieselPump') this.health.fuelSystem = 100;
-      else if (slotId === 'ignitionSystem') this.health.ignition = 100;
-      else if (slotId === 'coolingSystem' || slotId === 'oilSystem') this.health.cooling = 100;
-      else if (slotId === 'downpipe') this.health.catalyst = 100;
-      else if (slotId === 'clutch' || slotId === 'transmission') this.health.clutch = 100;
-      if (this.health.block > 0) this.engineSeized = false;
+      // Only reset component health when actually swapping to a DIFFERENT part (fixes #23)
+      if (partChanged) {
+        if (slotId === 'pistonsRods' || slotId === 'compression' || slotId === 'blockMaterial' || slotId === 'rotarySeals') this.health.block = 100;
+        else if (slotId === 'valvesprings' || slotId === 'camshaft' || slotId === 'headValvetrain' || slotId === 'vvlSystem' || slotId === 'twoStrokePorting' || slotId === 'rotaryPorting') this.health.valvetrain = 100;
+        else if (slotId === 'turboCharger' || slotId === 'superCharger' || slotId === 'intercooler' || slotId === 'wastegate') this.health.turbo = 100;
+        else if (slotId === 'injectors' || slotId === 'fuelPump' || slotId === 'fuelRegulator' || slotId === 'carbSystem' || slotId === 'twoStrokeCarb' || slotId === 'dieselPump') this.health.fuelSystem = 100;
+        else if (slotId === 'ignitionSystem') this.health.ignition = 100;
+        else if (slotId === 'coolingSystem' || slotId === 'oilSystem') this.health.cooling = 100;
+        else if (slotId === 'downpipe') this.health.catalyst = 100;
+        else if (slotId === 'clutch' || slotId === 'transmission') this.health.clutch = 100;
+        if (this.health.block > 0) this.engineSeized = false;
+      }
 
       if (slotId === 'carbSystem' || slotId === 'twoStrokeCarb') {
         const cOpt = EngineSim.findPartOption(slotId, optionId);
@@ -400,7 +408,9 @@
           : isRotary && rPort
           ? Math.max(0.12, Math.min(0.88, rPort.camOverlap))
           : Math.max(0.08, Math.min(0.88, (p.camOverlap * 0.4 + cam.camOverlap * 0.7))),
+        // Never drop stock OHV presets below their own factory redline (fixes #21)
         safeRpmLimit: Math.max(
+          p.redlineRpm,
           3200,
           p.redlineRpm +
             (is4T ? vs.safeRpmBonus + (hd ? hd.rpmMod : 0) : 0) +
@@ -431,6 +441,7 @@
         oilCoolMarginC: !is2T && oil ? oil.oilCoolMarginC : 0,
         oilFrictionBonus: (!is2T && oil ? oil.frictionBonus : 0) + (blk ? blk.frictionMod : 0),
         exhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + (is2T ? (tsPipe ? tsPipe.openness * 0.65 : 0) + (tsSil ? tsSil.openness : 0) : dp.openness + mid.openness + muf.openness))),
+        baseExhaustOpenness: Math.min(1.0, Math.max(0.2, 0.35 + (is2T ? (tsPipe ? tsPipe.openness * 0.65 : 0) + (tsSil ? tsSil.openness : 0) : dp.openness + mid.openness + muf.openness))),
         exhaustBass: Math.min(1.1, Math.max(0.35, p.soundProfile.bassGain + (is2T ? (tsSil ? tsSil.bassDelta : 0) : mid.bassDelta + muf.bassDelta))),
         exhaustRasp: Math.min(1.1, Math.max(0.2, p.soundProfile.rasp + (is2T ? 0.14 : hdr.raspDelta) + air.itbRasp * 0.5)),
         crackleScale: is2T ? (tsPipe ? tsPipe.crackleScale : 1.0) * (tsSil ? tsSil.crackleScale : 1.0) : dp.crackleScale * muf.crackleScale,
@@ -496,6 +507,9 @@
       this.damageEnabled = Boolean(on);
       if (!this.damageEnabled) {
         this.engineSeized = false;
+      } else if (this.health && this.health.block <= 0) {
+        // Keep engineSeized consistent if toggled back ON with a ruined block (fixes #23)
+        this.engineSeized = true;
       }
     }
 
@@ -620,7 +634,13 @@
       this.liveDynoMap.clear();
       this.dynoSweep.active = true;
       this.dynoSweep.phase = 'spooling';
-      this.dynoSweep.targetRpm = Math.max(1600, Math.round(this.preset.idleRpm * 1.6));
+      // Start below torquePeakRpm for diesels/big turbos so boost builds cleanly (fixes #10)
+      const peakRpm = this.preset.torquePeakRpm || 3000;
+      this.dynoSweep.targetRpm = Math.max(
+        this.preset.idleRpm + 250,
+        Math.min(Math.round(this.preset.idleRpm * 1.45), Math.round(peakRpm * 0.72))
+      );
+      this.dynoSweep.spoolHoldTimer = (this.hw.hasTurbo || this.preset.fuelType === 'diesel') ? 1.25 : 0.25;
       this.dynoSweep.samples = [];
     }
 
@@ -789,6 +809,16 @@
           this.starterActive = false;
         }
       }
+      // Safety timeout: stop cranking after 8 s if fuel is off / engine doesn't start (fixes #27)
+      if (this.starterActive) {
+        this._starterRunSec = (this._starterRunSec || 0) + dt;
+        if (this._starterRunSec > 8.0) {
+          this.starterActive = false;
+          this._starterRunSec = 0;
+        }
+      } else {
+        this._starterRunSec = 0;
+      }
 
       // Advance active gear shift timer
       this.shiftCutActive = false;
@@ -805,10 +835,11 @@
           ) {
             this.shiftCutActive = true;
           }
-          // Soft-hold RPM during the shift pause so it never spikes into the rev limiter
+          // Soft-hold RPM AND omega during shift pause so it never spikes into the rev limiter (fixes #27)
           const shiftCap = Math.min(redline - 180, (this.shiftState.shiftStartRpm || redline) + 40);
           if (this.rpm > shiftCap) {
             this.rpm = shiftCap;
+            this.omega = (shiftCap * Math.PI) / 30;
           }
         }
         if (this.shiftState.timer >= this.shiftState.totalTime) {
@@ -1052,10 +1083,16 @@
         const wMain = Math.max(0, Math.min(1, (thr - 0.55) / 0.35));
         const wNeedle = Math.max(0, 1 - wPilot - wMain);
 
-        // Ideal pilotJet ~45 @ 1.5 turns -> 13.8 AFR; ideal mainJet scales with venturiMm (~138 * venturiRatio)
-        const pilotAfr = 14.2 - (c.pilotJet - 45) * 0.14 - (c.mixtureTurns - 1.5) * 1.15;
-        const needleAfr = 13.4 - (c.needleClip - 3) * 0.75 - (c.mainJet - 138 * venturiRatio) * 0.03;
-        const mainAfr = 12.6 - (c.mainJet - 138 * venturiRatio) * 0.085 - c.floatLevelMm * 0.55;
+        // Ideal pilotJet ~45 @ 1.5 turns; ideal mainJet scales around the preset's stock carb jet (fixes #20!)
+        const stockCarbOpt =
+          EngineSim.findPartOption(p.isTwoStroke ? 'twoStrokeCarb' : 'carbSystem', this.parts[p.isTwoStroke ? 'twoStrokeCarb' : 'carbSystem']);
+        const baseJet = stockCarbOpt && stockCarbOpt.mainJet ? stockCarbOpt.mainJet : 138 * venturiRatio;
+        const baseVenturi = stockCarbOpt && stockCarbOpt.venturiMm ? stockCarbOpt.venturiMm : 38;
+        const idealMainJet = baseJet * (c.venturiMm / Math.max(10, baseVenturi));
+        const basePilot = stockCarbOpt && stockCarbOpt.pilotJet ? stockCarbOpt.pilotJet : 45;
+        const pilotAfr = 14.2 - (c.pilotJet - basePilot) * 0.14 - (c.mixtureTurns - 1.5) * 1.15;
+        const needleAfr = 13.4 - (c.needleClip - 3) * 0.75 - (c.mainJet - idealMainJet) * 0.03;
+        const mainAfr = 12.6 - (c.mainJet - idealMainJet) * 0.085 - c.floatLevelMm * 0.55;
 
         targetAfr = wPilot * pilotAfr + wNeedle * needleAfr + wMain * mainAfr;
 
@@ -1186,13 +1223,14 @@
       this.backfirePulse = Math.max(0, this.backfirePulse - dt * 5.2);
       this.exhaustFlame = Math.max(0, this.exhaustFlame - dt * 4.5);
 
-      // Fuel System & Injector Duty Cycle calculation
+      // Fuel System & Injector Duty Cycle calculation (uses cyclesPerRev for 2T/Wankel — fixes #5 & #6!)
       const ve = this.computeVolumetricEfficiency(this.rpm);
       const dispL = Number(this.getDisplacementLiters());
-      // Airflow mass estimate (g/s) -> required fuel flow (cc/min per cylinder)
-      const airMassGps = (dispL * 1.18 * (this.rpm / 120) * this.manifoldPressureBar * ve * (295 / (273 + this.iatTempC)));
-      const fuelGps = airMassGps / Math.max(5.5, targetAfr);
-      const totalReqCcMin = (fuelGps * 60 / 0.74) * hw.e85FlowFactor;
+      const fuelCyclesPerRev = p.type === 'rotary' || p.isTwoStroke ? 1.0 : 0.5;
+      const airMassGps = (dispL * 1.184 * (this.rpm / 60) * fuelCyclesPerRev * this.manifoldPressureBar * ve * (295 / (273 + this.iatTempC)));
+      const fuelGps = airMassGps / Math.max(4.0, targetAfr);
+      // No double e85FlowFactor — targetAfr already reflects stoichAfr (fixes #6)
+      const totalReqCcMin = (fuelGps * 60) / (isDiesel ? 0.835 : 0.745);
       const dieselRailScale = isDiesel ? Math.max(1.15, (auxVal || 1800) / 1100) : 1.0;
       const pressureScale = Math.sqrt((hw.fuelRegPressure + (hw.fuelRegRising ? this.boostBar : 0)) / 3.0) * dieselRailScale;
       const effInjectorCc = hw.injectorCc * pressureScale;
@@ -1214,21 +1252,31 @@
       }
       this.afr += (actualAfr - this.afr) * Math.min(1, dt * 10);
 
-      // Knock calculation (ignition too advanced for fuel octane + boost + IAT + lean AFR)
-      const maxSafeAdvance =
-        26 +
-        hw.knockResistance -
-        this.boostBar * 8.5 -
-        Math.max(0, this.iatTempC - 35) * 0.18 -
-        Math.max(0, actualAfr - 13.0) * 2.2;
-      const knockExcess = ecuTiming - maxSafeAdvance;
-      if (this.ignitionOn && this.effectiveThrottle > 0.45 && knockExcess > 0 && !this.limiterCutActive) {
-        this.knockLevel = Math.min(1.0, knockExcess / 8.0);
-        if (Math.random() < dt * 14 * this.knockLevel) {
-          this.knockCount++;
-        }
+      // Knock calculation (skipped for Diesels — fixes #3; RPM & CR aware — fixes #2 & #8!)
+      if (isDiesel) {
+        this.knockLevel = 0;
       } else {
-        this.knockLevel = Math.max(0, this.knockLevel - dt * 4);
+        const stoichRef = hw.stoichAfr || 14.7;
+        const lambda = actualAfr / stoichRef;
+        const rpmHeadroom = Math.min(1.0, this.rpm / Math.max(1500, p.redlineRpm || redline)) * 9.5;
+        const crPenalty = (hw.compressionRatio - p.compressionRatio) * 1.15;
+        const maxSafeAdvance =
+          28 +
+          rpmHeadroom +
+          hw.knockResistance -
+          crPenalty -
+          this.boostBar * 7.8 -
+          Math.max(0, this.iatTempC - 38) * 0.16 -
+          Math.max(0, lambda - 0.96) * 24.0;
+        const knockExcess = ecuTiming - maxSafeAdvance;
+        if (this.ignitionOn && this.effectiveThrottle > 0.45 && knockExcess > 0 && !this.limiterCutActive) {
+          this.knockLevel = Math.min(1.0, knockExcess / 8.0);
+          if (Math.random() < dt * 14 * this.knockLevel) {
+            this.knockCount++;
+          }
+        } else {
+          this.knockLevel = Math.max(0, this.knockLevel - dt * 4);
+        }
       }
 
       // Spark blowout misfire if boost exceeds ignition coil limit (or coils/valves damaged)
@@ -1246,12 +1294,20 @@
       const timingEff = Math.max(0.35, 1.0 - Math.pow((ecuTiming - optTiming) / 28, 2) * 0.42);
       const railBonus = isDiesel && auxVal > 0 ? Math.max(0.92, Math.min(1.09, 0.94 + (auxVal / 2100) * 0.11)) : 1.0;
       const dieselCoalTorque = isDiesel && ecu.diesel && ecu.diesel.rollingCoal ? 1.0 + ecu.diesel.smokeIntensity * 0.05 : 1.0;
-      const richPenalty = actualAfr < 10.6 && !isDiesel ? Math.max(0.55, 1.0 - (10.6 - actualAfr) * 0.14) : 1.0;
+      // Continuous Lambda-based AFR efficiency curve peaking at Lambda = 0.86 (fixes #6 & #7!)
+      const stoichRef = hw.stoichAfr || (isDiesel ? 14.5 : 14.7);
+      const lambdaActual = actualAfr / Math.max(3.5, stoichRef);
+      const lambdaPower = Math.max(0.55, 1.03 - Math.pow((lambdaActual - 0.86) / 0.34, 2) * 0.42);
       const afrPowerBonus = isDiesel
         ? (this.fuelStarved ? 0.72 : 1.0) * Math.min(1.18, railBonus) * Math.min(1.10, dieselCoalTorque)
-        : actualAfr < 13.4
-        ? 1.03 * richPenalty
-        : Math.max(0.55, 1.0 - (actualAfr - 14.7) * 0.08);
+        : lambdaPower;
+
+      // Compression ratio thermal efficiency relative to stock CR (Otto formula — fixes #8!)
+      const stockCr = Math.max(6.0, p.compressionRatio || 10.0);
+      const curCr = Math.max(6.0, hw.compressionRatio || stockCr);
+      const etaStock = 1.0 - Math.pow(stockCr, -0.3);
+      const etaCur = 1.0 - Math.pow(curCr, -0.3);
+      const crPowerMult = Math.max(0.75, Math.min(1.22, etaCur / Math.max(0.1, etaStock)));
 
       // Physical density-based boost scaling normalized to the engine's REAL stock boost pressure.
       // At stock boost (boostBar === p.maxBoostBar), ratio is strictly 1.00 (no phantom power bonus!).
@@ -1310,23 +1366,28 @@
           boostScale *
           timingEff *
           afrPowerBonus *
+          crPowerMult *
           fuelEnergy *
           stageGain *
           blockHealthMult *
           turboHealthMult *
           carbBogFactor;
 
-        // Physical cylinder-pressure BMEP ceiling prevents utopian dyno spikes
+        // Soft asymptotic BMEP saturation so tuning parts always add real gains & curves keep shape (fixes #9)
         const maxBmepBar = isDiesel
           ? 40.0
           : hw.hasTurbo || hw.hasSuper
-          ? (p.id === 'w16-80-quad' ? 42.0 : 36.0)
+          ? (p.id === 'w16-80-quad' ? 44.0 : 38.0)
           : p.redlineRpm > 12000
-          ? 16.5
-          : 15.8;
-        const maxImepBar = maxBmepBar + frictionBar;
-        if (imepBar > maxImepBar) {
-          imepBar = maxImepBar;
+          ? 18.0
+          : 17.5;
+        const softStart = maxBmepBar * 0.85;
+        const bmepRaw = imepBar - frictionBar;
+        if (bmepRaw > softStart) {
+          const excess = bmepRaw - softStart;
+          const headroom = maxBmepBar - softStart;
+          const bmepSoft = softStart + headroom * Math.tanh(excess / Math.max(0.5, headroom));
+          imepBar = bmepSoft + frictionBar;
         }
 
         meanCombustionTorque = imepBar * barToNmFactor;
@@ -1410,19 +1471,24 @@
       let clutchTorque = 0;
 
       if (this.dynoSweep.active && this.dynoSweep.phase === 'sweeping') {
-        const targetAccelOmega = (1350 * Math.PI) / 30;
+        // Couple sweep speed to engine RPM band (~7-9 s per pull) so diesels & big turbos spool fully (fixes #10)
+        const sweepSpan = Math.max(1800, redline - this.dynoSweep.targetRpm);
+        const sweepRpmPerSec = Math.max(420, Math.min(1350, sweepSpan / 7.5));
+        const targetAccelOmega = (sweepRpmPerSec * Math.PI) / 30;
         const freeTorque = combustionTorque - frictionTorque;
         loadTorque = Math.max(0, freeTorque - engineInertia * targetAccelOmega);
       } else if (this.tuning.dynoBrakeLoad > 0.01) {
         loadTorque = this.tuning.dynoBrakeLoad * p.peakTorqueNm * 1.35 * Math.min(1, this.rpm / 1500);
       }
 
+      // Launch Control only disengages clutch in 1st gear below ~10 km/h (fixes #27)
+      const launchDisengage = ecu.launchControl.enabled && ecu.launchControl.activeHold && this.gear <= 1 && this.vehicleSpeedKmh < 10;
       const drivingConnected =
         this.gear > 0 &&
         !this.dynoSweep.active &&
         !this.shiftState.active &&
         this.clutchPedal < 0.7 &&
-        !(ecu.launchControl.enabled && ecu.launchControl.activeHold);
+        !launchDisengage;
 
       if (drivingConnected) {
         // Compute gear ratio (CVT varies continuously)

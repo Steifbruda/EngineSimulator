@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224d';
+import { EngineModel, loadEngineModel, modelMatches } from './engine-models.js?v=20261224h';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224h';
 import {
   createPiston,
   createConrod,
@@ -10,7 +10,11 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261224d';
+} from './parts-core.js?v=20261224h';
+
+// Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
+const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
+const GRID_Y = -1.6;
 
 function tagGroup(obj, partId, label, group, dims = '') {
   obj.name = partId;
@@ -67,10 +71,11 @@ export class Engine3DView {
     warm.position.set(4, 2, -5);
     this.scene.add(warm);
 
-    const grid = new THREE.GridHelper(18, 18, 0x334155, 0x1e293b);
-    grid.position.y = -1.6;
-    this.scene.add(grid);
+    this.grid = new THREE.GridHelper(18, 18, 0x334155, 0x1e293b);
+    this.grid.position.y = GRID_Y;
+    this.scene.add(this.grid);
 
+    this.envTarget = this._createEnvironment();
     this.root = new THREE.Group();
     this.scene.add(this.root);
 
@@ -79,10 +84,13 @@ export class Engine3DView {
     this.explodeTargets = [];
     this.turboSpinAngle = 0;
 
-    // High-detail Blender GLB support for i4-sport (202 animated parts from #28!)
-    this.gltfLoader = new GLTFLoader();
-    this.r4GlbPromise = null;
-    this.activeGlb = null; // { scene, mixer, duration, explodeEntries, blockMats }
+    // Detailmodell zum Preset (assets/models/engines/<id>.glb), wird bei Bedarf nachgeladen
+    this.model = null;
+    this.modelHasTurbo = false;
+    this.modelHasSuper = false;
+    this.crankDeg = 0;
+    this.lastCrankDeg = 0;
+    this.home = null;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerDownPos = { x: 0, y: 0 };
@@ -101,17 +109,40 @@ export class Engine3DView {
       this.raycaster.setFromCamera(ndc, this.camera);
       const hits = this.raycaster.intersectObjects(this.root.children, true);
       if (hits.length > 0) {
-        const hit = hits.find((h) => h.object.userData && h.object.userData.label);
+        const hit = hits.find((h) => h.object.visible && h.object.userData && h.object.userData.label);
         if (hit) {
           this.onSelectPart({
             partId: hit.object.userData.partId,
             label: hit.object.userData.label,
-            workshopGroup: hit.object.userData.workshopGroup,
+            workshopGroup: WORKSHOP_GROUP[hit.object.userData.workshopGroup] || hit.object.userData.workshopGroup,
             dims: hit.object.userData.dims || ''
           });
         }
       }
     });
+  }
+
+  // Einfaches Lichtstudio als Reflexionsumgebung, sonst wirken Metallteile schwarz
+  _createEnvironment() {
+    const studio = new THREE.Scene();
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const add = (color, intensity, pos, size, side = THREE.FrontSide) => {
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(...pos);
+      mesh.scale.set(...size);
+      studio.add(mesh);
+    };
+    add(0x64748b, 0.55, [0, 0, 0], [20, 12, 20], THREE.BackSide);
+    add(0xffffff, 9, [0, 5.6, 0], [9, 0.2, 6]);
+    add(0xffffff, 5, [-9.4, 1, 3], [0.2, 5, 6]);
+    add(0xdbeafe, 4, [4, 1, 9.4], [6, 4, 0.2]);
+    add(0xfed7aa, 3, [9.4, 0, -4], [0.2, 4, 5]);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const target = pmrem.fromScene(studio, 0.03);
+    pmrem.dispose();
+    disposeObjectTree(studio);
+    return target;
   }
 
   resize() {
@@ -127,8 +158,13 @@ export class Engine3DView {
   }
 
   resetView() {
-    this.camera.position.set(5.6, 3.8, 6.2);
-    this.controls.target.set(0, 0.9, 0);
+    if (this.home) {
+      this.camera.position.copy(this.home.position);
+      this.controls.target.copy(this.home.target);
+    } else {
+      this.camera.position.set(5.6, 3.8, 6.2);
+      this.controls.target.set(0, 0.9, 0);
+    }
     this.controls.update();
   }
 
@@ -138,14 +174,7 @@ export class Engine3DView {
 
   setTransparent(flag) {
     this.transparent = Boolean(flag);
-    if (this.activeGlb && this.activeGlb.blockMats) {
-      for (const m of this.activeGlb.blockMats) {
-        m.transparent = this.transparent;
-        m.opacity = this.transparent ? 0.28 : 1.0;
-        m.depthWrite = !this.transparent;
-        m.needsUpdate = true;
-      }
-    }
+    if (this.model) this.model.setTransparent(this.transparent);
     if (!this.mats) return;
     this.mats.block.opacity = this.transparent ? 0.30 : 0.96;
     this.mats.block.depthWrite = !this.transparent;
@@ -173,156 +202,57 @@ export class Engine3DView {
     ].join('|');
   }
 
-  _loadR4Glb(onStatus) {
-    if (this.r4GlbPromise) return this.r4GlbPromise;
-    if (typeof onStatus === 'function') onStatus('Lädt 3D-Modell (10,3 MB)…');
-    this.r4GlbPromise = this.gltfLoader.loadAsync('./assets/models/engine-r4.glb').then((gltf) => {
-      if (typeof onStatus === 'function') onStatus('');
-      return gltf;
-    }).catch((err) => {
-      console.warn('[3D] engine-r4.glb load failed, falling back to procedural:', err);
-      if (typeof onStatus === 'function') onStatus('');
-      this.r4GlbPromise = null;
-      return null;
-    });
-    return this.r4GlbPromise;
-  }
+  // Tauscht die prozedurale Ansicht gegen das Detailmodell, sobald es geladen ist
+  async _loadModel(id, signature) {
+    let gltf = null;
+    this.onLoadStatus('Lädt 3D-Modell…');
+    try {
+      gltf = await loadEngineModel(id);
+    } catch (err) {
+      console.warn(`[3D] Modell ${id} nicht ladbar, prozedurale Ansicht bleibt aktiv:`, err);
+      if (this.engineSignature === signature) this.onLoadStatus('');
+      return;
+    }
+    if (this.disposed || this.engineSignature !== signature) {
+      disposeObjectTree(gltf.scene);
+      return;
+    }
+    this.onLoadStatus('');
+    const model = new EngineModel(gltf);
+    const has = (re) => model.parts.some((p) => re.test(p.obj.userData.partId));
+    // Aufladung in der Werkstatt geändert: das Modell zeigt nur den Serienstand
+    if (has(/^turbine_housing/) !== this.modelHasTurbo || model.parts.some((p) => p.obj.userData.workshopGroup === 'supercharger') !== this.modelHasSuper) {
+      disposeObjectTree(gltf.scene);
+      return;
+    }
 
-  _activateR4Glb(gltf) {
-    if (!gltf || this.disposed) return;
     disposeObjectTree(this.root);
     this.root.clear();
     this.explodeTargets = [];
+    this.model = model;
+    this.scene.environment = this.envTarget.texture;
+    this.scene.environmentIntensity = 0.5;
+    model.setTransparent(this.transparent);
 
-    const sceneObj = gltf.scene.clone(true);
-    sceneObj.scale.setScalar(5.5);
-
-    const explodeEntries = [];
-    const blockMats = [];
-    const exhaustMats = [];
-    // Map English & German GLB group names to real PART_CATEGORIES IDs (fixes #28!)
-    const groupMap = {
-      block: 'internals',
-      cranktrain: 'internals',
-      kurbeltrieb: 'internals',
-      motorblock: 'internals',
-      head: 'internals',
-      zylinderkopf: 'internals',
-      valvetrain: 'internals',
-      ventiltrieb: 'internals',
-      timing: 'internals',
-      steuertrieb: 'internals',
-      intake: 'intake',
-      ansaugung: 'intake',
-      exhaust: 'exhaust',
-      abgas: 'exhaust',
-      abgasanlage: 'exhaust',
-      turbo: 'turbo',
-      fuel: 'fuel',
-      kraftstoff: 'fuel',
-      einspritzung: 'fuel',
-      ignition: 'ignition',
-      zuendung: 'ignition',
-      zündung: 'ignition',
-      cooling: 'coolingOil',
-      kuehlung: 'coolingOil',
-      kühlung: 'coolingOil',
-      oel: 'coolingOil',
-      öl: 'coolingOil',
-      drivetrain: 'drivetrain',
-      antrieb: 'drivetrain',
-      getriebe: 'drivetrain'
-    };
-
-    sceneObj.traverse((obj) => {
-      if (obj.userData) {
-        const gKey = String(obj.userData.group || obj.userData.workshopGroup || '').trim().toLowerCase();
-        if (gKey) {
-          obj.userData.workshopGroup = groupMap[gKey] || 'internals';
-        }
-        if (Array.isArray(obj.userData.explode) && obj.userData.explode.length === 3) {
-          explodeEntries.push({
-            obj,
-            base: obj.position.clone(),
-            vec: new THREE.Vector3(
-              Number(obj.userData.explode[0]) || 0,
-              Number(obj.userData.explode[1]) || 0,
-              Number(obj.userData.explode[2]) || 0
-            )
-          });
-        }
-      }
-      if (obj.isMesh && obj.material) {
-        const nm = (obj.name || '').toLowerCase();
-        const isHousing =
-          nm.includes('block') || nm.includes('cylinder_head') || nm.includes('oil_pan') || nm.includes('valve_cover');
-        if (isHousing) {
-          obj.material = obj.material.clone();
-          blockMats.push(obj.material);
-        }
-        if (nm.includes('exhaust') || nm.includes('manifold') || nm.includes('header') || nm.includes('kruemmer') || nm.includes('krümmer')) {
-          obj.material = obj.material.clone();
-          exhaustMats.push(obj.material);
-        }
-      }
-    });
-    this._glbExhaustMats = exhaustMats;
-
-    // Fallback radial explode vectors for meshes if GLTF extras omitted explode arrays
-    if (explodeEntries.length === 0) {
-      const box = new THREE.Box3().setFromObject(sceneObj);
-      const center = box.getCenter(new THREE.Vector3());
-      const tmpPos = new THREE.Vector3();
-      sceneObj.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.getWorldPosition(tmpPos);
-          const dir = tmpPos.sub(center);
-          if (dir.lengthSq() > 0.0001) {
-            dir.normalize().multiplyScalar(0.65);
-            explodeEntries.push({ obj, base: obj.position.clone(), vec: dir });
-          }
-        }
-      });
-    }
-
-    this.root.add(sceneObj);
-
-    const clip = gltf.animations && gltf.animations[0];
-    const animNames = new Set();
-    if (clip && clip.tracks) {
-      for (const tr of clip.tracks) {
-        const nodeName = (tr.name || '').split('.')[0];
-        if (nodeName) animNames.add(nodeName);
-      }
-    }
-    for (const entry of explodeEntries) {
-      entry.isAnimated = animNames.has(entry.obj.name);
-    }
-    const mixer = clip ? new THREE.AnimationMixer(sceneObj) : null;
-    if (mixer && clip) {
-      mixer.clipAction(clip).play();
-    }
-
-    this.activeGlb = {
-      scene: sceneObj,
-      mixer,
-      duration: clip ? clip.duration : 1,
-      explodeEntries,
-      blockMats
-    };
-    this.setTransparent(this.transparent);
-
-    const box = new THREE.Box3().setFromObject(sceneObj);
+    const box = new THREE.Box3().setFromObject(model.object);
     const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const maxDim = Math.max(2.5, size.x, size.y, size.z);
-    this.controls.target.copy(center);
-    this.camera.position.set(center.x + maxDim * 1.05, center.y + maxDim * 0.55, center.z + maxDim * 1.25);
-    this.controls.update();
+    const scale = 5.2 / Math.max(size.x, size.y, size.z);
+    model.object.scale.setScalar(scale);
+    this.root.add(model.object);
+    box.min.multiplyScalar(scale);
+    box.max.multiplyScalar(scale);
+    this.grid.position.y = box.min.y - 0.15;
+    const target = box.getCenter(new THREE.Vector3());
+    this.home = { target, position: target.clone().add(new THREE.Vector3(-4.8, 3.3, 5.9)) };
+    this.resetView();
   }
 
   _rebuild(physics) {
-    this.activeGlb = null;
+    this.model = null;
+    this.onLoadStatus('');
+    this.scene.environment = null;
+    this.home = null;
+    this.grid.position.y = GRID_Y;
     disposeObjectTree(this.root);
     this.root.clear();
     this.explodeTargets = [];
@@ -333,16 +263,6 @@ export class Engine3DView {
     const hw = physics.hw || {};
     const isDiesel = p.fuelType === 'diesel';
     const isTwoStroke = Boolean(p.isTwoStroke);
-
-    // Load the 202-part NA Blender GLB model for stock i4-sport (only when no Turbo/Supercharger is bolted on — fixes #28!)
-    if (p.id === 'i4-sport' && !hw.hasTurbo && !hw.hasSuper && window.location && window.location.protocol !== 'file:') {
-      const targetSig = this._signature(physics);
-      this._loadR4Glb(this.onLoadStatus).then((gltf) => {
-        if (gltf && this.engineSignature === targetSig && !this.disposed) {
-          this._activateR4Glb(gltf);
-        }
-      });
-    }
 
     // Normalize mm to 3D scene units (approx 100 mm = 1.0 unit)
     const S = 0.01;
@@ -389,6 +309,12 @@ export class Engine3DView {
     }
     this.controls.update();
     this.engineSignature = this._signature(physics);
+
+    this.modelHasTurbo = Boolean(hw.hasTurbo);
+    this.modelHasSuper = Boolean(hw.hasSuper);
+    if (modelMatches(p.id, physics) && window.location.protocol !== 'file:') {
+      this._loadModel(p.id, this.engineSignature);
+    }
   }
 
   _buildReciprocating(p, hw, boreR, crankR, rodLen, pistonH, isDiesel, isTwoStroke, addExplode) {
@@ -764,48 +690,8 @@ export class Engine3DView {
       this._rebuild(physics);
     }
 
-    // High-detail 202-part GLB animation path for i4-sport
-    if (this.activeGlb) {
-      const g = this.activeGlb;
-      if (g.mixer) {
-        const cyclePos = (((physics.crankAngleDeg % 720) + 720) % 720) / 720;
-        g.mixer.setTime(cyclePos * g.duration);
-      }
-      for (const e of g.explodeEntries) {
-        if (!e.isAnimated) e.obj.position.copy(e.base);
-        if (this.explode > 0.001) {
-          e.obj.position.addScaledVector(e.vec, this.explode * 0.45);
-        }
-      }
-      // Exhaust glow & block health tint on GLB model too (fixes #28!)
-      const egt = physics.exhaustTempC || 200;
-      if (this._glbExhaustMats && this._glbExhaustMats.length) {
-        const glow = Math.max(0, Math.min(1, (egt - 520) / 420));
-        for (const m of this._glbExhaustMats) {
-          if (m.emissive) {
-            m.emissive.setRGB(glow * 0.9, glow * 0.25, glow * 0.04);
-            m.emissiveIntensity = glow * 1.4;
-          }
-        }
-      }
-      if (g.blockMats && g.blockMats.length) {
-        const blkHp = physics.damageEnabled && physics.health ? physics.health.block : 100;
-        if (blkHp < 65) {
-          const tint = blkHp < 30 ? 0xef4444 : 0xf59e0b;
-          for (const m of g.blockMats) {
-            if (m.emissive) {
-              m.emissive.setHex(tint);
-              m.emissiveIntensity = blkHp < 30 ? 0.32 : 0.18;
-            }
-          }
-        } else {
-          for (const m of g.blockMats) {
-            if (m.emissive) m.emissiveIntensity = 0;
-          }
-        }
-      }
-      this.controls.update();
-      this.renderer.render(this.scene, this.camera);
+    if (this.model) {
+      this._renderModel(physics);
       return;
     }
 
@@ -898,6 +784,24 @@ export class Engine3DView {
     this.renderer.clippingPlanes = enabled ? [this.clipPlane] : [];
   }
 
+  _renderModel(physics) {
+    // Fortlaufender Kurbelwinkel: die Simulation springt nach jedem Arbeitsspiel auf 0 zurück,
+    // Teile mit anderer Übersetzung (Nockenwelle, Primärtrieb, Läufer) sollen dabei nicht zucken.
+    const cycle = physics.getCycleDegrees();
+    this.crankDeg += (((physics.crankAngleDeg - this.lastCrankDeg) % cycle) + cycle) % cycle;
+    this.lastCrankDeg = physics.crankAngleDeg;
+    this.turboSpinAngle += (physics.turboSpool || 0) * 0.65 * (physics.timeScale || 1);
+    this.model.pose(this.crankDeg, {
+      explode: this.explode * 0.7,
+      throttle: Math.max(0, Math.min(1, physics.effectiveThrottle || 0)),
+      spin: this.turboSpinAngle
+    });
+    this.model.glow(physics.cylinderStates, physics.headerGlow, this.explode < 0.02);
+    this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+
   setPartVisibility(partId, visible) {
     this.root.traverse((obj) => {
       if (obj.userData && obj.userData.partId === partId) {
@@ -923,6 +827,7 @@ export class Engine3DView {
   dispose() {
     this.disposed = true;
     disposeObjectTree(this.root);
+    this.envTarget.dispose();
     this.controls.dispose();
     this.renderer.dispose();
   }

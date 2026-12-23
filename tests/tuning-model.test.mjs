@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EngineSim, fileExists, loadGlb, stockParts } from './helpers.mjs';
+import { EngineModel } from '../js/engine3d/engine-models.js';
+import { CARB_UNITS, FILTER_UNITS, TUNING_KITS, loadTuning, planTuning } from '../js/engine3d/tuning-kits.js';
+
+const load = (path) => loadGlb(path.replace(/^\.\//, ''));
+
+async function build(id, changes) {
+  const model = new EngineModel(await loadGlb(`assets/models/engines/${id}.glb`));
+  const stock = stockParts(id);
+  const apply = async (c) => {
+    const plan = planTuning(id, { ...stock, ...c }, stock);
+    return model.applyTuning(await loadTuning(id, plan, load));
+  };
+  const added = await apply(changes);
+  return { model, apply, added };
+}
+
+const ids = (model) => {
+  const found = [];
+  model.object.traverse((o) => o.isMesh && o.userData.partId && found.push(o.userData.partId));
+  return found.sort();
+};
+const has = (model, re) => ids(model).some((x) => re.test(x));
+
+test('K04 am Saugmotor: Turbo erscheint, Serienkrümmer und Ansaugschlauch weichen', async () => {
+  const { model, added } = await build('i4-sport', { turboCharger: 'single_k04' });
+  assert.ok(has(model, /^turbine_housing/));
+  assert.ok(has(model, /^compressor_wheel/));
+  assert.ok(has(model, /^charge_pipe_cold/));
+  assert.ok(has(model, /^intercooler_/));
+  assert.ok(has(model, /^alternator_housing/), 'übriger Motor bleibt erhalten');
+  assert.equal(new Set(ids(model)).size, ids(model).length, 'jedes Teil nur einmal');
+  assert.ok(added.length > 5);
+});
+
+test('Rückbau stellt den Serienstand wieder her', async () => {
+  const { model, apply } = await build('i4-sport', {});
+  const before = ids(model);
+  await apply({ turboCharger: 'single_k04', airFilter: 'open_cone', header: 'hdr_inconel' });
+  assert.notDeepEqual(ids(model), before);
+  await apply({});
+  assert.deepEqual(ids(model), before);
+  assert.equal(model.parts.length, before.length);
+});
+
+test('Wechsel zwischen Umbauten hinterlässt keine Reste', async () => {
+  const { model, apply } = await build('i4-sport', { turboCharger: 'single_k04' });
+  await apply({ superCharger: 'lysholm_16' });
+  assert.ok(!has(model, /^turbine_housing/));
+  assert.ok(has(model, /^supercharger_rotor_1/));
+});
+
+test('Saugumbau entfernt Lader und Ladeluftkühler', async () => {
+  const { model } = await build('mitsubishi-4g63t', { turboCharger: 'tc_none' });
+  assert.ok(!has(model, /turbine|compressor|intercooler|charge_pipe/));
+  assert.ok(has(model, /^air_filter$/));
+  assert.ok(has(model, /^exhaust_manifold/));
+});
+
+test('Doppelvergaser: einer je zwei Zylinder, Einspritzung entfällt', async () => {
+  const { model } = await build('i4-sport', { carbSystem: 'carb_dcoe45' });
+  assert.equal(ids(model).filter((x) => /^carb_body_\d+$/.test(x)).length, 2);
+  assert.ok(!has(model, /^(fuel_injector|fuel_rail|throttle_body$|intake_manifold$)/));
+});
+
+test('Luftfilter wird durch den gewählten ersetzt', async () => {
+  const { model } = await build('i4-sport', { airFilter: 'carbon_cai' });
+  assert.ok(has(model, /^filter_/));
+  assert.ok(!has(model, /^air_filter$/));
+});
+
+test('Krümmerausführung ändert nur das Material und ist umkehrbar', async () => {
+  const { model, apply } = await build('i4-sport', {});
+  const part = model.parts.find((p) => p.obj.userData.partId === 'exhaust_manifold');
+  const color = part.obj.material.color.getHex();
+  await apply({ header: 'hdr_inconel' });
+  assert.notEqual(part.obj.material.color.getHex(), color);
+  await apply({});
+  assert.equal(part.obj.material.color.getHex(), color);
+});
+
+test('Umbauteile haben Bezeichnung und Werkstatt-Kategorie, bewegen sich und lassen sich zerlegen', async () => {
+  const categories = new Set(EngineSim.PART_CATEGORIES.map((c) => c.groupId));
+  const { model, added } = await build('i4-sport', { turboCharger: 'single_k04' });
+  for (const o of added) {
+    assert.ok(o.userData.label, o.name);
+    assert.ok(categories.has(o.userData.workshopGroup), `${o.name}: ${o.userData.workshopGroup}`);
+  }
+  const wheel = added.find((o) => /^compressor_wheel/.test(o.userData.partId));
+  model.pose(0, { spin: 0 });
+  const at = wheel.position.clone();
+  const turn = wheel.quaternion.clone();
+  model.pose(90, { spin: 1, explode: 1 });
+  assert.ok(wheel.position.distanceTo(at) > 0.05);
+  assert.ok(Math.abs(wheel.quaternion.dot(turn)) < 0.99);
+  model.setTransparent(true);
+  assert.ok(model.parts.some((p) => /^turbine_housing/.test(p.obj.userData.partId) && p.obj.material.transparent));
+});
+
+test('ein fehlender Umbausatz lässt das Serienmodell unverändert', async () => {
+  const { model } = await build('i4-sport', {});
+  const before = ids(model);
+  const stock = stockParts('i4-sport');
+  const plan = planTuning('i4-sport', { ...stock, turboCharger: 'single_k04' }, stock);
+  await assert.rejects(loadTuning('i4-sport', plan, async () => { throw new Error('404'); }));
+  assert.deepEqual(ids(model), before);
+});
+
+test('alle Umbausätze sind vorhanden und passen zu ihrem Motor', async (t) => {
+  for (const file of [...Object.values(CARB_UNITS), ...Object.values(FILTER_UNITS)]) {
+    assert.ok(fileExists(`assets/models/parts/${file}.glb`), file);
+  }
+  for (const [id, kits] of Object.entries(TUNING_KITS)) {
+    await t.test(id, async () => {
+      const engine = new EngineModel(await loadGlb(`assets/models/engines/${id}.glb`));
+      const stockIds = new Set(ids(engine));
+      for (const kit of kits) {
+        const gltf = await loadGlb(`assets/models/parts/${id}/${kit}.glb`);
+        let root = null;
+        gltf.scene.traverse((o) => { if (o.userData.kit) root = o; });
+        assert.ok(root, `${kit}: Wurzel`);
+        assert.equal(root.userData.kit, kit);
+        // carb-* und header-long dürfen auch Teile aus dem Satz "na" ersetzen
+        if (!kits.includes('na')) {
+          for (const h of root.userData.hide) assert.ok(stockIds.has(h), `${kit}: ${h} fehlt im Serienmodell`);
+        }
+      }
+    });
+  }
+});

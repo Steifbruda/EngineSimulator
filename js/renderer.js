@@ -166,7 +166,14 @@
 
     _drawGrid(ctx, w, h) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+      // Subtle studio vignette behind engine cutaway for visual depth
+      const vig = ctx.createRadialGradient(w * 0.5, h * 0.52, Math.min(w, h) * 0.1, w * 0.5, h * 0.52, Math.max(w, h) * 0.72);
+      vig.addColorStop(0, 'rgba(30, 41, 59, 0.32)');
+      vig.addColorStop(1, 'rgba(2, 6, 23, 0.45)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.055)';
       ctx.lineWidth = 1;
       const step = 28;
       for (let x = step; x < w; x += step) {
@@ -181,6 +188,16 @@
         ctx.lineTo(w, y);
         ctx.stroke();
       }
+      // Subtle major crosshair axis lines through viewport center
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.09)';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.55);
+      ctx.lineTo(w, h * 0.55);
+      ctx.moveTo(w * 0.5, 0);
+      ctx.lineTo(w * 0.5, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -1156,23 +1173,68 @@
       }
       this._updateParticles(ctx, this.exhaustParticles, 'rgba(203, 213, 225, ', 0.045, 140, ts);
 
-      // Tailpipe Exhaust Flame!
+      // Tailpipe Exhaust Flame! (multi-layered core + flickering outer plume + pop sparks)
       if (physics.exhaustFlame > 0.05) {
-        const f = physics.exhaustFlame;
+        const f = Math.min(1.4, physics.exhaustFlame);
         const fx = exhEndX + 3;
         const fy = exhEndY;
-        const flameLen = 20 + f * 34;
+        const flameLen = 22 + f * 44;
+        const jitterY = (Math.random() - 0.5) * (5 + f * 6);
+
+        ctx.save();
+        // Ambient orange bounce glow around tailpipe tip
+        const glowRad = ctx.createRadialGradient(fx + 6, fy, 2, fx + 8, fy, 16 + f * 24);
+        glowRad.addColorStop(0, `rgba(251, 146, 60, ${Math.min(0.65, f * 0.55)})`);
+        glowRad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = glowRad;
+        ctx.beginPath();
+        ctx.arc(fx + 8, fy, 16 + f * 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer crimson-orange flame envelope
         const grad = ctx.createLinearGradient(fx, fy, fx + flameLen, fy);
-        grad.addColorStop(0, `rgba(96, 165, 250, ${Math.min(1, f * 1.15)})`);
-        grad.addColorStop(0.45, `rgba(251, 146, 60, ${Math.min(1, f)})`);
-        grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        grad.addColorStop(0, `rgba(56, 189, 248, ${Math.min(1, f * 1.15)})`);
+        grad.addColorStop(0.28, `rgba(253, 224, 71, ${Math.min(1, f * 1.05)})`);
+        grad.addColorStop(0.62, `rgba(249, 115, 22, ${Math.min(0.95, f * 0.9)})`);
+        grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.moveTo(fx, fy - 6);
-        ctx.lineTo(fx + flameLen, fy + (Math.random() - 0.5) * 6);
-        ctx.lineTo(fx, fy + 6);
+        ctx.moveTo(fx, fy - 5 - f * 3);
+        ctx.quadraticCurveTo(fx + flameLen * 0.45, fy - 4 - Math.random() * 3, fx + flameLen, fy + jitterY);
+        ctx.quadraticCurveTo(fx + flameLen * 0.45, fy + 4 + Math.random() * 3, fx, fy + 5 + f * 3);
         ctx.closePath();
         ctx.fill();
+
+        // Crisp hot blue-white Mach shock diamonds inside core
+        const coreLen = flameLen * 0.52;
+        const coreGrad = ctx.createLinearGradient(fx, fy, fx + coreLen, fy);
+        coreGrad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, f * 1.1)})`);
+        coreGrad.addColorStop(0.55, `rgba(96, 165, 250, ${Math.min(0.95, f)})`);
+        coreGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy - 2.6 - f * 1.2);
+        ctx.lineTo(fx + coreLen, fy + jitterY * 0.4);
+        ctx.lineTo(fx, fy + 2.6 + f * 1.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Hot unburned carbon spark embers ejected on pops/bangs
+        if (f > 0.25 && Math.random() < Math.min(0.95, f * 0.85)) {
+          this.exhaustParticles.push({
+            x: fx + 4 + Math.random() * 8,
+            y: fy + (Math.random() - 0.5) * 6,
+            vx: 5.5 + Math.random() * 5.5 + f * 3.0,
+            vy: (Math.random() - 0.5) * 2.8,
+            life: 0.75 + Math.random() * 0.25,
+            fade: 0.08 + Math.random() * 0.05,
+            colorRgb: Math.random() < 0.5 ? '253, 224, 71' : '251, 146, 60',
+            alphaScale: 0.98,
+            baseSize: 1.4,
+            growSize: -0.6
+          });
+        }
+        ctx.restore();
       }
 
       ctx.restore();
@@ -1290,26 +1352,64 @@
 
         this._drawCylinderJackets(ctx, wallX, tdcTopY, cylW, cylH, physics);
 
-        // Combustion chamber gas fill above piston crown (pressure-graded)
+        // Combustion chamber gas fill above piston crown (pressure-graded + glow gradient)
         const crownY = pistonPinY - pistonH * 0.45;
         const chamberH = Math.max(4, crownY - tdcTopY);
         ctx.fillStyle = strokeColor(st.stroke, st.flameIntensity, st.pressureBar);
         ctx.fillRect(wallX + 2, tdcTopY + 2, cylW - 4, chamberH);
 
-        // Intake air/fuel swirl stream entering combustion chamber
-        if (st.intakeLift > 0.18 && (physics.ignitionOn || physics.starterActive)) {
-          ctx.strokeStyle = `rgba(125, 211, 252, ${Math.min(0.65, st.intakeLift * 0.75)})`;
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(cx - cylW * 0.25, tdcTopY + 4);
-          ctx.quadraticCurveTo(cx - cylW * 0.1, tdcTopY + chamberH * 0.45, cx + cylW * 0.15, tdcTopY + chamberH * 0.65);
-          ctx.stroke();
+        // Hot combustion reflection glow directly on top of piston crown
+        if (st.flameIntensity > 0.06) {
+          const cg = ctx.createLinearGradient(0, tdcTopY + 2, 0, crownY);
+          cg.addColorStop(0, `rgba(254, 240, 138, ${Math.min(0.65, st.flameIntensity * 0.7)})`);
+          cg.addColorStop(1, `rgba(249, 115, 22, ${Math.min(0.28, st.flameIntensity * 0.35)})`);
+          ctx.fillStyle = cg;
+          ctx.fillRect(wallX + 2, tdcTopY + 2, cylW - 4, chamberH);
         }
 
-        // Cylinder outline + block material sheen
+        // Intake air/fuel swirl stream entering combustion chamber
+        if (st.intakeLift > 0.14 && (physics.ignitionOn || physics.starterActive)) {
+          const phaseSwirl = (physics.crankAngleDeg * 0.12) % 1;
+          ctx.strokeStyle = `rgba(125, 211, 252, ${Math.min(0.72, st.intakeLift * 0.85)})`;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.lineDashOffset = -phaseSwirl * 8;
+          ctx.beginPath();
+          ctx.moveTo(cx - cylW * 0.25, tdcTopY + 3);
+          ctx.quadraticCurveTo(cx - cylW * 0.12, tdcTopY + chamberH * 0.48, cx + cylW * 0.18, tdcTopY + chamberH * 0.72);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        // Exhaust scavenging gas stream rushing up toward exhaust valve
+        if (st.exhaustLift > 0.14 && (physics.ignitionOn || physics.starterActive)) {
+          const phaseExh = (physics.crankAngleDeg * 0.14) % 1;
+          ctx.strokeStyle = `rgba(251, 146, 60, ${Math.min(0.68, st.exhaustLift * 0.78)})`;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.lineDashOffset = -phaseExh * 8;
+          ctx.beginPath();
+          ctx.moveTo(cx - cylW * 0.12, tdcTopY + chamberH * 0.82);
+          ctx.quadraticCurveTo(cx + cylW * 0.16, tdcTopY + chamberH * 0.42, cx + cylW * 0.24, tdcTopY + 3);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Subtle vertical oil-film specular sheen along inner honed cylinder walls
+        const wallSheen = ctx.createLinearGradient(wallX, 0, wallX + cylW, 0);
+        wallSheen.addColorStop(0, 'rgba(226, 232, 240, 0.12)');
+        wallSheen.addColorStop(0.18, 'rgba(226, 232, 240, 0)');
+        wallSheen.addColorStop(0.82, 'rgba(226, 232, 240, 0)');
+        wallSheen.addColorStop(1, 'rgba(226, 232, 240, 0.12)');
+        ctx.fillStyle = wallSheen;
+        ctx.fillRect(wallX + 1, tdcTopY + 1, cylW - 2, cylH - 2);
+
+        // Cylinder outline + block material sheen + chamfered head stud nuts
         ctx.strokeStyle = physics.hw && physics.hw.blockColor ? physics.hw.blockColor : '#475569';
         ctx.lineWidth = 2.2;
         ctx.strokeRect(wallX, tdcTopY, cylW, cylH);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(wallX - 2, tdcTopY - 4, 4, 4);
+        ctx.fillRect(wallX + cylW - 2, tdcTopY - 4, 4, 4);
 
         // Valves (Intake left, Exhaust right) or 2-stroke side ports
         const isTwoStroke = Boolean(physics.preset.isTwoStroke);
@@ -1688,9 +1788,24 @@
         const wallBottom = -(crankR + rodLen - 54);
         const wallH = wallBottom - wallTop;
 
-        // Cylinder cavity
-        ctx.fillStyle = '#0f172a';
+        // Cylinder cavity + subtle honing crosshatch
+        ctx.fillStyle = '#0b1120';
         ctx.fillRect(-cylW / 2, wallTop, cylW, wallH);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-cylW / 2 + 1, wallTop + 1, cylW - 2, wallH - 2);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+        ctx.lineWidth = 0.8;
+        for (let hy = wallTop - cylW; hy < wallBottom + cylW; hy += 9) {
+          ctx.beginPath();
+          ctx.moveTo(-cylW / 2, hy);
+          ctx.lineTo(cylW / 2, hy + cylW * 0.7);
+          ctx.moveTo(cylW / 2, hy);
+          ctx.lineTo(-cylW / 2, hy + cylW * 0.7);
+          ctx.stroke();
+        }
+        ctx.restore();
 
         // Local piston position along rotated bank axis
         const cylAngle = (physics.crankAngleDeg - p.firingOffsetsDeg[bank.idx]) * (Math.PI / 180);
@@ -1699,14 +1814,42 @@
         const pistonDist = -(crankR * Math.cos(cylAngle) + Math.sqrt(Math.max(1, rodLen * rodLen - localPinX * localPinX)));
         const pistonH = crankR * 1.05;
         const crownY = pistonDist - pistonH * 0.45;
+        const vChamberH = Math.max(4, crownY - wallTop);
 
         ctx.fillStyle = strokeColor(st.stroke, st.flameIntensity, st.pressureBar);
-        ctx.fillRect(-cylW / 2 + 2, wallTop + 2, cylW - 4, Math.max(4, crownY - wallTop));
+        ctx.fillRect(-cylW / 2 + 2, wallTop + 2, cylW - 4, vChamberH);
+
+        // Animated intake / exhaust swirl arrows inside V-bank cylinders
+        if (st.intakeLift > 0.14 && (physics.ignitionOn || physics.starterActive)) {
+          ctx.strokeStyle = `rgba(125, 211, 252, ${Math.min(0.68, st.intakeLift * 0.8)})`;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 3]);
+          ctx.lineDashOffset = -((physics.crankAngleDeg * 0.12) % 6);
+          ctx.beginPath();
+          ctx.moveTo(-cylW * 0.24, wallTop + 3);
+          ctx.quadraticCurveTo(-cylW * 0.1, wallTop + vChamberH * 0.5, cylW * 0.15, wallTop + vChamberH * 0.72);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (st.exhaustLift > 0.14 && (physics.ignitionOn || physics.starterActive)) {
+          ctx.strokeStyle = `rgba(251, 146, 60, ${Math.min(0.68, st.exhaustLift * 0.8)})`;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 3]);
+          ctx.lineDashOffset = -((physics.crankAngleDeg * 0.14) % 6);
+          ctx.beginPath();
+          ctx.moveTo(-cylW * 0.12, wallTop + vChamberH * 0.78);
+          ctx.quadraticCurveTo(cylW * 0.14, wallTop + vChamberH * 0.42, cylW * 0.24, wallTop + 3);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         this._drawCylinderJackets(ctx, -cylW / 2, wallTop, cylW, wallH, physics);
 
         ctx.strokeStyle = physics.hw && physics.hw.blockColor ? physics.hw.blockColor : '#475569';
         ctx.lineWidth = 2;
         ctx.strokeRect(-cylW / 2, wallTop, cylW, wallH);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-cylW / 2 - 2, wallTop - 4, 4, 4);
+        ctx.fillRect(cylW / 2 - 2, wallTop - 4, 4, 4);
 
         this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, physics.preset.fuelType === 'diesel', Boolean(p.isTwoStroke), physics);
         this._drawPistonAndRod(ctx, 0, 0, 0, crankR, cylAngle, localPinX, localPinY, 0, pistonDist, cylW, pistonH, false, physics);
@@ -2050,19 +2193,50 @@
         ctx.fill();
       }
 
-      // Stationary center gear & eccentric shaft
+      // Stationary center gear with machined teeth & eccentric shaft
+      ctx.save();
+      const gearR = R * 0.22;
       ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.arc(rotorCx, rotorCy, R * 0.22, 0, Math.PI * 2);
-      ctx.fill();
       ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      const teeth = 16;
+      for (let t = 0; t <= teeth * 2; t++) {
+        const a = (t / (teeth * 2)) * Math.PI * 2;
+        const tr = t % 2 === 0 ? gearR + 2.5 : gearR - 1.5;
+        const gx = rotorCx + Math.cos(a) * tr;
+        const gy = rotorCy + Math.sin(a) * tr;
+        if (t === 0) ctx.moveTo(gx, gy);
+        else ctx.lineTo(gx, gy);
+      }
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
+      ctx.restore();
 
+      // Rotating eccentric shaft keyway line to clearly show 3:1 shaft speed!
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(shaftRad) * 9, cy + Math.sin(shaftRad) * 9);
+      ctx.stroke();
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.arc(cx, cy, 6, 0, Math.PI * 2);
       ctx.fill();
+
+      // Live rotating chamber status indicators around housing (Intake / Compression / Power / Exhaust)
+      const faceColors = ['rgba(56,189,248,0.45)', 'rgba(234,179,8,0.42)', 'rgba(249,115,22,0.52)'];
+      for (let k = 0; k < 3; k++) {
+        const a = rotorAngle + ((k + 0.5) * 2 * Math.PI) / 3;
+        const fx = rotorCx + R * 0.62 * Math.cos(a);
+        const fy = rotorCy + R * 0.62 * Math.sin(a);
+        ctx.fillStyle = faceColors[k];
+        ctx.beginPath();
+        ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Leading/Trailing spark plugs
       ctx.fillStyle = st0.combustionFlash > 0.1 ? '#fde047' : '#94a3b8';

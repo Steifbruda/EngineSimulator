@@ -1,6 +1,6 @@
 # Changelog / Patchnotes – Real Engine Simulator
 
-## v2.1.0 – 23.12.2026 (3D-Motormodell, 12 neue Presets, Suche, Metriken & Issue-Fixes)
+## Beta 0.2.1 – 23.12.2026 (3D-Motormodell, 12 neue Presets, Suche, Metriken & Issue-Fixes)
 
 ### 🧊 Interaktive 3D-Ansicht (`Three.js r170`)
 - **Neuer 2D/3D-Umschalter** im Cockpit mit lokal gebündeltem `Three.js r170` (`OrbitControls`, `GLTFLoader`).

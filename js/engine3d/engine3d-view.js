@@ -1,7 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { EngineModel, loadEngineModel, modelMatches } from './engine-models.js?v=20261224h';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224h';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224o';
+import { buildTuningPartsOverlay } from './tuning-parts-3d.js?v=20261224o';
 import {
   createPiston,
   createConrod,
@@ -88,6 +89,11 @@ export class Engine3DView {
     this.model = null;
     this.modelHasTurbo = false;
     this.modelHasSuper = false;
+    this.tuningOverlay = null;
+    this.tuningSpinners = [];
+    this.tuningMats = null;
+    this.tuningExplode = [];
+    this.lastPhysicsRef = null;
     this.crankDeg = 0;
     this.lastCrankDeg = 0;
     this.home = null;
@@ -187,6 +193,7 @@ export class Engine3DView {
   _signature(physics) {
     const p = physics.preset;
     const hw = physics.hw || {};
+    const pt = physics.parts || {};
     return [
       p.id,
       p.type,
@@ -197,9 +204,44 @@ export class Engine3DView {
       p.bankAngleDeg,
       hw.hasTurbo ? 'T' : 'N',
       hw.turboVisualKind || '',
+      pt.turboCharger || '',
+      pt.wastegate || '',
       hw.hasSuper ? 'S' : '',
-      physics.parts ? physics.parts.intercooler : ''
+      pt.superCharger || '',
+      pt.intercooler || '',
+      pt.nitrous || '',
+      pt.oilSystem || '',
+      pt.injectors || '',
+      pt.ignitionSystem || '',
+      pt.muffler || ''
     ].join('|');
+  }
+
+  _attachTuningOverlay(physics) {
+    if (!this.model) return;
+    if (this.tuningOverlay) {
+      disposeObjectTree(this.tuningOverlay);
+      this.root.remove(this.tuningOverlay);
+      this.tuningOverlay = null;
+    }
+    this.tuningSpinners = [];
+    this.tuningMats = null;
+    this.tuningExplode = [];
+
+    const has = (re) => this.model.parts.some((p) => re.test(p.obj.userData.partId));
+    const modelHasTurbo = has(/^turbine_housing/);
+    const modelHasSuper = this.model.parts.some((p) => p.obj.userData.workshopGroup === 'supercharger');
+    const modelBox = new THREE.Box3().setFromObject(this.model.object);
+    const addExp = (obj, dx, dy, dz) => {
+      this.tuningExplode.push({ obj, base: obj.position.clone(), delta: new THREE.Vector3(dx, dy, dz) });
+    };
+    const built = buildTuningPartsOverlay(physics, modelBox, modelHasTurbo, modelHasSuper, addExp);
+    if (built && built.group.children.length > 0) {
+      this.tuningOverlay = built.group;
+      this.tuningSpinners = built.spinners;
+      this.tuningMats = built.mats;
+      this.root.add(built.group);
+    }
   }
 
   // Tauscht die prozedurale Ansicht gegen das Detailmodell, sobald es geladen ist
@@ -219,13 +261,8 @@ export class Engine3DView {
     }
     this.onLoadStatus('');
     const model = new EngineModel(gltf);
-    const has = (re) => model.parts.some((p) => re.test(p.obj.userData.partId));
-    // Aufladung in der Werkstatt geändert: das Modell zeigt nur den Serienstand
-    if (has(/^turbine_housing/) !== this.modelHasTurbo || model.parts.some((p) => p.obj.userData.workshopGroup === 'supercharger') !== this.modelHasSuper) {
-      disposeObjectTree(gltf.scene);
-      return;
-    }
 
+    // Keep the detailed GLB model even when tuning parts are bolted on! (Overlay adds 3D turbo/SC/IC/NOS/etc.)
     disposeObjectTree(this.root);
     this.root.clear();
     this.explodeTargets = [];
@@ -239,6 +276,9 @@ export class Engine3DView {
     const scale = 5.2 / Math.max(size.x, size.y, size.z);
     model.object.scale.setScalar(scale);
     this.root.add(model.object);
+    if (this.lastPhysicsRef) {
+      this._attachTuningOverlay(this.lastPhysicsRef);
+    }
     box.min.multiplyScalar(scale);
     box.max.multiplyScalar(scale);
     this.grid.position.y = box.min.y - 0.15;
@@ -685,9 +725,17 @@ export class Engine3DView {
   render(physics) {
     if (this.disposed) return;
     this.resize();
+    this.lastPhysicsRef = physics;
     const sig = this._signature(physics);
     if (sig !== this.engineSignature) {
-      this._rebuild(physics);
+      if (this.model && this.modelPresetId === physics.preset.id && modelMatches(physics.preset.id, physics)) {
+        // Same base GLB engine — only rebuild the 3D bolt-on tuning parts overlay live!
+        this.engineSignature = sig;
+        this._attachTuningOverlay(physics);
+      } else {
+        this.modelPresetId = physics.preset.id;
+        this._rebuild(physics);
+      }
     }
 
     if (this.model) {
@@ -798,6 +846,24 @@ export class Engine3DView {
     });
     this.model.glow(physics.cylinderStates, physics.headerGlow, this.explode < 0.02);
     this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
+    // Animate & glow bolted-on 3D tuning parts overlay
+    if (this.tuningSpinners && this.tuningSpinners.length > 0) {
+      for (const s of this.tuningSpinners) {
+        s.rotation.z = this.turboSpinAngle;
+      }
+    }
+    if (this.tuningMats) {
+      const glow = Math.max(0, Math.min(1, physics.headerGlow || 0));
+      this.tuningMats.castIronHot.emissive.setRGB(glow, glow * 0.28, 0.02 * glow);
+      this.tuningMats.castIronHot.emissiveIntensity = glow * 2.1;
+      this.tuningMats.titanium.emissive.setRGB(glow * 0.85, glow * 0.22, 0.03 * glow);
+      this.tuningMats.titanium.emissiveIntensity = glow * 1.4;
+    }
+    if (this.tuningExplode && this.tuningExplode.length > 0) {
+      for (const t of this.tuningExplode) {
+        t.obj.position.copy(t.base).addScaledVector(t.delta, this.explode * 0.7);
+      }
+    }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }

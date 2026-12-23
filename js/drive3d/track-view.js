@@ -254,11 +254,14 @@ export class TrackView {
           const r = 8 + Math.random() * 24;
           const cx = x + (Math.random() - 0.5) * 120;
           const cy = y + (Math.random() - 0.5) * 14;
-          const cloud = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-          cloud.addColorStop(0, 'rgba(255,255,255,0.35)');
-          cloud.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.fillStyle = cloud;
-          ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+          // am Bildrand auf der Gegenseite fortsetzen, sonst entsteht eine Naht am Himmel
+          for (const x0 of [cx - w, cx, cx + w]) {
+            const cloud = ctx.createRadialGradient(x0, cy, 0, x0, cy, r);
+            cloud.addColorStop(0, 'rgba(255,255,255,0.35)');
+            cloud.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = cloud;
+            ctx.fillRect(x0 - r, cy - r, r * 2, r * 2);
+          }
         }
       }
     });

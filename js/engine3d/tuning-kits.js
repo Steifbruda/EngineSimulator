@@ -176,8 +176,12 @@ const HEADER_FINISH = {
 // Optionen, die das Modell nur sinngemäß zeigt (andere Laderzahl oder Bauart)
 const APPROXIMATE = ['triple_diesel_pro', 'g_lader', 'carb_nikki4', 'carb_single'];
 
-// Nockenwellen, bei denen der Ventildeckel eingefärbt wird
-const SHARP_CAMS = ['cam_track', 'cam_race', 'cam_drag'];
+// Optionen, die ein vorhandenes Teil einfärben; Serienausführungen und milde Nockenwellen nicht
+const TINT_OPTIONS = {
+  injectors: /^(?!inj_(120|240|330)$)/,
+  ignitionSystem: /^(?!ign_stock$)/,
+  camshaft: /^cam_(track|race|drag)$/
+};
 
 // Slots ohne sichtbares Bauteil
 const NO_GEOMETRY = ['fuelType'];
@@ -253,12 +257,14 @@ export function planTuning(id, parts, stock) {
     need('header', Boolean(finish));
   }
 
-  for (const slot of ['injectors', 'ignitionSystem', 'camshaft']) {
-    if (changed(slot) && (slot !== 'camshaft' || SHARP_CAMS.includes(parts.camshaft))) plan.tints.push(slot);
+  // Am Vergaser sind Einspritzdüsen und Druckregler ohne Funktion
+  const unused = parts.carbSystem === 'efi' ? [] : ['injectors', 'fuelRegulator'];
+  for (const slot of Object.keys(TINT_OPTIONS)) {
+    if (changed(slot) && !unused.includes(slot) && TINT_OPTIONS[slot].test(parts[slot])) plan.tints.push(slot);
   }
 
   for (const slot of Object.keys(parts)) {
-    if (plan.tints.includes(slot)) continue;
+    if (plan.tints.includes(slot) || unused.includes(slot)) continue;
     if (!PLANNED.includes(slot) && !NO_GEOMETRY.includes(slot) && changed(slot)) plan.missing.push(slot);
   }
   // Reihenfolge: erst die Grundanlage, dann der Krümmer, zuletzt die Vergaserbrücke

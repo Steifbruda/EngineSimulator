@@ -181,3 +181,14 @@ test('Einspritzdüsen, Zündung und scharfe Nockenwelle werden eingefärbt statt
   assert.deepEqual(p.missing, []);
   assert.deepEqual(plan('i4-sport', { camshaft: 'cam_street' }).missing, ['camshaft']);
 });
+
+test('Abrüsten auf Serienteile färbt nichts ein', () => {
+  const p = plan('mitsubishi-4g63t', { ignitionSystem: 'ign_stock', injectors: 'inj_330' });
+  assert.deepEqual(p.tints, []);
+  assert.deepEqual(p.missing.sort(), ['ignitionSystem', 'injectors']);
+});
+
+test('mit Vergaser werden ungenutzte Einspritzteile nicht gemeldet', () => {
+  const p = plan('i4-sport', { carbSystem: 'carb_dcoe45', injectors: 'inj_1200', fuelRegulator: 'reg_40' });
+  assert.deepEqual([p.tints, p.missing], [[], []]);
+});

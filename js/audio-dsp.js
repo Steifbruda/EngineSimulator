@@ -510,16 +510,16 @@
           this.turboCoastEnv *= Math.exp(-3.4 * invSr);
         }
 
-        // ===== SIGNATURE "TDI EULE" (VNT/VTG Owl Hoot Whistle on Straight-Pipe Diesels) =====
-        if (st.isDiesel && st.turboWhistle > 0.30 && activeSpool > 0.06 && openFactor > 0.52) {
-          const owlHz = 290 + activeSpool * 410;
+        // ===== SIGNATURE "TDI EULE" (Loud VNT/VTG Owl Hoot Whistle on Straight-Pipe Diesels) =====
+        if (st.isDiesel && st.turboWhistle > 0.28 && activeSpool > 0.04 && openFactor > 0.48) {
+          const owlHz = 310 + activeSpool * 440;
           this.dieselOwlPhase = (this.dieselOwlPhase + 2 * Math.PI * owlHz * invSr) % (Math.PI * 2);
-          const owlNoise = this.dieselOwlSvf.process(pink * 0.9 + white * 0.2, owlHz, 12.0);
-          const owlTone = Math.sin(this.dieselOwlPhase) * 0.28;
-          // Loudest on throttle lift / coast-down through an open exhaust ("huuuu-wooooo")
-          const owlLiftBoost = 0.35 + this.turboCoastEnv * 1.35 + (1 - throttle) * 0.45;
-          const owlLevel = st.turboWhistle * Math.min(1, activeSpool * 1.3) * (openFactor - 0.35) * owlLiftBoost * 0.58;
-          turboAudio += (owlNoise * 0.95 + owlTone) * owlLevel;
+          const owlNoise = this.dieselOwlSvf.process(pink * 0.95 + white * 0.28, owlHz, 15.0);
+          const owlTone = Math.sin(this.dieselOwlPhase) * 0.62 + Math.sin(this.dieselOwlPhase * 2.0) * 0.14;
+          // Loudest on throttle lift / coast-down through an open exhaust ("huuuuu-WOOOOO-oooo")
+          const owlLiftBoost = 0.48 + this.turboCoastEnv * 1.75 + (1 - throttle) * 0.65;
+          const owlLevel = st.turboWhistle * Math.min(1, activeSpool * 1.55) * Math.max(0.2, openFactor - 0.30) * owlLiftBoost * 1.45;
+          turboAudio += Math.tanh((owlNoise * 1.25 + owlTone) * owlLevel) * 0.95;
         }
 
         // Crispy Diesel Hardcut "Popcorn" Limiter staccato bang-bang-bang

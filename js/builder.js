@@ -673,13 +673,22 @@
         d.firingOffsetsDeg = firing;
         d.crankThrowsDeg = throws;
       } else {
-        // Even-fire across cycle
+        // Even-fire across cycle with physically accurate crank throws for Inline R4 & R6 (fixes #31!)
         const step = cycleDeg / n;
         for (let i = 0; i < n; i++) {
           firing.push(Math.round((i * step) % cycleDeg));
           throws.push(Math.round((i * (360 / n)) % 360));
         }
         d.firingOffsetsDeg = firing;
+        if (d.type === 'inline' && cycleDeg === 720 && n === 4) {
+          d.crankThrowsDeg = [0, 180, 180, 0];
+          d.firingOffsetsDeg = [0, 540, 180, 360];
+        } else if (d.type === 'inline' && cycleDeg === 720 && n === 6) {
+          d.crankThrowsDeg = [0, 240, 120, 120, 240, 0];
+          d.firingOffsetsDeg = [0, 480, 240, 600, 120, 360];
+        } else {
+          d.crankThrowsDeg = throws;
+        }
         d.crankThrowsDeg = throws;
       }
       d.bankIndices = banks;
@@ -718,12 +727,71 @@
       EngineSim.PRESETS.push(preset);
     }
 
+    static sanitizePreset(parsed) {
+      if (!parsed || typeof parsed !== 'object') return null;
+      const cyls = Math.max(1, Math.min(16, Math.round(Number(parsed.cylinders) || 0)));
+      const bore = Number(parsed.boreMm);
+      const stroke = Number(parsed.strokeMm);
+      if (!cyls || !(bore > 10) || !(stroke > 10)) return null;
+      const safeType = ['inline', 'v', 'boxer', 'radial', 'rotary'].includes(parsed.type) ? parsed.type : 'inline';
+      const cycleDeg = safeType === 'rotary' || parsed.isTwoStroke ? 360 : 720;
+      return Object.assign({
+        id: `custom-${Date.now()}`,
+        category: 'Eigene Motoren',
+        description: 'Eigener Custom-Motor',
+        bankAngleDeg: safeType === 'v' ? 90 : safeType === 'boxer' ? 180 : 0,
+        rodLengthMm: Math.round(stroke * 1.65),
+        compressionRatio: 10.5,
+        idleRpm: 850,
+        redlineRpm: 7000,
+        maxRpm: 7500,
+        flywheelInertia: 0.2,
+        peakTorqueNm: Math.max(10, Math.round((Math.PI / 4) * bore * bore * stroke * cyls / 10000)),
+        torquePeakRpm: 4500,
+        camOverlap: 0.3,
+        fuelType: 'gasoline',
+        aspiration: 'na',
+        maxBoostBar: 0.0
+      }, parsed, {
+        name: String(parsed.name || 'Custom-Motor').slice(0, 48),
+        shortName: String(parsed.shortName || parsed.name || 'Custom').slice(0, 20),
+        category: String(parsed.category || 'Eigene Motoren').slice(0, 28),
+        type: safeType,
+        cylinders: cyls,
+        boreMm: bore,
+        strokeMm: stroke,
+        firingOffsetsDeg: Array.isArray(parsed.firingOffsetsDeg) && parsed.firingOffsetsDeg.length === cyls
+          ? parsed.firingOffsetsDeg.map(Number)
+          : Array.from({ length: cyls }, (_, i) => (i * cycleDeg) / cyls),
+        crankThrowsDeg: Array.isArray(parsed.crankThrowsDeg) && parsed.crankThrowsDeg.length === cyls
+          ? parsed.crankThrowsDeg.map(Number)
+          : Array.from({ length: cyls }, (_, i) => (i * 360) / cyls),
+        bankIndices: Array.isArray(parsed.bankIndices) && parsed.bankIndices.length === cyls
+          ? parsed.bankIndices.map(Number)
+          : new Array(cyls).fill(0),
+        bankPhaseOffsetMs: Array.isArray(parsed.bankPhaseOffsetMs) && parsed.bankPhaseOffsetMs.length >= 2
+          ? [Number(parsed.bankPhaseOffsetMs[0]) || 0, Number(parsed.bankPhaseOffsetMs[1]) || 0]
+          : [0, 0],
+        soundProfile: Object.assign({
+          exhaustResonanceHz: 135,
+          exhaustOpenness: 0.72,
+          bassGain: 0.75,
+          rasp: 0.55,
+          mechanicalNoise: 0.35,
+          crackleIntensity: 0.45,
+          turboWhistle: 0.0
+        }, parsed.soundProfile || {})
+      });
+    }
+
     static loadSavedEngines() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
+        if (!Array.isArray(parsed)) return [];
+        // Validate & sanitize every stored custom engine (fixes #34!)
+        return parsed.map((e) => CustomEngineBuilder.sanitizePreset(e)).filter(Boolean);
       } catch (_err) {
         return [];
       }
@@ -902,10 +970,45 @@
 
     _renderSummary(dispL, dispCc) {
       const d = this.draft;
-      // Estimate peak PS across the powerband (not just at torquePeakRpm — fixes #11!)
-      const peakPowerRpm = Math.max(d.torquePeakRpm * 1.12, d.redlineRpm * 0.88);
-      const tAtPeakPower = d.peakTorqueNm * (d.torquePeakRpm >= d.redlineRpm * 0.78 ? 0.94 : 0.83);
-      const estPs = Math.round((tAtPeakPower * peakPowerRpm) / 7023.5);
+      // Estimate peak PS accurately via headless EnginePhysics sampling across RPM band (fixes #11!)
+      let estPs = 0;
+      if (EngineSim.EnginePhysics) {
+        try {
+          const tmpPhys = new EngineSim.EnginePhysics(this.buildPresetCopy());
+          tmpPhys.setIgnition(true);
+          tmpPhys.damageEnabled = false;
+          tmpPhys.throttleInput = 1.0;
+          tmpPhys.effectiveThrottle = 1.0;
+          const startRpm = Math.max(d.idleRpm + 200, Math.round(d.torquePeakRpm * 0.7));
+          const stepRpm = Math.max(150, Math.round((d.redlineRpm - startRpm) / 14));
+          for (let rpm = startRpm; rpm <= d.redlineRpm; rpm += stepRpm) {
+            tmpPhys.rpm = rpm;
+            tmpPhys.omega = (rpm * Math.PI) / 30;
+            tmpPhys.boostBar = tmpPhys.hw.hasTurbo || tmpPhys.hw.hasSuper ? Math.max(0, d.maxBoostBar || 0) : 0;
+            tmpPhys.manifoldPressureBar = 1.0 + tmpPhys.boostBar;
+            const ve = tmpPhys.computeVolumetricEfficiency(rpm) * (tmpPhys._stockTorqueScale || 1.0);
+            const disp = Math.max(0.05, EngineSim.getPresetDisplacementLiters(d));
+            const cyc = d.type === 'rotary' || d.isTwoStroke ? 1.0 : 0.5;
+            const barToNm = (cyc * disp * 100) / (2 * Math.PI);
+            const isD = d.fuelType === 'diesel';
+            const fScale = d.isTwoStroke ? 0.55 : 1.0;
+            const rn = Math.min(1.25, rpm / Math.max(1000, d.redlineRpm));
+            const fricBar = ((isD ? 1.15 : 0.85) + rn * 0.95 + rn * rn * 0.45) * fScale;
+            const refFric = ((isD ? 1.15 : 0.85) + (d.torquePeakRpm / Math.max(1000, d.redlineRpm)) * 0.95) * fScale;
+            const stockImep = d.peakTorqueNm / barToNm + refFric;
+            const dslComp = isD ? 0.85 : 1.0;
+            const imep = stockImep * Math.min(1.24, ve) * dslComp;
+            const tNm = Math.max(0, (imep - fricBar) * barToNm);
+            const ps = (tNm * rpm) / 7023.5;
+            if (ps > estPs) estPs = ps;
+          }
+          estPs = Math.round(estPs);
+        } catch (_err) {
+          estPs = Math.round((d.peakTorqueNm * 0.86 * d.redlineRpm) / 7023.5);
+        }
+      } else {
+        estPs = Math.round((d.peakTorqueNm * 0.86 * d.redlineRpm) / 7023.5);
+      }
       const pistonSpeed = (2 * (d.strokeMm / 1000) * (d.redlineRpm / 60)).toFixed(1);
       const ratio = d.strokeMm / Math.max(1, d.boreMm);
       const charTxt = ratio < 0.94 ? 'Kurzhuber' : ratio > 1.06 ? 'Langhuber' : 'Quadratisch';

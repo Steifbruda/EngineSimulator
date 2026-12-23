@@ -197,6 +197,30 @@
       this._initialPresetSnapshot = JSON.parse(JSON.stringify(preset));
       // Auto-detect Auto / CVT shifting AFTER recomputeHardwareStats() (fixes #15)
       this.autoShift = this.hw && this.hw.transmission ? (this.hw.transmission.kind === 'auto' || this.hw.transmission.kind === 'cvt') : false;
+      // Clear per-engine E85 fuel restore state on engine switch (fixes #35)
+      this._prevFuelBeforeE85 = null;
+      // Exact stock torque normalization using the preset's ACTUAL boost map at torquePeakRpm (fixes #9!)
+      this._stockTorqueScale = 1.0;
+      const peakRpm = Math.max(500, this.preset.torquePeakRpm || 4000);
+      const stockVeAtPeak = Math.min(1.24, this.computeVolumetricEfficiency(peakRpm));
+      const stockMaxB = Math.max(0, this.preset.maxBoostBar || 0);
+      let mapBoostAtPeak = 0;
+      if ((this.hw.hasTurbo || this.hw.hasSuper) && this.ecu && this.ecu.boostMap && stockMaxB > 0.02) {
+        const rpmCols = this.ecu.rpmCols || [800, 1800, 2800, 3800, 4800, 5800, 6800, 7800];
+        const thrIdx = 7; // WOT row
+        let ci = 0;
+        while (ci < rpmCols.length - 1 && rpmCols[ci + 1] < peakRpm) ci++;
+        mapBoostAtPeak = this.ecu.boostMap[thrIdx][ci] || stockMaxB * 0.85;
+      }
+      const effStockB = Math.max(0, Math.min(stockMaxB, mapBoostAtPeak) - (this.hw.intercoolerDropBar || 0));
+      const icBoostComp = stockMaxB > 0.05
+        ? Math.pow((1.0 + stockMaxB) / Math.max(0.5, 1.0 + effStockB), 0.92)
+        : 1.0;
+      const isDsl = this.preset.fuelType === 'diesel';
+      const dieselScaleComp = isDsl ? 1.06 : 1.0;
+      if (stockVeAtPeak > 0.25) {
+        this._stockTorqueScale = Math.max(0.65, Math.min(1.55, (1.0 / stockVeAtPeak) * icBoostComp * dieselScaleComp));
+      }
     }
 
     /**
@@ -1325,8 +1349,8 @@
           ? Math.pow(rawDensityRatio, 0.78)
           : Math.max(0.55, Math.pow(rawDensityRatio, 0.92));
 
-      // Cap stacked calibration & breathing multipliers to realistic real-world gains
-      const stageGain = Math.min(1.28, ecu.calibrationGain || 1.0);
+      // Cap stacked calibration gain at 1.48 so Stage 4 (1.38) & Stage 4+/Pulling (1.46) beat Stage 3 (1.26) (fixes #32!)
+      const stageGain = Math.min(1.48, ecu.calibrationGain || 1.0);
       const fuelEnergy = Math.min(1.12, hw.fuelEnergyScale || 1.0);
       const turboHealthMult =
         this.damageEnabled && (hw.hasTurbo || hw.hasSuper)
@@ -1363,7 +1387,7 @@
       const cutByLimiter = seizedNow || !this.fuelEnabled || this.limiterCutActive || this.launchCutActive || this.shiftCutActive || sparkBlowout;
       if (this.ignitionOn && !cutByLimiter && this.rpm > 120) {
         const loadFactor = Math.pow(this.effectiveThrottle, 0.72);
-        const veClamped = Math.min(1.24, ve);
+        const veClamped = Math.min(1.24, ve) * (this._stockTorqueScale || 1.0);
         let imepBar =
           stockImepBar *
           veClamped *

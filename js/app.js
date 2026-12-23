@@ -58,7 +58,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261223y');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224c');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast);
         } catch (err) {
           console.error('3D load error:', err);
@@ -615,11 +615,12 @@
           ]);
         }
         if (calc.warnings && calc.warnings.length > 0) {
+          const escW = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
           warningsHtml = calc.warnings
             .slice(0, 3)
             .map((w) => {
               const col = w.severity === 'Kritisch' ? '#ef4444' : w.severity === 'Warnung' ? '#f59e0b' : '#38bdf8';
-              return `<div style="grid-column:1/-1;font-size:10px;line-height:1.3;padding:3px 6px;border-radius:4px;border-left:2px solid ${col};background:rgba(15,23,42,0.7);color:${col};">${w.severity}: ${w.text}</div>`;
+              return `<div style="grid-column:1/-1;font-size:10px;line-height:1.3;padding:3px 6px;border-radius:4px;border-left:2px solid ${col};background:rgba(15,23,42,0.7);color:${col};">${escW(w.severity)}: ${escW(w.text)}</div>`;
             })
             .join('');
         }

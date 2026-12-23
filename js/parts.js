@@ -586,7 +586,11 @@
     for (const cat of EngineSim.PART_CATEGORIES) {
       for (const slot of cat.slots) {
         if (slot.slotId === slotId) {
-          return slot.options.find((o) => o.id === optionId) || slot.options[0];
+          const hit = slot.options.find((o) => o.id === optionId);
+          if (!hit && optionId !== undefined && optionId !== null && optionId !== '') {
+            console.warn(`[Parts] Unbekannte Teile-ID "${optionId}" in Slot "${slotId}" – fallback auf "${slot.options[0].id}".`);
+          }
+          return hit || slot.options[0];
         }
       }
     }

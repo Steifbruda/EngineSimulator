@@ -854,6 +854,17 @@
         });
       }
 
+      // Warn if E85/Methanol is selected manually while still running a gasoline AFR map (fixes #35!)
+      if ((p.parts.fuelType === 'e85' || p.parts.fuelType === 'methanol') && p.ecu && p.ecu.afrMap) {
+        const wotAfr = p.ecu.afrMap[7] ? p.ecu.afrMap[7][5] : 12.5;
+        if (wotAfr > (p.parts.fuelType === 'methanol' ? 7.5 : 10.6)) {
+          alerts.push({
+            type: 'warn',
+            text: `⚠ ${p.parts.fuelType.toUpperCase()} getankt, aber Ziel-AFR-Map steht noch auf Benzin (${wotAfr.toFixed(1)}) – bitte passende E85-Map laden oder AFR anpassen!`
+          });
+        }
+      }
+
       if (hw.transmission) {
         alerts.push({
           type: 'ok',
@@ -1213,14 +1224,14 @@
         }
       };
 
-      // Restore non-E85 fuel automatically when switching away from an E85 map (fixes #19!)
+      // Store previous fuel on physics so switching engines never leaks state across engines (fixes #35!)
       if (mode === 'e85' || mode === 'stage4_e85' || mode === 'e85_street' || mode === 'e85_race') {
         if (p.parts.fuelType !== 'e85' && p.parts.fuelType !== 'methanol') {
-          this._prevFuelBeforeE85 = p.parts.fuelType;
+          p._prevFuelBeforeE85 = p.parts.fuelType;
         }
-      } else if (this._prevFuelBeforeE85 && (p.parts.fuelType === 'e85' || p.parts.fuelType === 'methanol')) {
-        p.equipPart('fuelType', this._prevFuelBeforeE85);
-        this._prevFuelBeforeE85 = null;
+      } else if (p._prevFuelBeforeE85 && (p.parts.fuelType === 'e85' || p.parts.fuelType === 'methanol')) {
+        p.equipPart('fuelType', p._prevFuelBeforeE85);
+        p._prevFuelBeforeE85 = null;
       }
 
       // Reset FULL ECU state cleanly from defaults before applying any macro preset (fixes #19!)

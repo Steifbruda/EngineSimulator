@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { createMaterials, disposeObjectTree } from './materials.js';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224c';
 import {
   createPiston,
   createConrod,
@@ -9,7 +9,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js';
+} from './parts-core.js?v=20261224c';
 
 function tagGroup(obj, partId, label, group, dims = '') {
   obj.name = partId;
@@ -196,7 +196,7 @@ export class Engine3DView {
     };
 
     if (p.type === 'rotary') {
-      this._buildRotary(p, hw, boreR, S, addExplode);
+      this._buildWankel(p, hw, boreR, S, addExplode);
     } else if (p.type === 'radial') {
       this._buildRadial(p, hw, boreR, crankR, rodLen, pistonH, isDiesel, addExplode);
     } else {
@@ -383,7 +383,7 @@ export class Engine3DView {
       });
     }
 
-    // Cylinder head + copper gasket + valve cover
+    // Cylinder head + copper gasket + valve cover + rotating camshafts & timing belt (Issue #31)
     const headMesh = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 3.5 : 2.35), boreR * 0.85, blockLen), mats.head);
     headMesh.position.y = headY + boreR * 0.42;
     headGroup.add(tagGroup(headMesh, 'head', 'Zylinderkopf', 'block'));
@@ -392,13 +392,50 @@ export class Engine3DView {
     gasket.position.y = headY;
     headGroup.add(gasket);
 
+    // Overhead camshafts (rotate at 1/2 crankshaft speed on 4-stroke)
+    if (!isTwoStroke) {
+      const camGroup = new THREE.Group();
+      const camOffsets = isMultiBank ? [-boreR * 0.9, boreR * 0.9] : [-boreR * 0.36, boreR * 0.36];
+      for (const cx of camOffsets) {
+        const cam = new THREE.Group();
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.11, boreR * 0.11, blockLen * 0.96, 12), mats.journal);
+        bar.rotation.x = Math.PI / 2;
+        cam.add(bar);
+        // Cam sprocket wheel on front
+        const spr = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.42, boreR * 0.42, 0.09, 18), mats.brass);
+        spr.rotation.x = Math.PI / 2;
+        spr.position.z = -totalLen * 0.5 - spacing * 0.56;
+        cam.add(spr);
+        cam.position.set(cx, headY + boreR * 0.86, 0);
+        camGroup.add(cam);
+        this.anim.cams.push(cam);
+      }
+      // Timing belt/chain strip connecting crank pulley to cam sprockets
+      const beltLen = headY + boreR * 0.86;
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.14, beltLen, 0.08), mats.oilPan);
+      belt.position.set(0, beltLen * 0.5, -totalLen * 0.5 - spacing * 0.56);
+      headGroup.add(tagGroup(belt, 'timing_belt', 'Steuerkette / Zahnriemen', 'block'));
+      headGroup.add(tagGroup(camGroup, 'camshaft', 'Nockenwellen (½ KW-Drehzahl)', 'block'));
+    }
+
     const cover = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 2.8 : 1.9), boreR * 0.55, blockLen * 0.96), mats.valveCover);
-    cover.position.y = headY + boreR * 1.1;
+    cover.position.y = headY + boreR * 1.25;
     headGroup.add(tagGroup(cover, 'valve_cover', 'Ventildeckel', 'block'));
     addExplode(headGroup, 0, 1.55, 0);
 
-    // Exhaust collector + muffler
-    tagGroup(exhaustGroup, 'exhaust', 'Fächerkrümmer & Abgasanlage', 'exhaust');
+    // Exhaust collector + downpipe + muffler
+    const downpipeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(boreR * 2.55, headY - 0.55, 0),
+      new THREE.Vector3(boreR * 2.65, -0.45, totalLen * 0.25),
+      new THREE.Vector3(boreR * 2.65, -0.85, totalLen * 0.8 + 1.1)
+    ]);
+    const dpMesh = new THREE.Mesh(new THREE.TubeGeometry(downpipeCurve, 14, boreR * 0.26, 10, false), mats.exhaust);
+    exhaustGroup.add(dpMesh);
+    const muffler = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.52, boreR * 0.52, 1.25, 16), mats.turboCold);
+    muffler.rotation.x = Math.PI / 2;
+    muffler.position.set(boreR * 2.65, -0.85, totalLen * 0.8 + 1.6);
+    exhaustGroup.add(muffler);
+    tagGroup(exhaustGroup, 'exhaust', 'Fächerkrümmer, Downpipe & ESD', 'exhaust');
     addExplode(exhaustGroup, 1.65, 0, 0);
 
     // Intake plenum + fuel rail
@@ -413,6 +450,14 @@ export class Engine3DView {
     intakeGroup.add(tagGroup(rail, 'fuel_rail', 'Einspritzleiste / Fuel-Rail', 'fuel'));
     tagGroup(intakeGroup, 'intake', 'Ansaugbrücke & Luftfilter', 'intake');
     addExplode(intakeGroup, -1.65, 0, 0);
+
+    // Supercharger blower housing on top of intake/valley if installed
+    if (hw.hasSuper) {
+      const sc = new THREE.Mesh(new THREE.BoxGeometry(boreR * 1.6, boreR * 0.9, blockLen * 0.65), mats.turboCold);
+      sc.position.set(0, headY + boreR * 1.95, 0);
+      this.root.add(tagGroup(sc, 'supercharger', 'Kompressor / Blower', 'supercharger'));
+      addExplode(sc, 0, 2.3, 0);
+    }
 
     // Turbocharger + Intercooler if installed
     if (hw.hasTurbo) {
@@ -559,6 +604,13 @@ export class Engine3DView {
       a.crankGroup.rotation.z = -crankRad;
     }
 
+    // Rotate camshafts at 1/2 crankshaft speed (4-stroke)
+    if (a.cams && a.cams.length > 0) {
+      for (const cam of a.cams) {
+        cam.rotation.z = -crankRad * 0.5;
+      }
+    }
+
     // Animate reciprocating pistons, rods, valves, flames
     for (const c of a.cylinders) {
       const st = physics.cylinderStates[c.idx];
@@ -617,6 +669,28 @@ export class Engine3DView {
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  setPartVisibility(partId, visible) {
+    this.root.traverse((obj) => {
+      if (obj.userData && obj.userData.partId === partId) {
+        obj.visible = Boolean(visible);
+      }
+    });
+  }
+
+  isolatePart(partId) {
+    this.root.traverse((obj) => {
+      if (obj.isMesh && obj.userData && obj.userData.partId) {
+        obj.visible = obj.userData.partId === partId;
+      }
+    });
+  }
+
+  showAllParts() {
+    this.root.traverse((obj) => {
+      obj.visible = true;
+    });
   }
 
   dispose() {

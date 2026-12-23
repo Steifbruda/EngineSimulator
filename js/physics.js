@@ -904,7 +904,8 @@
       }
 
       const targetEff = this.ignitionOn ? Math.max(requestedThrottle, idleThrottle) : 0;
-      const thrResp = 24 * hw.throttleResponseScale;
+      const thrClosing = targetEff < this.effectiveThrottle;
+      const thrResp = thrClosing ? 75.0 : 24 * hw.throttleResponseScale;
       this.effectiveThrottle += (targetEff - this.effectiveThrottle) * Math.min(1, dt * thrResp);
 
       // Carburetor Accelerator Pump transient pulse on fast throttle snap

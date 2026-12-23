@@ -1026,8 +1026,13 @@
       lastTime = now;
 
       const targetPedal = revHoldActive || launchHoldActive ? 1.0 : baseThrottle;
-      const rampSpeed = revHoldActive || launchHoldActive ? 9.5 : 6.0;
+      const isClosing = targetPedal < physics.throttleInput;
+      // Snap throttle closed immediately on lift-off to eliminate rev-hang in Neutral
+      const rampSpeed = isClosing ? 48.0 : revHoldActive || launchHoldActive ? 12.0 : 9.0;
       physics.throttleInput += (targetPedal - physics.throttleInput) * Math.min(1, dt * rampSpeed);
+      if (isClosing && targetPedal <= 0.001 && physics.throttleInput < 0.02) {
+        physics.throttleInput = 0;
+      }
 
       if (revHoldActive || launchHoldActive || physics.dynoSweep.active) {
         sliderThrottle.value = Math.round(physics.effectiveThrottle * 100);

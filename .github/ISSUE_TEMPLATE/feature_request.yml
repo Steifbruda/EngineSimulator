@@ -1,0 +1,46 @@
+name: Funktionswunsch / neuer Motor
+description: Eine neue Funktion, ein weiteres Motoren-Preset, Tuningteil oder 3D-Feature vorschlagen
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Bereich
+      options:
+        - Neues Motoren-Preset
+        - Werkstatt / Tuningteile
+        - 3D-Ansicht / 3D-Modelle
+        - Motorphysik & Prüfstand
+        - Steuergerät (ECU) / Vergaser
+        - Motorenbauer
+        - Audio / Sound
+        - OBD-II & Schäden
+        - Benutzeroberfläche / UX
+        - Sonstiges
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: Ziel & Nutzen
+      description: Was soll möglich sein und warum ist die Ergänzung hilfreich?
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Konkrete Anforderungen / technische Daten
+      description: Bei neuen Motoren gern mit realen Eckdaten (Bauart, Zylinderzahl, Bohrung × Hub, Verdichtung, Drehmoment, Redline, Aufladung); bei Features gewünschte Bedienung und Verhalten.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Fertig, wenn … (optional)
+      description: Konkrete Akzeptanzkriterien als Checkliste.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...

@@ -174,9 +174,88 @@
       builder: document.getElementById('viewBuilder'),
       workshop: document.getElementById('viewWorkshop'),
       ecu: document.getElementById('viewEcu'),
-      obd: document.getElementById('viewObd')
+      obd: document.getElementById('viewObd'),
+      drive3d: document.getElementById('viewDrive3D')
     };
     let activeView = 'cockpit';
+    let drive3DView = null;
+    let loadingDrive3D = false;
+    let d3SteerLeft = false;
+    let d3SteerRight = false;
+    let d3HoodOpen = false;
+    const d3SpeedVal = document.getElementById('d3SpeedVal');
+    const d3GearVal = document.getElementById('d3GearVal');
+    const d3RpmVal = document.getElementById('d3RpmVal');
+    const d3BoostVal = document.getElementById('d3BoostVal');
+    const d3DistVal = document.getElementById('d3DistVal');
+    const d3T0100 = document.getElementById('d3T0100');
+    const d3T100200 = document.getElementById('d3T100200');
+    const d3TQuarter = document.getElementById('d3TQuarter');
+    const d3Trap = document.getElementById('d3Trap');
+    const drive3dCanvas = document.getElementById('drive3dCanvas');
+
+    const ensureDrive3DLoaded = async () => {
+      if (drive3DView || loadingDrive3D || !drive3dCanvas) return;
+      loadingDrive3D = true;
+      try {
+        const mod = await import('./drive3d/drive3d-view.js?v=20261224n');
+        drive3DView = new mod.Drive3DView(drive3dCanvas, (tel) => {
+          if (d3SpeedVal) d3SpeedVal.textContent = Math.round(tel.speedKmh);
+          if (d3DistVal) d3DistVal.textContent = `${Math.round(tel.distanceM)} m`;
+          if (d3T0100) d3T0100.textContent = tel.t0100 !== null ? `${tel.t0100.toFixed(2)} s` : '—';
+          if (d3T100200) d3T100200.textContent = tel.t100200 !== null ? `${tel.t100200.toFixed(2)} s` : '—';
+          if (d3TQuarter) d3TQuarter.textContent = tel.tQuarter !== null ? `${tel.tQuarter.toFixed(2)} s` : '—';
+          if (d3Trap) d3Trap.textContent = tel.quarterTrapKmh !== null ? `${Math.round(tel.quarterTrapKmh)} km/h` : '—';
+        });
+      } catch (err) {
+        console.error('Drive3D load error:', err);
+      } finally {
+        loadingDrive3D = false;
+      }
+    };
+
+    const d3CamBtns = document.getElementById('d3CamBtns');
+    if (d3CamBtns) {
+      d3CamBtns.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cam]');
+        if (!btn) return;
+        Array.from(d3CamBtns.querySelectorAll('.seg-btn')).forEach((b) => b.classList.toggle('active', b === btn));
+        if (drive3DView) drive3DView.setCameraMode(btn.dataset.cam);
+      });
+    }
+    const btnD3Hood = document.getElementById('btnD3Hood');
+    if (btnD3Hood) {
+      btnD3Hood.addEventListener('click', () => {
+        d3HoodOpen = !d3HoodOpen;
+        btnD3Hood.classList.toggle('active', d3HoodOpen);
+        if (drive3DView) drive3DView.setHoodOpen(d3HoodOpen);
+      });
+    }
+    const btnD3Reset = document.getElementById('btnD3Reset');
+    if (btnD3Reset) {
+      btnD3Reset.addEventListener('click', () => {
+        physics.vehicleSpeedMs = 0;
+        physics.requestShift(0);
+        if (drive3DView) drive3DView.resetRun();
+      });
+    }
+    const bindHoldBtn = (id, onDown, onUp) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('mousedown', onDown);
+      el.addEventListener('touchstart', (e) => { e.preventDefault(); onDown(); });
+      window.addEventListener('mouseup', onUp);
+      window.addEventListener('touchend', onUp);
+    };
+    bindHoldBtn('btnD3Left', () => { d3SteerLeft = true; }, () => { d3SteerLeft = false; });
+    bindHoldBtn('btnD3Right', () => { d3SteerRight = true; }, () => { d3SteerRight = false; });
+    bindHoldBtn('btnD3Gas', () => startHoldRev(), () => endHoldRev());
+    bindHoldBtn('btnD3Brake', () => setBrakeHold(true), () => setBrakeHold(false));
+    bindHoldBtn('btnD3Launch', () => startLaunchHold(), () => endLaunchHold());
+    const btnD3Up = document.getElementById('btnD3Up');
+    const btnD3Down = document.getElementById('btnD3Down');
+    if (btnD3Up) btnD3Up.addEventListener('click', () => { ensureAudioStarted(); physics.shiftUp(); updateGearUI(); });
+    if (btnD3Down) btnD3Down.addEventListener('click', () => { ensureAudioStarted(); physics.shiftDown(); updateGearUI(); });
 
     const btnThemeToggle = document.getElementById('btnThemeToggle');
     const btnShortcutsToggle = document.getElementById('btnShortcutsToggle');
@@ -294,6 +373,10 @@
       }
       if (viewName === 'obd' && obdController) {
         obdController.renderAll();
+      }
+      if (viewName === 'drive3d') {
+        ensureDrive3DLoaded();
+        if (drive3DView) drive3DView.resize();
       }
     }
 
@@ -1487,6 +1570,12 @@
         toggleStartStop();
       } else if (key === 'k' && !e.repeat) {
         if (btnFuelToggle) btnFuelToggle.click();
+      } else if (key === 'a' || e.key === 'ArrowLeft') {
+        d3SteerLeft = true;
+      } else if (key === 'd' && activeView === 'drive3d') {
+        d3SteerRight = true;
+      } else if (e.key === 'ArrowRight') {
+        d3SteerRight = true;
       } else if (key === 'd' && !e.repeat) {
         btnDynoSweep.click();
       } else if (key === 'm' && !e.repeat) {
@@ -1510,6 +1599,10 @@
         setClutchHold(false);
       } else if (key === 'l') {
         endLaunchHold();
+      } else if (key === 'a' || e.key === 'ArrowLeft') {
+        d3SteerLeft = false;
+      } else if (key === 'd' || e.key === 'ArrowRight') {
+        d3SteerRight = false;
       }
     });
 
@@ -1576,7 +1669,14 @@
         // Keep animation loop alive even after bad imported data
       }
 
-      if (activeView === 'builder' && !animPaused) {
+      if (activeView === 'drive3d' && drive3DView) {
+        const steerVal = (d3SteerRight ? 1 : 0) - (d3SteerLeft ? 1 : 0);
+        drive3DView.setSteerInput(steerVal);
+        drive3DView.render(physics, dt);
+        if (d3GearVal) d3GearVal.textContent = physics.gear === 0 ? 'N' : String(physics.gear);
+        if (d3RpmVal) d3RpmVal.textContent = Math.round(physics.rpm);
+        if (d3BoostVal) d3BoostVal.textContent = `${physics.boostBar >= 0 ? '+' : ''}${physics.boostBar.toFixed(2)} bar`;
+      } else if (activeView === 'builder' && !animPaused) {
         // Advance crank angle smoothly for live draft engine preview in Motorenbauer
         const bp = builderPreviewPhysics;
         const speedScale = bp.timeScale || physics.timeScale || 1.0;

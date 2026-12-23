@@ -1,0 +1,75 @@
+name: Fehlermeldung (Bug)
+description: Einen Fehler in Physik, 3D-Ansicht, Sound, ECU oder Oberfläche melden
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Melden! Bitte beschreibe den Fehler so konkret wie möglich, damit er sich direkt nachstellen lässt.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Betroffener Bereich
+      options:
+        - Cockpit & Prüfstand (Dyno)
+        - 2D-Schnittmodell / 3D-Ansicht
+        - Werkstatt (Teilebau)
+        - Steuergerät (ECU) / Vergaser
+        - Motorenbauer
+        - OBD-II Diagnose & Schäden
+        - Motorphysik / Leistungsberechnung
+        - Audio / Motorensound
+        - Bedienung / Layout / Mobil
+        - Sonstiges
+    validations:
+      required: true
+
+  - type: input
+    id: preset
+    attributes:
+      label: Betroffener Motor / Setup
+      description: Preset-ID oder Name (z. B. `i4-sport`, `tdi-19-pd`, `wankel-20b-3rotor` oder „Eigener Motor“) sowie ggf. verbaute Teile / ECU-Map.
+      placeholder: "z. B. i4-sport, Serie / Stage 4+ E85"
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Was passiert genau? Gern mit konkreten Werten (PS, Nm, AFR, U/min, Fehlercodes wie `P0325`).
+      placeholder: "Kurze Beschreibung des beobachteten Verhaltens..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Schritte zur Reproduktion
+      description: Wie lässt sich der Fehler zuverlässig auslösen?
+      value: |
+        1. Seite öffnen und Motor ... wählen
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Erwartetes Verhalten
+      description: Was hätte stattdessen passieren sollen?
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Umgebung (Browser, Gerät, Stand)
+      placeholder: "z. B. Chrome 131, Desktop 1920×1080, steifbruda.github.io/EngineSimulator"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Konsolenfehler, Screenshots oder JSON-Export (optional)
+      description: Fehlermeldungen aus den Browser-DevTools (F12 → Konsole), Screenshots oder relevante Export-Daten.
+      render: text

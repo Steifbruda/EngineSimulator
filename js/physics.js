@@ -1363,9 +1363,42 @@
         starterTorque = Math.max(45, p.peakTorqueNm * 0.28) * crankPulse * (1 - this.rpm / Math.max(620, p.idleRpm));
       }
 
-      // Dyno / Drivetrain / Realistic Clutch & Vehicle Momentum
-      const wheelRadius = 0.32;
-      const vehicleMass = 1420;
+      // Realistic vehicle class mass, wheel radius & drag per engine displacement/type
+      let wheelRadius = 0.32;
+      let vehicleMass = 1420;
+      let aeroCdA = 0.42;
+      let rollingResN = 150;
+      if (bmepDispL <= 0.08) {
+        // 50cc Moped + Rider
+        wheelRadius = 0.24;
+        vehicleMass = 145;
+        aeroCdA = 0.16;
+        rollingResN = 28;
+      } else if (bmepDispL <= 0.32) {
+        // 125cc-250cc Kart / MX / 2T + Rider
+        wheelRadius = 0.27;
+        vehicleMass = 185;
+        aeroCdA = 0.19;
+        rollingResN = 36;
+      } else if (bmepDispL <= 0.85 && (p.isTwoStroke || p.cylinders <= 3)) {
+        // 450cc-750cc Motorcycle / 2T GP + Rider
+        wheelRadius = 0.30;
+        vehicleMass = 240;
+        aeroCdA = 0.22;
+        rollingResN = 46;
+      } else if (bmepDispL <= 1.25 && p.redlineRpm >= 10000) {
+        // 1.0L Superbike / L-Twin + Rider
+        wheelRadius = 0.31;
+        vehicleMass = 275;
+        aeroCdA = 0.23;
+        rollingResN = 52;
+      } else if (bmepDispL >= 9.0 && isDiesel) {
+        // Heavy-duty Truck bobtail
+        wheelRadius = 0.50;
+        vehicleMass = 4200;
+        aeroCdA = 1.45;
+        rollingResN = 420;
+      }
       // Realistic flywheel inertia scaling for small-displacement & 2-stroke engines
       // (a 50cc/125cc 2-stroke crank weighs a fraction of a car flywheel!)
       let engineInertia = p.flywheelInertia * hw.flywheelScale;
@@ -1402,7 +1435,7 @@
           this.cvtRatio += (clampedIdeal - this.cvtRatio) * Math.min(1, dt * 3.5);
           gearRatio = this.cvtRatio;
         }
-        const totalRatio = gearRatio * hw.finalDriveRatio;
+        const totalRatio = gearRatio * hw.finalDriveRatio * (p.isTwoStroke && bmepDispL <= 0.12 ? 1.55 : p.isTwoStroke && bmepDispL <= 0.32 ? 1.28 : 1.0);
         const wheelOmega = this.vehicleSpeedMs / wheelRadius;
         const reflectedInertia = (vehicleMass * wheelRadius * wheelRadius) / (totalRatio * totalRatio);
         const reducedInertia = (engineInertia * reflectedInertia) / (engineInertia + reflectedInertia);
@@ -1417,7 +1450,7 @@
           const kConv = 0.14 * stallProgress * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-250, Math.min(950, (this.omega - targetOmegaEq) * kConv));
           const wheelForce = ((clutchTorque * mult * totalRatio) / wheelRadius);
-          const aeroDrag = 0.42 * this.vehicleSpeedMs * this.vehicleSpeedMs + 150 + this.brakePedal * 9500;
+          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
         } else {
           // Direct friction clutch coupling with low-RPM anti-stall launch feathering
@@ -1428,17 +1461,17 @@
             const stallMargin = (this.rpm - p.idleRpm * 0.75) / Math.max(200, p.idleRpm * 0.5);
             effClutch = Math.min(effClutch, Math.max(0.02, Math.min(1.0, stallMargin)));
           }
-          const maxTorqueCap = (450 + p.peakTorqueNm * 1.35) * hw.clutchBiteSpeed * effClutch;
+          const maxTorqueCap = (bmepDispL <= 0.35 ? 35 + p.peakTorqueNm * 2.2 : 450 + p.peakTorqueNm * 1.35) * hw.clutchBiteSpeed * effClutch;
           const kClutch = 0.36 * effClutch * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-maxTorqueCap, Math.min(maxTorqueCap, deltaOmega * kClutch));
 
           const wheelForce = (clutchTorque * totalRatio) / wheelRadius;
-          const aeroDrag = 0.42 * this.vehicleSpeedMs * this.vehicleSpeedMs + 150 + this.brakePedal * 9500;
+          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
         }
       } else {
         // Coasting in Neutral or during Clutch/Shift decoupling
-        const aeroDrag = 0.42 * this.vehicleSpeedMs * this.vehicleSpeedMs + 150 + this.brakePedal * 9500;
+        const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
         if (this.vehicleSpeedMs > 0) {
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs - (aeroDrag / vehicleMass) * dt);
         }

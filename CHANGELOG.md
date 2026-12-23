@@ -1,5 +1,40 @@
 # Changelog / Patchnotes – Real Engine Simulator
 
+## v2.1.0 – 23.12.2026 (3D-Motormodell, 12 neue Presets, Suche, Metriken & Issue-Fixes)
+
+### 🧊 Interaktive 3D-Ansicht (`Three.js r170`)
+- **Neuer 2D/3D-Umschalter** im Cockpit mit lokal gebündeltem `Three.js r170` (`OrbitControls`, `GLTFLoader`).
+- **202-teiliges animiertes Blender-R4-GLB-Modell** (`assets/models/engine-r4.glb`) für den serienmäßigen `i4-sport` (inkl. Ladeanzeige für 10,3 MB, automatischer Wechsel auf das prozedurale 3D-Modell bei verbautem Turbo/Kompressor).
+- **Prozedurale 3D-Ansicht** für alle übrigen 62 Motoren (inkl. Wankel, Sternmotor, Kompressor, Nockenwellen, Steuerkette/Zahnriemen, Downpipe & ESD).
+- **Steuerung & Inspektor:** Explosionsansicht, Transparenz, **Schnittansicht** (`clippingPlanes`), Krümmerglühen & Schadens-Einfärbung auch im GLB-Pfad, **Einzelteile ausblenden / isolieren / alle anzeigen**, Raycast-Klick-Info mit korrektem Werkstatt-Sprung (englische & deutsche GLB-Gruppen auf `PART_CATEGORIES`).
+
+### 🏎️ 12 neue reale Motoren-Presets (jetzt **63 Presets**)
+Aus `EngineCalculator-1.0.18` übernommen (`js/presets.js`):
+- **Reihenmotoren:** `Nissan RB26DETT`, `Mitsubishi 4G63T`, `BMW S54B32`, `BMW B58B30`, `Audi 2.5 TFSI (DAZA)`, `VW 2.0 TFSI (EA888 Gen3)`, `Honda F20C`
+- **V-Motoren:** `VW VR6 2.8 (AAA)`, `Mercedes M156 6.2 AMG`, `Ferrari F140 6.3 V12`
+- **Boxermotor:** `Porsche 4.0 (991 GT3)`
+- **Dieselmotor:** `Cummins 5.9 6BT`
+
+### 🔍 Logische Motoren-Suche & neue Engineering-Metriken
+- **Intelligentes Suchfeld** (`#presetSearchInput`) mit Synonymen (`r6`/`i6`, `sauger`/`na`, `2t`, `wankel`/`brap`, `eule`/`tdi`, `f1`, …), Multi-Token-AND, numerischen Vergleichen (`>6L`, `<100cc`, `>500nm`, `>10000rpm`) und `Enter`-Schnellauswahl.
+- **Neue Kennwerte in `Tech. Daten`** (`js/engine-calc.js`, `js/app.js`):
+  - **Verbrauch / η:** dynamischer spezifischer Verbrauch (`g/kWh`), thermischer Wirkungsgrad (`%`) und geschätzter Praxisverbrauch (`L/100km`).
+  - **Laufkultur & Zuverlässigkeit (`0–100`):** basierend auf Bauform, Zylinderzahl, Zündfolge, Pleuelverhältnis, Kolbengeschwindigkeit/-beschleunigung, Ladedruck, Verdichtung und Ventil-Freigang.
+  - **Schallpegel (`dB`):** Volllast-Schätzung inkl. Auspuff-Offenheit, Drehzahl und Turbo-Dämpfung.
+
+### ⚙️ Physik, ECU & Werkstatt
+- **Exakte Serien-Drehmoment-Kalibrierung (`#9`):** `_stockTorqueScale` kalibriert per Headless-Lauf direkt gegen `peakTorqueNm` → **`AUDIT_TORQUE_ERR(0)`** über alle 63 Presets.
+- **Motorenbauer (`#8`, `#11`, `#31`):** `isCustom = true` + `_calibratingBase` bereits bei „Motor simulieren“ (Verdichtung wirkt sofort auf Leistung & Klopfen), Headless-Dyno-Leistungsschätzung und korrigierte R4/R6-Kurbelzapfenwinkel (`crankThrowsDeg`).
+- **Schubknallen (Pops & Bangs)** ab Werk deaktiviert (jederzeit in der ECU wieder einschaltbar).
+- **E85-/Methanol-Handling (`#6`, `#19`, `#35`):** Lambda-basiertes `P0172`, automatisches Wiederherstellen des Kraftstoffs beim Verlassen einer E85-Map, Warnbanner direkt in der ECU-Ansicht (`#ecuFuelWarnBanner`) mit eigenem Methanol-Hinweis.
+- **Schutz & Stabilität (`#4`, `#12`, `#13`, `#16`, `#17`, `#22`, `#23`, `#24`, `#26`, `#29`, `#32`, `#33`, `#34`, `#36`):** gültige Düsen-/Pumpen-IDs + Warnung in `findPartOption()`, Propellerlast für Sternmotoren & Reifen-Traktionslimit, `localStorage`-Sanitizing, strenger ECU-JSON-Import per Deep-Merge auf Kopie, Kopfdichtungswechsel repariert keinen festgefressenen Block mehr, Auspuff-Regler bleibt beim Tausch anderer Teile erhalten, In-Place-Updates in OBD-II (Fokus & Textauswahl bleiben erhalten), sauberes `releaseAllHolds()`, getrennte `userMuted`-Logik, `calibrationGain`-Deckel auf `1.48`, `releasePointerCapture` für Touch-Drag im Kennfeld und CSS-Fixes für `390 px`-Displays.
+
+### ♿ Ergonomie & Barrierefreiheit (DGUV 215-450, `#37` – `#44`)
+- **Tastaturbedienung (`#37`):** `Space` blockiert keine fokussierten Buttons/Zellen mehr; `ArrowUp`/`ArrowDown` auf Slidern lösen kein Gas/Bremse mehr aus; `.ecu-cell`-Zellen sind per Tastatur erreichbar.
+- **ARIA & Labels (`#38`):** `role="tablist"`/`role="tab"`/`aria-selected`, `role="img"` + `aria-label` auf allen 6 `<canvas>`, `aria-label` auf zentralen Such-/Auswahl-/Kennfeld-Feldern, `aria-live="polite"` für Status-/Warnmeldungen.
+- **Kontrast & Layout (`#39`, `#41`):** Bessere Kontraste bei aktiven Tabs/Buttons und Hinweistexten; kein Abschneiden mehr in `.specs-grid-wide`, `scope-panel`-Header und Dyno-Hinweis.
+- **Sicherheit & Rückmeldung (`#42`, `#43`, `#44`):** `confirm()`-Abfragen bei Löschen/Reset/Map laden, Ladeanzeige für `engine-r4.glb`, längerer 3D-Toast mit Hover-Pause & `✕`-Button, eindeutiges Label `🧬 Motor-Setup`, `prefers-reduced-motion`, **⏸/▶ Pause**-Button und Audio-Start nur noch bei echten Bedienelementen.
+
 ## v2.0.0 – 23.12.2026 (Großes Realismus-, Audio-, Diesel- & Physik-Update)
 
 ### 🎧 Audio & Turbolader

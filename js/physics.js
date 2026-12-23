@@ -584,10 +584,11 @@
           this.exhaustFlame = Math.min(1.0, this.exhaustFlame + 0.75);
         }
       }
-      // Manual non-FFS upshift with boost releases BOV / Turbo Flutter immediately
-      if (isUpshift && trans.kind === 'manual' && !this.ecu.flatFootShift && this.boostBar > 0.15 && this.ignitionOn) {
+      // Manual non-FFS upshift with boost releases BOV / Turbo Flutter scaled directly by boost pressure
+      if (isUpshift && trans.kind === 'manual' && !this.ecu.flatFootShift && this.boostBar > 0.10 && this.ignitionOn) {
+        const boostNorm = Math.min(1.0, Math.pow(this.boostBar / 1.8, 0.85));
         const effGain = this.hw.compressorFlutter >= 0.30 ? Math.max(0.85, this.hw.bovGain) : Math.max(0.45, this.hw.bovGain);
-        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, this.boostBar * 0.95 * effGain + 0.18));
+        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, boostNorm * effGain));
         this.bovLatched = true;
         this.peakBoostForBov = 0;
       }
@@ -929,13 +930,15 @@
         }
       }
 
-      const fastLift = this.prevThrottleInput - requestedThrottle > 0.18 && this.boostBar > 0.15;
-      const smoothLift = !this.bovLatched && requestedThrottle < 0.30 && this.peakBoostForBov > 0.15;
+      const fastLift = this.prevThrottleInput - requestedThrottle > 0.18 && this.boostBar > 0.10;
+      const smoothLift = !this.bovLatched && requestedThrottle < 0.30 && this.peakBoostForBov > 0.10;
 
       if ((fastLift || smoothLift) && (hw.hasTurbo || hw.bovGain > 0.1 || hw.compressorFlutter > 0.1)) {
         const relBoost = Math.max(this.boostBar, this.peakBoostForBov);
+        // Scale strictly with actual boost pressure (0.1 bar = whisper, 1.8+ bar = full blast)
+        const boostNorm = Math.min(1.0, Math.pow(Math.max(0, relBoost) / 1.8, 0.85));
         const effGain = hw.compressorFlutter >= 0.30 ? Math.max(0.85, hw.bovGain) : Math.max(0.45, hw.bovGain);
-        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, Math.min(1.0, relBoost * 0.95 * effGain + 0.18)));
+        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, boostNorm * effGain));
         this.turboSpool *= 0.86;
         this.bovLatched = true;
         this.peakBoostForBov = 0;

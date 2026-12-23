@@ -195,24 +195,24 @@
 
     _triggerTurboRelease(strength, isFlutter) {
       const sr = this.sampleRate;
-      const amt = Math.max(0.28, Math.min(1.45, strength));
+      // Truly boost-proportional: 0.08 = subtle whisper, 1.0 = violent high-boost blast
+      const amt = Math.max(0.06, Math.min(1.35, strength));
       if (isFlutter) {
         this.flutterActive = true;
-        this.flutterPulseTotal = amt > 0.78 ? 7 : amt > 0.45 ? 6 : 5;
+        this.flutterPulseTotal = amt > 0.72 ? 7 : amt > 0.45 ? 6 : amt > 0.25 ? 4 : 3;
         this.flutterPulsesLeft = this.flutterPulseTotal;
         this.flutterPulseIndex = 0;
         this.flutterSamplePos = 0;
-        this.flutterPulseLen = Math.round(sr * (0.044 + (1 - Math.min(1, amt)) * 0.014));
+        this.flutterPulseLen = Math.round(sr * (0.042 + (1 - Math.min(1, amt)) * 0.018));
         const flutterScale = Math.min(1.0, Math.max(0.55, this.state.compressorFlutter || 0));
-        this.flutterStrength = Math.max(0.55, amt * 1.15 * flutterScale);
+        this.flutterStrength = Math.pow(amt, 0.92) * 1.28 * flutterScale;
         this.flutterChirpPhase = 0;
-        // Brief sharp pressurized snap right before pulse 1
-        this.bovJetEnv = Math.min(0.42, amt * 0.3);
-        this.bovJetPeakFreq = 3500 + amt * 1800;
+        this.bovJetEnv = Math.min(0.42, amt * 0.30);
+        this.bovJetPeakFreq = 2600 + amt * 2400;
       } else {
-        // Pure clean Blow-Off Valve hiss only (no flutter on stock / diverter / open BOV)
-        this.bovJetEnv = Math.min(1.4, Math.max(this.bovJetEnv, amt * 1.25));
-        this.bovJetPeakFreq = 3800 + amt * 2800;
+        // Pure clean Blow-Off Valve hiss scaled strictly by boost pressure
+        this.bovJetEnv = Math.min(1.5, Math.max(this.bovJetEnv, Math.pow(amt, 0.95) * 1.45));
+        this.bovJetPeakFreq = 2400 + amt * 3800;
         this.flutterActive = false;
       }
       this.turboCoastEnv = Math.min(1.0, amt * 0.92);
@@ -243,10 +243,10 @@
 
       const isOverrun = running && st.ignitionOn && throttle < 0.08 && rpm > Math.max(1600, st.redlineRpm * 0.28);
 
-      // Detect rising edge of BOV/flutter release from physics
+      // Detect rising edge of BOV/flutter release from physics (even gentle low-boost releases!)
       if (this.bovCooldown > 0) this.bovCooldown = Math.max(0, this.bovCooldown - n);
       const bovIn = st.bovPulse || 0;
-      if (bovIn > 0.09 && bovIn > this.lastBovInput + 0.05 && this.bovCooldown <= 0) {
+      if (bovIn > 0.04 && bovIn > this.lastBovInput + 0.03 && this.bovCooldown <= 0) {
         // Flutter ONLY for BOV-Delete (1.0), External Screamer (0.35), Dual WG (0.45)
         const isFlutter = (st.compressorFlutter || 0) >= 0.30;
         this._triggerTurboRelease(bovIn, isFlutter);

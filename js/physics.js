@@ -584,6 +584,13 @@
           this.exhaustFlame = Math.min(1.0, this.exhaustFlame + 0.75);
         }
       }
+      // Manual non-FFS upshift with boost releases BOV / Turbo Flutter immediately
+      if (isUpshift && trans.kind === 'manual' && !this.ecu.flatFootShift && this.boostBar > 0.15 && this.ignitionOn) {
+        const effGain = this.hw.compressorFlutter >= 0.15 ? Math.max(0.85, this.hw.bovGain) : Math.max(0.45, this.hw.bovGain);
+        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, this.boostBar * 0.95 * effGain + 0.18));
+        this.bovLatched = true;
+        this.peakBoostForBov = 0;
+      }
     }
 
     shiftUp() {
@@ -909,13 +916,31 @@
         this.accelPumpPulse = Math.max(0, this.accelPumpPulse - dt * 4.5);
       }
 
-      // Blow-off valve on throttle lift
-      if (this.prevThrottleInput - requestedThrottle > 0.22 && this.boostBar > 0.18) {
-        this.bovPulse = Math.min(1.0, this.bovPulse + this.boostBar * 0.85 * hw.bovGain);
-        this.turboSpool *= 0.84;
+      // Blow-off valve / Turbo Flutter ("Stututu") on throttle lift
+      // Uses peak-boost latch so smooth keyboard ramp-down (W/Space release) ALWAYS triggers reliably!
+      if (this.peakBoostForBov === undefined) this.peakBoostForBov = 0;
+      if (this.bovLatched === undefined) this.bovLatched = false;
+
+      if (requestedThrottle > 0.38) {
+        this.bovLatched = false;
+        if (this.boostBar > 0.14) {
+          this.peakBoostForBov = Math.max(this.peakBoostForBov, this.boostBar);
+        }
+      }
+
+      const fastLift = this.prevThrottleInput - requestedThrottle > 0.18 && this.boostBar > 0.15;
+      const smoothLift = !this.bovLatched && requestedThrottle < 0.30 && this.peakBoostForBov > 0.15;
+
+      if ((fastLift || smoothLift) && (hw.hasTurbo || hw.bovGain > 0.1 || hw.compressorFlutter > 0.1)) {
+        const relBoost = Math.max(this.boostBar, this.peakBoostForBov);
+        const effGain = hw.compressorFlutter >= 0.15 ? Math.max(0.85, hw.bovGain) : Math.max(0.45, hw.bovGain);
+        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, Math.min(1.0, relBoost * 0.95 * effGain + 0.18)));
+        this.turboSpool *= 0.86;
+        this.bovLatched = true;
+        this.peakBoostForBov = 0;
       }
       this.prevThrottleInput = requestedThrottle;
-      this.bovPulse = Math.max(0, this.bovPulse - dt * 2.8);
+      this.bovPulse = Math.max(0, this.bovPulse - dt * 2.2);
 
       // ECU Boost Target from 8x8 map + Boost-by-Gear
       const mapTargetBoost = sampleTable2D(

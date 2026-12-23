@@ -58,7 +58,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261224c');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224d');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast);
         } catch (err) {
           console.error('3D load error:', err);

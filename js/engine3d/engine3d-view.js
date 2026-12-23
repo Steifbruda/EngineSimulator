@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224c';
+import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224d';
 import {
   createPiston,
   createConrod,
@@ -9,7 +10,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261224c';
+} from './parts-core.js?v=20261224d';
 
 function tagGroup(obj, partId, label, group, dims = '') {
   obj.name = partId;
@@ -77,6 +78,11 @@ export class Engine3DView {
     this.explodeTargets = [];
     this.turboSpinAngle = 0;
 
+    // High-detail Blender GLB support for i4-sport (202 animated parts from #28!)
+    this.gltfLoader = new GLTFLoader();
+    this.r4GlbPromise = null;
+    this.activeGlb = null; // { scene, mixer, duration, explodeEntries, blockMats }
+
     this.raycaster = new THREE.Raycaster();
     this.pointerDownPos = { x: 0, y: 0 };
     canvas.addEventListener('pointerdown', (e) => {
@@ -131,6 +137,14 @@ export class Engine3DView {
 
   setTransparent(flag) {
     this.transparent = Boolean(flag);
+    if (this.activeGlb && this.activeGlb.blockMats) {
+      for (const m of this.activeGlb.blockMats) {
+        m.transparent = this.transparent;
+        m.opacity = this.transparent ? 0.28 : 1.0;
+        m.depthWrite = !this.transparent;
+        m.needsUpdate = true;
+      }
+    }
     if (!this.mats) return;
     this.mats.block.opacity = this.transparent ? 0.30 : 0.96;
     this.mats.block.depthWrite = !this.transparent;
@@ -158,7 +172,124 @@ export class Engine3DView {
     ].join('|');
   }
 
+  _loadR4Glb() {
+    if (this.r4GlbPromise) return this.r4GlbPromise;
+    this.r4GlbPromise = this.gltfLoader.loadAsync('./assets/models/engine-r4.glb').catch((err) => {
+      console.warn('[3D] engine-r4.glb load failed, falling back to procedural:', err);
+      this.r4GlbPromise = null;
+      return null;
+    });
+    return this.r4GlbPromise;
+  }
+
+  _activateR4Glb(gltf) {
+    if (!gltf || this.disposed) return;
+    disposeObjectTree(this.root);
+    this.root.clear();
+    this.explodeTargets = [];
+
+    const sceneObj = gltf.scene.clone(true);
+    sceneObj.scale.setScalar(5.5);
+
+    const explodeEntries = [];
+    const blockMats = [];
+    const groupMap = {
+      block: 'block',
+      cranktrain: 'block',
+      head: 'block',
+      valvetrain: 'block',
+      timing: 'block',
+      intake: 'intake',
+      exhaust: 'exhaust',
+      fuel: 'fuel',
+      ignition: 'ignition',
+      cooling: 'cooling',
+      drivetrain: 'drivetrain'
+    };
+
+    sceneObj.traverse((obj) => {
+      if (obj.userData) {
+        if (obj.userData.group && !obj.userData.workshopGroup) {
+          obj.userData.workshopGroup = groupMap[obj.userData.group] || 'block';
+        }
+        if (Array.isArray(obj.userData.explode) && obj.userData.explode.length === 3) {
+          explodeEntries.push({
+            obj,
+            base: obj.position.clone(),
+            vec: new THREE.Vector3(
+              Number(obj.userData.explode[0]) || 0,
+              Number(obj.userData.explode[1]) || 0,
+              Number(obj.userData.explode[2]) || 0
+            )
+          });
+        }
+      }
+      if (obj.isMesh && obj.material) {
+        const nm = (obj.name || '').toLowerCase();
+        const isHousing =
+          nm.includes('block') || nm.includes('cylinder_head') || nm.includes('oil_pan') || nm.includes('valve_cover');
+        if (isHousing) {
+          obj.material = obj.material.clone();
+          blockMats.push(obj.material);
+        }
+      }
+    });
+
+    // Fallback radial explode vectors for meshes if GLTF extras omitted explode arrays
+    if (explodeEntries.length === 0) {
+      const box = new THREE.Box3().setFromObject(sceneObj);
+      const center = box.getCenter(new THREE.Vector3());
+      const tmpPos = new THREE.Vector3();
+      sceneObj.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.getWorldPosition(tmpPos);
+          const dir = tmpPos.sub(center);
+          if (dir.lengthSq() > 0.0001) {
+            dir.normalize().multiplyScalar(0.65);
+            explodeEntries.push({ obj, base: obj.position.clone(), vec: dir });
+          }
+        }
+      });
+    }
+
+    this.root.add(sceneObj);
+
+    const clip = gltf.animations && gltf.animations[0];
+    const animNames = new Set();
+    if (clip && clip.tracks) {
+      for (const tr of clip.tracks) {
+        const nodeName = (tr.name || '').split('.')[0];
+        if (nodeName) animNames.add(nodeName);
+      }
+    }
+    for (const entry of explodeEntries) {
+      entry.isAnimated = animNames.has(entry.obj.name);
+    }
+    const mixer = clip ? new THREE.AnimationMixer(sceneObj) : null;
+    if (mixer && clip) {
+      mixer.clipAction(clip).play();
+    }
+
+    this.activeGlb = {
+      scene: sceneObj,
+      mixer,
+      duration: clip ? clip.duration : 1,
+      explodeEntries,
+      blockMats
+    };
+    this.setTransparent(this.transparent);
+
+    const box = new THREE.Box3().setFromObject(sceneObj);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(2.5, size.x, size.y, size.z);
+    this.controls.target.copy(center);
+    this.camera.position.set(center.x + maxDim * 1.05, center.y + maxDim * 0.55, center.z + maxDim * 1.25);
+    this.controls.update();
+  }
+
   _rebuild(physics) {
+    this.activeGlb = null;
     disposeObjectTree(this.root);
     this.root.clear();
     this.explodeTargets = [];
@@ -169,6 +300,16 @@ export class Engine3DView {
     const hw = physics.hw || {};
     const isDiesel = p.fuelType === 'diesel';
     const isTwoStroke = Boolean(p.isTwoStroke);
+
+    // Trigger async load of the 202-part Blender GLB model for i4-sport (falls back seamlessly while loading!)
+    if (p.id === 'i4-sport' && window.location && window.location.protocol !== 'file:') {
+      const targetSig = this._signature(physics);
+      this._loadR4Glb().then((gltf) => {
+        if (gltf && this.engineSignature === targetSig && !this.disposed) {
+          this._activateR4Glb(gltf);
+        }
+      });
+    }
 
     // Normalize mm to 3D scene units (approx 100 mm = 1.0 unit)
     const S = 0.01;
@@ -588,6 +729,24 @@ export class Engine3DView {
     const sig = this._signature(physics);
     if (sig !== this.engineSignature) {
       this._rebuild(physics);
+    }
+
+    // High-detail 202-part GLB animation path for i4-sport
+    if (this.activeGlb) {
+      const g = this.activeGlb;
+      if (g.mixer) {
+        const cyclePos = (((physics.crankAngleDeg % 720) + 720) % 720) / 720;
+        g.mixer.setTime(cyclePos * g.duration);
+      }
+      for (const e of g.explodeEntries) {
+        if (!e.isAnimated) e.obj.position.copy(e.base);
+        if (this.explode > 0.001) {
+          e.obj.position.addScaledVector(e.vec, this.explode * 0.45);
+        }
+      }
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      return;
     }
 
     const a = this.anim;

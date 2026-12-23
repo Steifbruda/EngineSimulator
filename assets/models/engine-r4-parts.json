@@ -1,0 +1,964 @@
+[
+ {
+  "file": "parts/crankshaft.glb",
+  "partId": "crankshaft",
+  "label": "Kurbelwelle",
+  "group": "Kurbeltrieb",
+  "count": 1,
+  "sizeMm": [
+   474.0,
+   148.0,
+   114.7
+  ],
+  "triangles": 11542
+ },
+ {
+  "file": "parts/conrod.glb",
+  "partId": "conrod",
+  "label": "Pleuel",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   24.0,
+   160.0,
+   86.0
+  ],
+  "triangles": 4202
+ },
+ {
+  "file": "parts/conrod_cap.glb",
+  "partId": "conrod_cap",
+  "label": "Pleueldeckel",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   24.0,
+   36.0,
+   86.0
+  ],
+  "triangles": 2010
+ },
+ {
+  "file": "parts/conrod_bolts.glb",
+  "partId": "conrod_bolts",
+  "label": "Pleuelschrauben",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   13.6,
+   38.0,
+   83.8
+  ],
+  "triangles": 208
+ },
+ {
+  "file": "parts/conrod_bearing_upper.glb",
+  "partId": "conrod_bearing_upper",
+  "label": "Pleuellager oben",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   22.0,
+   25.4,
+   50.8
+  ],
+  "triangles": 260
+ },
+ {
+  "file": "parts/conrod_bearing_lower.glb",
+  "partId": "conrod_bearing_lower",
+  "label": "Pleuellager unten",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   22.0,
+   25.4,
+   50.8
+  ],
+  "triangles": 260
+ },
+ {
+  "file": "parts/piston.glb",
+  "partId": "piston",
+  "label": "Kolben",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   85.8,
+   52.0,
+   85.8
+  ],
+  "triangles": 15236
+ },
+ {
+  "file": "parts/piston_ring_1.glb",
+  "partId": "piston_ring_1",
+  "label": "Verdichtungsring",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   85.9,
+   1.8,
+   85.9
+  ],
+  "triangles": 724
+ },
+ {
+  "file": "parts/piston_ring_2.glb",
+  "partId": "piston_ring_2",
+  "label": "Minutenring",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   85.9,
+   1.8,
+   85.9
+  ],
+  "triangles": 724
+ },
+ {
+  "file": "parts/piston_ring_3.glb",
+  "partId": "piston_ring_3",
+  "label": "Ölabstreifring",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   85.9,
+   2.8,
+   85.9
+  ],
+  "triangles": 724
+ },
+ {
+  "file": "parts/piston_pin.glb",
+  "partId": "piston_pin",
+  "label": "Kolbenbolzen",
+  "group": "Kurbeltrieb",
+  "count": 4,
+  "sizeMm": [
+   62.0,
+   21.9,
+   21.9
+  ],
+  "triangles": 1152
+ },
+ {
+  "file": "parts/engine_block.glb",
+  "partId": "engine_block",
+  "label": "Motorblock",
+  "group": "Block",
+  "count": 1,
+  "sizeMm": [
+   408.0,
+   277.5,
+   198.0
+  ],
+  "triangles": 16978
+ },
+ {
+  "file": "parts/cylinder_liner.glb",
+  "partId": "cylinder_liner",
+  "label": "Zylinderlaufbuchse",
+  "group": "Block",
+  "count": 4,
+  "sizeMm": [
+   91.9,
+   129.5,
+   91.9
+  ],
+  "triangles": 576
+ },
+ {
+  "file": "parts/main_bearing_cap.glb",
+  "partId": "main_bearing_cap",
+  "label": "Hauptlagerdeckel",
+  "group": "Block",
+  "count": 5,
+  "sizeMm": [
+   20.3,
+   55.0,
+   104.0
+  ],
+  "triangles": 792
+ },
+ {
+  "file": "parts/main_bearing_upper.glb",
+  "partId": "main_bearing_upper",
+  "label": "Hauptlager oben",
+  "group": "Block",
+  "count": 5,
+  "sizeMm": [
+   19.0,
+   28.5,
+   57.0
+  ],
+  "triangles": 260
+ },
+ {
+  "file": "parts/main_bearing_lower.glb",
+  "partId": "main_bearing_lower",
+  "label": "Hauptlager unten",
+  "group": "Block",
+  "count": 5,
+  "sizeMm": [
+   19.0,
+   28.5,
+   57.0
+  ],
+  "triangles": 260
+ },
+ {
+  "file": "parts/oil_pan.glb",
+  "partId": "oil_pan",
+  "label": "Ölwanne",
+  "group": "Block",
+  "count": 1,
+  "sizeMm": [
+   408.0,
+   107.0,
+   198.0
+  ],
+  "triangles": 1110
+ },
+ {
+  "file": "parts/oil_pump.glb",
+  "partId": "oil_pump",
+  "label": "Ölpumpe mit Ansaugschnorchel",
+  "group": "Block",
+  "count": 1,
+  "sizeMm": [
+   60.0,
+   49.0,
+   64.0
+  ],
+  "triangles": 1454
+ },
+ {
+  "file": "parts/rear_seal_housing.glb",
+  "partId": "rear_seal_housing",
+  "label": "Wellendichtring-Gehäuse hinten",
+  "group": "Block",
+  "count": 1,
+  "sizeMm": [
+   4.5,
+   120.0,
+   196.0
+  ],
+  "triangles": 688
+ },
+ {
+  "file": "parts/oil_filter.glb",
+  "partId": "oil_filter",
+  "label": "Ölfilter",
+  "group": "Block",
+  "count": 1,
+  "sizeMm": [
+   72.0,
+   72.0,
+   80.0
+  ],
+  "triangles": 1280
+ },
+ {
+  "file": "parts/flywheel.glb",
+  "partId": "flywheel",
+  "label": "Schwungrad",
+  "group": "Kurbeltrieb",
+  "count": 1,
+  "sizeMm": [
+   20.0,
+   276.0,
+   276.0
+  ],
+  "triangles": 9664
+ },
+ {
+  "file": "parts/ring_gear.glb",
+  "partId": "ring_gear",
+  "label": "Anlasserzahnkranz",
+  "group": "Kurbeltrieb",
+  "count": 1,
+  "sizeMm": [
+   11.0,
+   292.0,
+   292.0
+  ],
+  "triangles": 2272
+ },
+ {
+  "file": "parts/clutch_disc.glb",
+  "partId": "clutch_disc",
+  "label": "Kupplungsscheibe",
+  "group": "Kurbeltrieb",
+  "count": 1,
+  "sizeMm": [
+   16.0,
+   220.0,
+   220.0
+  ],
+  "triangles": 1632
+ },
+ {
+  "file": "parts/pressure_plate.glb",
+  "partId": "pressure_plate",
+  "label": "Kupplungsdruckplatte",
+  "group": "Kurbeltrieb",
+  "count": 1,
+  "sizeMm": [
+   31.5,
+   271.7,
+   272.0
+  ],
+  "triangles": 1820
+ },
+ {
+  "file": "parts/head_gasket.glb",
+  "partId": "head_gasket",
+  "label": "Zylinderkopfdichtung",
+  "group": "Zylinderkopf",
+  "count": 1,
+  "sizeMm": [
+   408.0,
+   1.0,
+   132.0
+  ],
+  "triangles": 1936
+ },
+ {
+  "file": "parts/cylinder_head.glb",
+  "partId": "cylinder_head",
+  "label": "Zylinderkopf",
+  "group": "Zylinderkopf",
+  "count": 1,
+  "sizeMm": [
+   408.0,
+   124.3,
+   170.0
+  ],
+  "triangles": 88774
+ },
+ {
+  "file": "parts/head_bolt.glb",
+  "partId": "head_bolt",
+  "label": "Zylinderkopfschraube",
+  "group": "Zylinderkopf",
+  "count": 10,
+  "sizeMm": [
+   21.0,
+   158.5,
+   21.0
+  ],
+  "triangles": 296
+ },
+ {
+  "file": "parts/intake_valve.glb",
+  "partId": "intake_valve",
+  "label": "Einlassventil",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   33.0,
+   100.0,
+   33.0
+  ],
+  "triangles": 1056
+ },
+ {
+  "file": "parts/intake_valve_spring.glb",
+  "partId": "intake_valve_spring",
+  "label": "Einlass-Ventilfeder",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   22.7,
+   47.0,
+   22.7
+  ],
+  "triangles": 2092
+ },
+ {
+  "file": "parts/intake_spring_retainer.glb",
+  "partId": "intake_spring_retainer",
+  "label": "Einlass-Federteller",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   24.4,
+   3.8,
+   24.4
+  ],
+  "triangles": 320
+ },
+ {
+  "file": "parts/intake_tappet.glb",
+  "partId": "intake_tappet",
+  "label": "Einlass-Tassenstößel",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   30.0,
+   24.0,
+   30.0
+  ],
+  "triangles": 1152
+ },
+ {
+  "file": "parts/exhaust_valve.glb",
+  "partId": "exhaust_valve",
+  "label": "Auslassventil",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   28.0,
+   100.3,
+   28.0
+  ],
+  "triangles": 1056
+ },
+ {
+  "file": "parts/exhaust_valve_spring.glb",
+  "partId": "exhaust_valve_spring",
+  "label": "Auslass-Ventilfeder",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   22.7,
+   47.0,
+   22.7
+  ],
+  "triangles": 2092
+ },
+ {
+  "file": "parts/exhaust_spring_retainer.glb",
+  "partId": "exhaust_spring_retainer",
+  "label": "Auslass-Federteller",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   24.4,
+   3.8,
+   24.4
+  ],
+  "triangles": 320
+ },
+ {
+  "file": "parts/exhaust_tappet.glb",
+  "partId": "exhaust_tappet",
+  "label": "Auslass-Tassenstößel",
+  "group": "Ventiltrieb",
+  "count": 8,
+  "sizeMm": [
+   30.0,
+   24.0,
+   30.0
+  ],
+  "triangles": 1152
+ },
+ {
+  "file": "parts/intake_camshaft.glb",
+  "partId": "intake_camshaft",
+  "label": "Einlassnockenwelle",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   402.0,
+   52.2,
+   52.2
+  ],
+  "triangles": 26076
+ },
+ {
+  "file": "parts/intake_cam_sprocket.glb",
+  "partId": "intake_cam_sprocket",
+  "label": "Einlassnockenwellenrad",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   17.0,
+   96.6,
+   96.6
+  ],
+  "triangles": 1780
+ },
+ {
+  "file": "parts/intake_cam_cap.glb",
+  "partId": "intake_cam_cap",
+  "label": "Nockenwellen-Lagerdeckel Einlass",
+  "group": "Ventiltrieb",
+  "count": 4,
+  "sizeMm": [
+   14.0,
+   21.0,
+   40.2
+  ],
+  "triangles": 1150
+ },
+ {
+  "file": "parts/exhaust_camshaft.glb",
+  "partId": "exhaust_camshaft",
+  "label": "Auslassnockenwelle",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   402.0,
+   52.2,
+   52.2
+  ],
+  "triangles": 26106
+ },
+ {
+  "file": "parts/exhaust_cam_sprocket.glb",
+  "partId": "exhaust_cam_sprocket",
+  "label": "Auslassnockenwellenrad",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   17.0,
+   96.6,
+   96.6
+  ],
+  "triangles": 1780
+ },
+ {
+  "file": "parts/exhaust_cam_cap.glb",
+  "partId": "exhaust_cam_cap",
+  "label": "Nockenwellen-Lagerdeckel Auslass",
+  "group": "Ventiltrieb",
+  "count": 4,
+  "sizeMm": [
+   14.0,
+   21.0,
+   40.2
+  ],
+  "triangles": 1150
+ },
+ {
+  "file": "parts/crank_sprocket.glb",
+  "partId": "crank_sprocket",
+  "label": "Kurbelwellenrad",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   7.0,
+   50.8,
+   50.5
+  ],
+  "triangles": 480
+ },
+ {
+  "file": "parts/timing_chain.glb",
+  "partId": "timing_chain",
+  "label": "Steuerkette",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   10.9,
+   417.8,
+   199.9
+  ],
+  "triangles": 14336
+ },
+ {
+  "file": "parts/chain_guide.glb",
+  "partId": "chain_guide",
+  "label": "Kettenführung",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   11.0,
+   223.6,
+   51.8
+  ],
+  "triangles": 420
+ },
+ {
+  "file": "parts/chain_tensioner.glb",
+  "partId": "chain_tensioner",
+  "label": "Kettenspanner-Schiene",
+  "group": "Ventiltrieb",
+  "count": 1,
+  "sizeMm": [
+   11.0,
+   223.6,
+   52.5
+  ],
+  "triangles": 420
+ },
+ {
+  "file": "parts/timing_cover.glb",
+  "partId": "timing_cover",
+  "label": "Steuerkettendeckel",
+  "group": "Block",
+  "count": 1,
+  "sizeMm": [
+   30.0,
+   458.8,
+   216.0
+  ],
+  "triangles": 2948
+ },
+ {
+  "file": "parts/valve_cover.glb",
+  "partId": "valve_cover",
+  "label": "Ventildeckel",
+  "group": "Zylinderkopf",
+  "count": 1,
+  "sizeMm": [
+   408.0,
+   45.0,
+   170.0
+  ],
+  "triangles": 9012
+ },
+ {
+  "file": "parts/oil_filler_cap.glb",
+  "partId": "oil_filler_cap",
+  "label": "Öleinfülldeckel",
+  "group": "Zylinderkopf",
+  "count": 1,
+  "sizeMm": [
+   38.0,
+   19.0,
+   38.0
+  ],
+  "triangles": 326
+ },
+ {
+  "file": "parts/timing_cover_bolts.glb",
+  "partId": "timing_cover_bolts",
+  "label": "Schrauben Steuerkettendeckel",
+  "group": "Block",
+  "count": 1,
+  "sizeMm": [
+   7.0,
+   453.0,
+   218.0
+  ],
+  "triangles": 5304
+ },
+ {
+  "file": "parts/valve_cover_bolts.glb",
+  "partId": "valve_cover_bolts",
+  "label": "Schrauben Ventildeckel",
+  "group": "Zylinderkopf",
+  "count": 1,
+  "sizeMm": [
+   345.0,
+   7.9,
+   167.0
+  ],
+  "triangles": 3264
+ },
+ {
+  "file": "parts/exhaust_nuts.glb",
+  "partId": "exhaust_nuts",
+  "label": "Muttern Abgaskrümmer",
+  "group": "Abgas",
+  "count": 1,
+  "sizeMm": [
+   373.8,
+   40.1,
+   6.7
+  ],
+  "triangles": 1344
+ },
+ {
+  "file": "parts/intake_nuts.glb",
+  "partId": "intake_nuts",
+  "label": "Muttern Ansaugbrücke",
+  "group": "Ansaugung",
+  "count": 1,
+  "sizeMm": [
+   205.8,
+   39.1,
+   6.7
+  ],
+  "triangles": 1008
+ },
+ {
+  "file": "parts/spark_plug_body.glb",
+  "partId": "spark_plug_body",
+  "label": "Zündkerze Gehäuse",
+  "group": "Zuendung",
+  "count": 4,
+  "sizeMm": [
+   20.8,
+   40.0,
+   20.8
+  ],
+  "triangles": 328
+ },
+ {
+  "file": "parts/spark_plug_insulator.glb",
+  "partId": "spark_plug_insulator",
+  "label": "Zündkerze Isolator",
+  "group": "Zuendung",
+  "count": 4,
+  "sizeMm": [
+   10.0,
+   40.0,
+   10.0
+  ],
+  "triangles": 192
+ },
+ {
+  "file": "parts/ignition_coil.glb",
+  "partId": "ignition_coil",
+  "label": "Zündspule",
+  "group": "Zuendung",
+  "count": 4,
+  "sizeMm": [
+   34.0,
+   122.8,
+   55.0
+  ],
+  "triangles": 1638
+ },
+ {
+  "file": "parts/intake_manifold.glb",
+  "partId": "intake_manifold",
+  "label": "Ansaugbrücke",
+  "group": "Ansaugung",
+  "count": 1,
+  "sizeMm": [
+   431.0,
+   202.0,
+   168.8
+  ],
+  "triangles": 23338
+ },
+ {
+  "file": "parts/throttle_body.glb",
+  "partId": "throttle_body",
+  "label": "Drosselklappengehäuse",
+  "group": "Ansaugung",
+  "count": 1,
+  "sizeMm": [
+   43.8,
+   80.0,
+   98.0
+  ],
+  "triangles": 1960
+ },
+ {
+  "file": "parts/throttle_plate.glb",
+  "partId": "throttle_plate",
+  "label": "Drosselklappe",
+  "group": "Ansaugung",
+  "count": 1,
+  "sizeMm": [
+   7.0,
+   58.0,
+   57.4
+  ],
+  "triangles": 456
+ },
+ {
+  "file": "parts/intake_hose.glb",
+  "partId": "intake_hose",
+  "label": "Ansaugschlauch",
+  "group": "Ansaugung",
+  "count": 1,
+  "sizeMm": [
+   90.0,
+   82.0,
+   82.0
+  ],
+  "triangles": 1152
+ },
+ {
+  "file": "parts/air_filter.glb",
+  "partId": "air_filter",
+  "label": "Luftfilter",
+  "group": "Ansaugung",
+  "count": 1,
+  "sizeMm": [
+   94.0,
+   124.0,
+   124.0
+  ],
+  "triangles": 444
+ },
+ {
+  "file": "parts/air_filter_caps.glb",
+  "partId": "air_filter_caps",
+  "label": "Luftfilter Endkappen",
+  "group": "Ansaugung",
+  "count": 1,
+  "sizeMm": [
+   114.0,
+   132.0,
+   132.0
+  ],
+  "triangles": 1728
+ },
+ {
+  "file": "parts/fuel_injector.glb",
+  "partId": "fuel_injector",
+  "label": "Einspritzdüse",
+  "group": "Kraftstoff",
+  "count": 4,
+  "sizeMm": [
+   18.0,
+   59.7,
+   47.9
+  ],
+  "triangles": 1706
+ },
+ {
+  "file": "parts/fuel_rail.glb",
+  "partId": "fuel_rail",
+  "label": "Kraftstoffverteilerrohr",
+  "group": "Kraftstoff",
+  "count": 1,
+  "sizeMm": [
+   390.0,
+   20.0,
+   20.0
+  ],
+  "triangles": 2612
+ },
+ {
+  "file": "parts/exhaust_manifold.glb",
+  "partId": "exhaust_manifold",
+  "label": "Abgaskrümmer 4-1",
+  "group": "Abgas",
+  "count": 1,
+  "sizeMm": [
+   380.0,
+   286.0,
+   167.8
+  ],
+  "triangles": 32732
+ },
+ {
+  "file": "parts/downpipe.glb",
+  "partId": "downpipe",
+  "label": "Downpipe mit Katalysatorgehäuse",
+  "group": "Abgas",
+  "count": 1,
+  "sizeMm": [
+   104.0,
+   167.8,
+   104.0
+  ],
+  "triangles": 4704
+ },
+ {
+  "file": "parts/catalyst.glb",
+  "partId": "catalyst",
+  "label": "Katalysator-Monolith",
+  "group": "Abgas",
+  "count": 1,
+  "sizeMm": [
+   97.4,
+   81.0,
+   97.4
+  ],
+  "triangles": 3212
+ },
+ {
+  "file": "parts/lambda_sensor.glb",
+  "partId": "lambda_sensor",
+  "label": "Lambdasonde",
+  "group": "Abgas",
+  "count": 1,
+  "sizeMm": [
+   20.0,
+   17.3,
+   49.0
+  ],
+  "triangles": 184
+ },
+ {
+  "file": "parts/crank_pulley.glb",
+  "partId": "crank_pulley",
+  "label": "Kurbelwellen-Riemenscheibe",
+  "group": "Nebenaggregate",
+  "count": 1,
+  "sizeMm": [
+   17.5,
+   128.0,
+   128.0
+  ],
+  "triangles": 3112
+ },
+ {
+  "file": "parts/crank_bolt.glb",
+  "partId": "crank_bolt",
+  "label": "Zentralschraube",
+  "group": "Nebenaggregate",
+  "count": 1,
+  "sizeMm": [
+   19.8,
+   60.0,
+   60.0
+  ],
+  "triangles": 408
+ },
+ {
+  "file": "parts/water_pump_pulley.glb",
+  "partId": "water_pump_pulley",
+  "label": "Wasserpumpenrad",
+  "group": "Nebenaggregate",
+  "count": 1,
+  "sizeMm": [
+   17.5,
+   96.0,
+   96.0
+  ],
+  "triangles": 2304
+ },
+ {
+  "file": "parts/water_pump_housing.glb",
+  "partId": "water_pump_housing",
+  "label": "Wasserpumpengehäuse",
+  "group": "Nebenaggregate",
+  "count": 1,
+  "sizeMm": [
+   4.2,
+   74.0,
+   74.0
+  ],
+  "triangles": 1778
+ },
+ {
+  "file": "parts/water_pump_shaft.glb",
+  "partId": "water_pump_shaft",
+  "label": "Wasserpumpenwelle mit Laufrad",
+  "group": "Nebenaggregate",
+  "count": 1,
+  "sizeMm": [
+   30.0,
+   40.0,
+   40.0
+  ],
+  "triangles": 484
+ },
+ {
+  "file": "parts/accessory_belt.glb",
+  "partId": "accessory_belt",
+  "label": "Keilrippenriemen",
+  "group": "Nebenaggregate",
+  "count": 1,
+  "sizeMm": [
+   14.3,
+   249.0,
+   174.0
+  ],
+  "triangles": 656
+ },
+ {
+  "file": "parts/valve_cover_gasket.glb",
+  "partId": "valve_cover_gasket",
+  "label": "Ventildeckeldichtung",
+  "group": "Zylinderkopf",
+  "count": 1,
+  "sizeMm": [
+   408.0,
+   0.8,
+   169.6
+  ],
+  "triangles": 56
+ }
+]

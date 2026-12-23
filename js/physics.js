@@ -571,14 +571,16 @@
         fromGear,
         toGear: target,
         isUpshift,
+        shiftStartRpm: this.rpm,
         blipThrottle: !isUpshift && trans.revMatchDownshift ? 0.78 : 0
       };
       this.clutchEngagement = 0;
 
-      // DCT / Sequential upshift ignition-cut pop ("DSG-Fart" / Dog-box bang)
-      if (isUpshift && trans.ignCutOnUpshift && this.throttleInput > 0.35 && this.ignitionOn) {
+      // DCT / Sequential / Manual Flat-Foot upshift ignition-cut pop ("DSG-Fart" / FFS bang)
+      const isFlatFootUpshift = isUpshift && trans.kind === 'manual' && this.ecu.flatFootShift && this.throttleInput > 0.35;
+      if (isUpshift && (trans.ignCutOnUpshift || isFlatFootUpshift) && this.throttleInput > 0.35 && this.ignitionOn) {
         this.backfirePulse = Math.min(1.0, this.backfirePulse + 0.72 * this.hw.crackleScale);
-        if (this.hw.crackleScale >= 0.9 || trans.kind === 'sequential') {
+        if (this.hw.crackleScale >= 0.9 || trans.kind === 'sequential' || isFlatFootUpshift) {
           this.exhaustFlame = Math.min(1.0, this.exhaustFlame + 0.75);
         }
       }
@@ -784,8 +786,22 @@
       this.shiftCutActive = false;
       if (this.shiftState.active) {
         this.shiftState.timer += dt;
-        if (this.shiftState.isUpshift && trans.ignCutOnUpshift && this.throttleInput > 0.35) {
-          this.shiftCutActive = true;
+        if (this.shiftState.isUpshift) {
+          const isManualFfs = trans.kind === 'manual' && ecu.flatFootShift && this.throttleInput > 0.2;
+          const isManualLift = trans.kind === 'manual' && !ecu.flatFootShift;
+          // Cut ignition during upshift on DCT/Sequential, Manual Flat-Foot Shift, or if RPM would bounce into the limiter
+          if (
+            (trans.ignCutOnUpshift && this.throttleInput > 0.35) ||
+            isManualFfs ||
+            (isManualLift && (this.throttleInput > 0.2 || this.rpm >= redline - 350))
+          ) {
+            this.shiftCutActive = true;
+          }
+          // Soft-hold RPM during the shift pause so it never spikes into the rev limiter
+          const shiftCap = Math.min(redline - 180, (this.shiftState.shiftStartRpm || redline) + 40);
+          if (this.rpm > shiftCap) {
+            this.rpm = shiftCap;
+          }
         }
         if (this.shiftState.timer >= this.shiftState.totalTime) {
           this.gear = this.shiftState.toGear;

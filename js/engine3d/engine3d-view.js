@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { EngineModel, loadEngineModel, modelMatches } from './engine-models.js?v=20261224h';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224o';
-import { buildTuningPartsOverlay } from './tuning-parts-3d.js?v=20261224o';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224p';
+import { buildTuningPartsOverlay } from './tuning-parts-3d.js?v=20261224p';
 import {
   createPiston,
   createConrod,
@@ -235,7 +235,7 @@ export class Engine3DView {
     const addExp = (obj, dx, dy, dz) => {
       this.tuningExplode.push({ obj, base: obj.position.clone(), delta: new THREE.Vector3(dx, dy, dz) });
     };
-    const built = buildTuningPartsOverlay(physics, modelBox, modelHasTurbo, modelHasSuper, addExp);
+    const built = buildTuningPartsOverlay(physics, this.model, modelBox, modelHasTurbo, modelHasSuper, addExp);
     if (built && built.group.children.length > 0) {
       this.tuningOverlay = built.group;
       this.tuningSpinners = built.spinners;

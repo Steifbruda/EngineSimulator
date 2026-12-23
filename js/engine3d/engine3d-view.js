@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224r';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224t';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224v';
 import { createMaterials, disposeObjectTree } from './materials.js?v=20261224h';
 import {
   createPiston,

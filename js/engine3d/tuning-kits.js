@@ -229,6 +229,7 @@ export function planTuning(id, parts, stock) {
   else if (wantsCooler && changed('intercooler') && !(kitCooler && parts.intercooler === 'fmic_street')) plan.approx.push('intercooler');
 
   let openStacks = id.startsWith('radial'); // Ansaugung ohne Platz für einen Luftfilter
+  let itb = false;
   if (changed('carbSystem')) {
     const [kit, unit, count] = CARBS[parts.carbSystem] || [];
     const asStock = kit === 'itb' && stockItb;
@@ -238,11 +239,12 @@ export function planTuning(id, parts, stock) {
       plan.carbCount = count || 1;
     }
     if (ok) openStacks = true;
+    itb = ok && kit === 'itb';
     need('carbSystem', ok);
   }
 
   if (changed('airFilter')) {
-    if (parts.airFilter === 'itb') need('airFilter', !boosted && !openStacks && (stockItb || useKit('itb')));
+    if (parts.airFilter === 'itb') need('airFilter', !boosted && (itb || (!openStacks && (stockItb || useKit('itb')))));
     else {
       const ok = !openStacks && parts.airFilter in FILTER_UNITS && (boosted || !stockItb || useKit('plenum'));
       if (ok) plan.filter = parts.airFilter;

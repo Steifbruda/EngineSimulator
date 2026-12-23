@@ -192,3 +192,12 @@ test('mit Vergaser werden ungenutzte Einspritzteile nicht gemeldet', () => {
   const p = plan('i4-sport', { carbSystem: 'carb_dcoe45', injectors: 'inj_1200', fuelRegulator: 'reg_40' });
   assert.deepEqual([p.tints, p.missing], [[], []]);
 });
+
+test('Einzeldrosseln über Vergaser- und Filter-Slot zugleich gelten als dargestellt', () => {
+  for (const id of ['i4-sport', 'bmw-s54b32']) {
+    const stock = stockParts(id);
+    if (stock.airFilter === 'itb') stock.airFilter = 'stock';
+    assert.deepEqual(planTuning(id, { ...stock, carbSystem: 'carb_quad_itb', airFilter: 'itb' }, stock).missing, [], id);
+  }
+  assert.deepEqual(plan('i4-sport', { carbSystem: 'carb_dcoe45', airFilter: 'itb' }).missing, ['airFilter']);
+});

@@ -178,6 +178,68 @@
     };
     let activeView = 'cockpit';
 
+    const btnThemeToggle = document.getElementById('btnThemeToggle');
+    const btnShortcutsToggle = document.getElementById('btnShortcutsToggle');
+    const btnToggleMotorView = document.getElementById('btnToggleMotorView');
+    const btnUndoAction = document.getElementById('btnUndoAction');
+
+    let shortcutsEnabled = localStorage.getItem('res_shortcuts') !== 'off';
+    if (btnShortcutsToggle) {
+      btnShortcutsToggle.textContent = shortcutsEnabled ? '⌨️ Shortcuts: EIN' : '⌨️ Shortcuts: AUS';
+      btnShortcutsToggle.addEventListener('click', () => {
+        shortcutsEnabled = !shortcutsEnabled;
+        localStorage.setItem('res_shortcuts', shortcutsEnabled ? 'on' : 'off');
+        btnShortcutsToggle.textContent = shortcutsEnabled ? '⌨️ Shortcuts: EIN' : '⌨️ Shortcuts: AUS';
+      });
+    }
+
+    if (btnThemeToggle) {
+      const savedLight = localStorage.getItem('res_theme') === 'light';
+      if (savedLight) document.body.classList.add('light-mode');
+      btnThemeToggle.textContent = savedLight ? '☀️ Hell' : '🌙 Dunkel';
+      btnThemeToggle.addEventListener('click', () => {
+        const isLight = document.body.classList.toggle('light-mode');
+        localStorage.setItem('res_theme', isLight ? 'light' : 'dark');
+        btnThemeToggle.textContent = isLight ? '☀️ Hell' : '🌙 Dunkel';
+      });
+    }
+
+    let motorViewVisible = localStorage.getItem('res_motor_view') !== 'off';
+    if (!motorViewVisible) document.body.classList.add('motor-hidden');
+    if (btnToggleMotorView) {
+      btnToggleMotorView.textContent = motorViewVisible ? '🧊 Motor: EIN' : '🧊 Motor: AUS';
+      btnToggleMotorView.addEventListener('click', () => {
+        motorViewVisible = !motorViewVisible;
+        localStorage.setItem('res_motor_view', motorViewVisible ? 'on' : 'off');
+        document.body.classList.toggle('motor-hidden', !motorViewVisible);
+        btnToggleMotorView.textContent = motorViewVisible ? '🧊 Motor: EIN' : '🧊 Motor: AUS';
+        if (motorViewVisible && engine3DView && view3DMode) engine3DView.resize();
+      });
+    }
+
+    let _undoState = null;
+    const saveUndoState = () => {
+      _undoState = {
+        parts: JSON.parse(JSON.stringify(physics.parts)),
+        ecu: JSON.parse(JSON.stringify(physics.ecu))
+      };
+      if (btnUndoAction) btnUndoAction.style.display = '';
+    };
+    if (btnUndoAction) {
+      btnUndoAction.addEventListener('click', () => {
+        if (!_undoState) return;
+        Object.assign(physics.parts, _undoState.parts);
+        physics.recomputeHardwareStats();
+        physics.ecu = _undoState.ecu;
+        _undoState = null;
+        btnUndoAction.style.display = 'none';
+        renderSpecs();
+        renderInstalledPartsList();
+        syncTuningUI();
+        workshopEcu.renderAll();
+      });
+    }
+
     const cutawayPanel = document.getElementById('cutawayPanel');
     const cockpitCutawayHost = document.getElementById('cockpitCutawayHost');
     const workshopPreviewMount = document.getElementById('workshopPreviewMount');
@@ -1342,6 +1404,7 @@
 
     btnResetTuning.addEventListener('click', () => {
       if (!confirm('Alle verbauten Teile, ECU-Kennfelder und Schnell-Tuning-Einstellungen auf Werk zurücksetzen?')) return;
+      saveUndoState();
       // Restore initial snapshot (keeps unsaved custom engines!) and preserve running state (fixes #18)
       const wasRunning = physics.ignitionOn && physics.rpm > 350;
       const orig = physics._initialPresetSnapshot || presets.find((x) => x.id === physics.preset.id) || presets[0];
@@ -1385,8 +1448,9 @@
       window.addEventListener('pointercancel', () => { obdPointerDown = false; });
     }
 
-    // Keyboard shortcuts (ignore Ctrl/Meta/Alt combos — #14; respect focused buttons/sliders/cells — #37!)
+    // Keyboard shortcuts (ignore Ctrl/Meta/Alt combos — #14; respect focused buttons/sliders/cells & toggle — #37!)
     window.addEventListener('keydown', (e) => {
+      if (!shortcutsEnabled) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = e.target && e.target.tagName;
       if (tag === 'TEXTAREA' || tag === 'SELECT') return;

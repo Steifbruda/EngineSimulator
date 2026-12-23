@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261224j" />
+  <link rel="stylesheet" href="styles.css?v=20261224k" />
 </head>
 <body>
   <div class="app-shell">
@@ -28,6 +28,10 @@
 
       <div class="topbar-actions">
         <div class="audio-controls">
+          <button id="btnThemeToggle" class="btn btn-ghost btn-sm" title="Zwischen Dunkel- und Hell-Modus (Positivdarstellung) wechseln">🌙 Dunkel</button>
+          <button id="btnShortcutsToggle" class="btn btn-ghost btn-sm" title="Ein-Tasten-Shortcuts (W/S/C/E/R/Q) ein- oder ausschalten">⌨️ Shortcuts: EIN</button>
+          <button id="btnToggleMotorView" class="btn btn-ghost btn-sm" title="2D/3D-Motoransicht ein- oder ausblenden">🧊 Motor: EIN</button>
+          <button id="btnUndoAction" class="btn btn-ghost btn-sm" style="display:none;" title="Letzte Änderung (Reset / Map) rückgängig machen">↩ Rückgängig</button>
           <button id="btnMute" class="btn btn-ghost" title="Ton stummschalten [M]">🔊 Ton</button>
           <label class="volume-wrap" title="Lautstärke">
             <span>Lautstärke</span>
@@ -1013,6 +1017,6 @@
   <script defer src="js/renderer.js?v=20261224g"></script>
   <script defer src="js/workshop-ecu.js?v=20261224h"></script>
   <script defer src="js/builder.js?v=20261224j"></script>
-  <script defer src="js/app.js?v=20261224j"></script>
+  <script defer src="js/app.js?v=20261224k"></script>
 </body>
 </html>

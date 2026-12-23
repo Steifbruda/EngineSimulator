@@ -2310,3 +2310,66 @@ input[type="range"]:disabled {
 .preset-search-clear:hover {
   color: #e2e8f0;
 }
+
+
+/* Light Mode (Positivdarstellung — #39) */
+body.light-mode {
+  --bg-app: #f1f5f9;
+  --bg-panel: #ffffff;
+  --bg-card: #f8fafc;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --border: #cbd5e1;
+  background: var(--bg-app);
+  color: var(--text-main);
+}
+
+body.light-mode .topbar,
+body.light-mode .statusbar {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+body.light-mode .btn-ghost {
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+body.light-mode .ecu-select,
+body.light-mode .preset-search-input,
+body.light-mode .builder-text-input {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+/* Larger minimum readable font & touch targets (#40) */
+.btn-sm {
+  min-height: 28px;
+  font-size: 12px;
+}
+
+.seg-btn {
+  min-height: 26px;
+  font-size: 11.5px;
+}
+
+.spec-k,
+.tele-label {
+  font-size: 11.5px;
+}
+
+/* Toggleable 2D/3D Motor View (#47) */
+body.motor-hidden .cutaway-host,
+body.motor-hidden .workshop-preview-host,
+body.motor-hidden .builder-preview-host {
+  display: none !important;
+}
+
+body.motor-hidden .workshop-layout.active {
+  grid-template-columns: 250px minmax(0, 1fr);
+}
+
+body.motor-hidden .builder-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}

@@ -887,6 +887,7 @@
 
       // Idle Air Control + Cam Lope / Wankel Bridgeport / Carburetor Choke Fast-Idle
       let idleThrottle = 0;
+      const activeIdleRpm = ecu.idleRpm !== undefined ? ecu.idleRpm : p.idleRpm;
       const family = this.getEngineFamily();
       const chokeFastIdle = hw.isCarbureted && ecu.carb ? (ecu.carb.chokePct / 100) * 520 : 0;
       if (this.ignitionOn && this.rpm > 180) {
@@ -898,8 +899,8 @@
         const lope =
           lopeAmp *
           Math.sin((this.crankAngleDeg * Math.PI) / 180) *
-          Math.max(0, 1 - (this.rpm - p.idleRpm) / 950);
-        const targetIdle = p.idleRpm + chokeFastIdle + lope;
+          Math.max(0, 1 - (this.rpm - activeIdleRpm) / 950);
+        const targetIdle = activeIdleRpm + chokeFastIdle + lope;
         const err = targetIdle - this.rpm;
         idleThrottle = Math.max(0, Math.min(0.45, 0.055 + err * 0.00055));
       }

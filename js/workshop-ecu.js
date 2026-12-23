@@ -47,6 +47,8 @@
       this.ecuImportInput = document.getElementById('ecuImportInput');
 
       // Strategy controls
+      this.ecuIdleRpm = document.getElementById('ecuIdleRpm');
+      this.ecuIdleRpmVal = document.getElementById('ecuIdleRpmVal');
       this.ecuRevLimit = document.getElementById('ecuRevLimit');
       this.ecuRevLimitVal = document.getElementById('ecuRevLimitVal');
       this.ecuLimiterMode = document.getElementById('ecuLimiterMode');
@@ -198,6 +200,13 @@
       });
 
       // Strategy bindings
+      if (this.ecuIdleRpm) {
+        this.ecuIdleRpm.addEventListener('input', () => {
+          const v = Number(this.ecuIdleRpm.value);
+          this.physics.ecu.idleRpm = v;
+          if (this.ecuIdleRpmVal) this.ecuIdleRpmVal.textContent = `${v} U/min`;
+        });
+      }
       this.ecuRevLimit.addEventListener('input', () => {
         const v = Number(this.ecuRevLimit.value);
         this.physics.ecu.revLimiterRpm = v;
@@ -1529,6 +1538,13 @@
       if (this.ecuPresetSelect) this.ecuPresetSelect.style.display = isCarb ? 'none' : '';
       if (this.ecuApplyPresetBtn) this.ecuApplyPresetBtn.style.display = isCarb ? 'none' : '';
 
+      if (this.ecuIdleRpm) {
+        const curIdle = ecu.idleRpm !== undefined ? ecu.idleRpm : this.physics.preset.idleRpm;
+        this.ecuIdleRpm.min = 400;
+        this.ecuIdleRpm.max = Math.max(3500, this.physics.preset.idleRpm + 800);
+        this.ecuIdleRpm.value = curIdle;
+        if (this.ecuIdleRpmVal) this.ecuIdleRpmVal.textContent = `${curIdle} U/min`;
+      }
       this.ecuRevLimit.min = Math.max(1200, Math.round((this.physics.preset.idleRpm + 600) / 100) * 100);
       this.ecuRevLimit.max = Math.max(hw.safeRpmLimit + 1500, this.physics.preset.maxRpm + 1000);
       this.ecuRevLimit.value = ecu.revLimiterRpm;

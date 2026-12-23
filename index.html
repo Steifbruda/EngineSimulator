@@ -480,8 +480,13 @@
             </div>
 
             <div class="strategy-card">
-              <h4>Drehzahlbegrenzer (Rev Limiter)</h4>
+              <h4>Drehzahlbegrenzer &amp; Leerlauf</h4>
               <div class="slider-header">
+                <label>Leerlaufdrehzahl (Idle RPM)</label>
+                <span id="ecuIdleRpmVal">850 U/min</span>
+              </div>
+              <input id="ecuIdleRpm" type="range" min="400" max="3500" step="25" />
+              <div class="slider-header" style="margin-top:6px;">
                 <label>Max. Drehzahl</label>
                 <span id="ecuRevLimitVal">8200 U/min</span>
               </div>
@@ -940,11 +945,11 @@
   <script defer src="js/presets.js?v=20261223b"></script>
   <script defer src="js/parts.js?v=20261223b"></script>
   <script defer src="js/obd2.js?v=20261223b"></script>
-  <script defer src="js/physics.js?v=20261223i"></script>
-  <script defer src="js/audio-dsp.js?v=20261223i"></script>
-  <script defer src="js/audio.js?v=20261223i"></script>
+  <script defer src="js/physics.js?v=20261223j"></script>
+  <script defer src="js/audio-dsp.js?v=20261223j"></script>
+  <script defer src="js/audio.js?v=20261223j"></script>
   <script defer src="js/renderer.js?v=20261223b"></script>
-  <script defer src="js/workshop-ecu.js?v=20261223b"></script>
+  <script defer src="js/workshop-ecu.js?v=20261223j"></script>
   <script defer src="js/builder.js?v=20261223b"></script>
   <script defer src="js/app.js?v=20261223g"></script>
 </body>

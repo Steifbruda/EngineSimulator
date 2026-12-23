@@ -129,6 +129,7 @@
       this.twoStrokeRingPhase = 0;
       this.twoStrokeRingEnv = 0;
       this.rotaryBrapCycle = 0;
+      this.rotaryBrapPhase = 0;
       this.rotaryBrapEnv = 0;
       this.rotaryBrapTimer = 0;
 
@@ -310,6 +311,21 @@
         let mechImpulse = 0;
         let subPulse = 0;
 
+        // Real physical low-frequency Bridgeport BRAP-BRAP-BRAP rhythm (~2.8 Hz @ 500 RPM -> ~5.5 Hz @ 1400 RPM)
+        let brapWaveGate = 1.0;
+        if (st.isRotary && st.rotaryBrap > 0.12 && running && firingActive && rpm < 3800) {
+          const brapHz = Math.max(2.4, Math.min(8.5, 1.8 + (rpm / 420)));
+          this.rotaryBrapPhase = (this.rotaryBrapPhase + brapHz * invSr) % 1.0;
+          const brapFade = Math.max(0, Math.min(1, 1 - (rpm - 1350) / 2450)) * (1 - Math.min(0.88, throttle * 1.15));
+          const brapAmt = st.rotaryBrap * brapFade;
+          if (brapAmt > 0.05) {
+            // Sharp punchy hit during first ~34% of each cycle, deep lean-out lull for the rest!
+            const p = this.rotaryBrapPhase;
+            const pulseShape = p < 0.34 ? 1.0 + 0.85 * Math.sin((p / 0.34) * Math.PI) : 0.12;
+            brapWaveGate = 1.0 + brapAmt * (pulseShape - 1.0);
+          }
+        }
+
         if (running) {
           for (let c = 0; c < cyls; c++) {
             const bank = banks[c] || 0;
@@ -329,23 +345,7 @@
             const cAmp = this.cylJitterAmp[c];
 
             if (firingActive) {
-              // Authentic Wankel Bridgeport / Peripheral-Port "BRAP-BRAP-BRAP" idle modulation
-              let rotaryGate = 1.0;
-              if (st.isRotary && st.rotaryBrap > 0.12 && rpm < 3600) {
-                const brapFade = Math.max(0, Math.min(1, 1 - (rpm - 1100) / 2500)) * (1 - Math.min(0.85, throttle * 1.1));
-                const brapAmt = st.rotaryBrap * brapFade;
-                if (brapAmt > 0.05) {
-                  // Rhythmic ~3-cycle pattern: miss-miss-BRAP! creates iconic 13B/20B/26B idle lope
-                  const cycleIdx = ((this.rotaryBrapCycle + c) % 3);
-                  if (cycleIdx === 0) {
-                    rotaryGate = 1.0 + brapAmt * 0.95; // Heavy slamming BRAP pulse!
-                  } else if (cycleIdx === 1) {
-                    rotaryGate = 1.0 - brapAmt * 0.92; // Near-misfire exhaust-overlap lean out
-                  } else {
-                    rotaryGate = 1.0 - brapAmt * 0.58; // Partial puff
-                  }
-                }
-              }
+              const rotaryGate = st.isRotary ? brapWaveGate : 1.0;
 
               const pulseWidth = st.isRotary ? 62 : st.isTwoStroke ? 58 : st.isDiesel ? 96 : 112;
               if (phase < pulseWidth) {

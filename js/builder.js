@@ -869,6 +869,9 @@
       this._renderFiringGrid();
       this._renderCrankDiagram();
       this._renderSummary(dispL, dispCc);
+      if (this.callbacks && typeof this.callbacks.onDraftChanged === 'function') {
+        this.callbacks.onDraftChanged(this._clonePreset(this.draft));
+      }
     }
 
     _renderFiringGrid() {

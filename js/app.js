@@ -181,6 +181,7 @@
     const cutawayPanel = document.getElementById('cutawayPanel');
     const cockpitCutawayHost = document.getElementById('cockpitCutawayHost');
     const workshopPreviewMount = document.getElementById('workshopPreviewMount');
+    const builderPreviewMount = document.getElementById('builderPreviewMount');
     const wsLiveAsp = document.getElementById('wsLiveAsp');
     const wsLiveRpm = document.getElementById('wsLiveRpm');
     const wsLiveBoost = document.getElementById('wsLiveBoost');
@@ -189,7 +190,12 @@
 
     const mountCutawayForView = (viewName) => {
       if (!cutawayPanel) return;
-      const target = viewName === 'workshop' ? workshopPreviewMount : cockpitCutawayHost;
+      const target =
+        viewName === 'workshop'
+          ? workshopPreviewMount
+          : viewName === 'builder'
+          ? builderPreviewMount
+          : cockpitCutawayHost;
       if (target && cutawayPanel.parentNode !== target) {
         target.appendChild(cutawayPanel);
         if (engine3DView && view3DMode) {
@@ -367,7 +373,49 @@
         })
       : null;
 
+    // Lightweight live preview physics instance for Motorenbauer draft (never alters Cockpit engine until Apply!)
+    const builderPreviewPhysics = new EngineSim.EnginePhysics(presets[0]);
+    builderPreviewPhysics.damageEnabled = false;
+    builderPreviewPhysics.setIgnition(true);
+    let _bldPrevSig = '';
+    const syncBuilderPreview = (draft) => {
+      if (!draft) return;
+      const p = draft;
+      const sig = [p.type, p.cylinders, Boolean(p.isTwoStroke), p.fuelType].join('|');
+      const bp = builderPreviewPhysics;
+      bp.preset = Object.assign({}, bp.preset, p, {
+        id: 'builder-draft',
+        name: p.name || 'Entwurf',
+        crankThrowsDeg: Array.isArray(p.crankThrowsDeg) ? p.crankThrowsDeg.slice() : [0, 180, 180, 0],
+        firingOffsetsDeg: Array.isArray(p.firingOffsetsDeg) ? p.firingOffsetsDeg.slice() : [0, 540, 180, 360],
+        bankIndices: Array.isArray(p.bankIndices) ? p.bankIndices.slice() : new Array(p.cylinders || 4).fill(0)
+      });
+      if (sig !== _bldPrevSig) {
+        _bldPrevSig = sig;
+        bp.cylinderStates = new Array(Math.max(1, p.cylinders || 4)).fill(null).map((_, idx) => ({
+          idx,
+          phaseName: 'EIN',
+          pistonPos: 0,
+          intakeOpen: 0,
+          exhaustOpen: 0,
+          combustFlash: 0,
+          sparkFlash: 0,
+          chargeAmount: 0.4,
+          exhaustAmount: 0.1
+        }));
+        bp.parts = EngineSim.createDefaultPartsForPreset
+          ? EngineSim.createDefaultPartsForPreset(bp.preset)
+          : bp.parts;
+        bp.recomputeHardwareStats();
+      }
+      bp.rpm = Math.max(450, Number(p.idleRpm) || 900);
+      bp.omega = (bp.rpm * Math.PI) / 30;
+    };
+
     const builder = new EngineSim.CustomEngineBuilder(physics, {
+      onDraftChanged: (draft) => {
+        syncBuilderPreview(draft);
+      },
       onApplyCustomEngine: (builtPreset, goCockpit) => {
         selectPreset(builtPreset, true);
         populateCategoryFilter();
@@ -1458,7 +1506,24 @@
         // Keep animation loop alive even after bad imported data
       }
 
-      if ((activeView === 'cockpit' || activeView === 'workshop') && !animPaused) {
+      if (activeView === 'builder' && !animPaused) {
+        // Advance crank angle smoothly for live draft engine preview in Motorenbauer
+        const bp = builderPreviewPhysics;
+        const speedScale = bp.timeScale || physics.timeScale || 1.0;
+        const degPerSec = (bp.rpm / 60) * 360 * Math.min(0.18, speedScale * 0.12);
+        const cyc = bp.preset.isTwoStroke || bp.preset.type === 'rotary' ? 360 : 720;
+        bp.crankAngleDeg = (bp.crankAngleDeg + degPerSec * dt) % cyc;
+        bp.timeScale = physics.timeScale;
+        bp.ignitionOn = true;
+        if (typeof bp._updateCylinderStates === 'function') {
+          bp._updateCylinderStates();
+        }
+        if (view3DMode && engine3DView) {
+          engine3DView.render(bp);
+        } else {
+          cutawayRenderer.render(bp);
+        }
+      } else if ((activeView === 'cockpit' || activeView === 'workshop') && !animPaused) {
         if (view3DMode && engine3DView) {
           engine3DView.render(physics);
         } else {

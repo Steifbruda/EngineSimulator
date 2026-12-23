@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224n';
-import { cameraFacing, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224n';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224p';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224p';
 import { createMaterials, disposeObjectTree } from './materials.js?v=20261224h';
 import {
   createPiston,
@@ -252,13 +252,15 @@ export class Engine3DView {
     if (!stockPreset || !physics.parts) return;
     const key = JSON.stringify(physics.parts);
     if (key === this.tuningKey) return;
+    const stock = sim.getDefaultPartsForPreset(stockPreset);
     const first = this.tuningKey === '';
+    const before = first ? stock : JSON.parse(this.tuningKey);
+    const changed = Object.keys(physics.parts).filter((slot) => physics.parts[slot] !== before[slot]);
     this.tuningKey = key;
-    const plan = planTuning(stockPreset.id, physics.parts, sim.getDefaultPartsForPreset(stockPreset));
-    this._applyTuning(stockPreset.id, plan, key, first);
+    this._applyTuning(stockPreset.id, planTuning(stockPreset.id, physics.parts, stock), key, first, changed);
   }
 
-  async _applyTuning(id, plan, key, first) {
+  async _applyTuning(id, plan, key, first, changed) {
     const model = this.model;
     const current = () => !this.disposed && this.model === model && this.tuningKey === key;
     const visual = JSON.stringify([plan.kits, plan.carb, plan.carbCount, plan.filter, plan.finish]);
@@ -268,9 +270,9 @@ export class Engine3DView {
         const tuning = await loadTuning(id, plan, loadGlb);
         if (!current()) return;
         model.pose(this.crankDeg);
-        const added = model.applyTuning(tuning);
+        model.applyTuning(tuning);
         model.tuning = visual;
-        this._lookAt(added, first);
+        this._lookAt(changed, first);
       } catch (err) {
         console.warn(`[3D] Umbauteile für ${id} nicht ladbar:`, err);
         if (current()) this.onLoadStatus('⚠️ Umbauteile konnten nicht geladen werden');
@@ -290,22 +292,24 @@ export class Engine3DView {
   }
 
   // Bildausschnitt an den Umbau anpassen und neue Teile ins Bild holen, falls sie auf der abgewandten Seite sitzen
-  _lookAt(added, reset) {
+  _lookAt(slots, reset) {
     const before = this.home;
     this._frameModel();
     const offset = this.camera.position.clone().sub(this.controls.target).multiplyScalar(this.home.zoom / before.zoom);
     this.controls.target.add(this.home.target).sub(before.target);
     this.camera.position.copy(this.controls.target).add(offset);
-    const main = added.find((o) => /^(turbine_housing|supercharger_housing|carb_body|velocity_stack|filter_|exhaust_manifold)/.test(o.userData.partId)) || added[0];
-    if (!main) return;
     if (reset) this.resetView();
+    const focus = focusPart(slots, this.model.parts.map((p) => p.obj.userData.partId));
+    if (!focus) return;
     this.root.updateMatrixWorld(true);
-    const part = new THREE.Box3().setFromObject(main).getCenter(new THREE.Vector3());
+    const { obj } = this.model.parts.find((p) => p.obj.userData.partId === focus);
+    const part = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
     const to = cameraFacing(this.camera.position, this.controls.target, part);
     if (to) this.camera.position.set(to.x, to.y, to.z);
   }
 
   _rebuild(physics) {
+    if (this.model) this.model.dispose();
     this.model = null;
     this.tuningKey = '';
     this.onLoadStatus('');
@@ -884,6 +888,7 @@ export class Engine3DView {
 
   dispose() {
     this.disposed = true;
+    if (this.model) this.model.dispose();
     disposeObjectTree(this.root);
     this.envTarget.dispose();
     this.controls.dispose();

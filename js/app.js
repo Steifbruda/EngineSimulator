@@ -48,7 +48,7 @@
     const setGlbStatus = (msg) => {
       if (!glbLoadStatusEl) return;
       glbLoadStatusEl.textContent = msg || '';
-      glbLoadStatusEl.style.display = msg ? 'block' : 'none';
+      glbLoadStatusEl.style.display = msg && view3DMode ? 'block' : 'none';
     };
 
     const show3DPartToast = (info) => {
@@ -105,11 +105,12 @@
       if (cutawayCanvas) cutawayCanvas.style.display = view3DMode ? 'none' : '';
       if (cutawayCanvas3D) cutawayCanvas3D.style.display = view3DMode ? 'block' : 'none';
       if (controls3DBar) controls3DBar.style.display = view3DMode ? 'flex' : 'none';
+      if (glbLoadStatusEl) glbLoadStatusEl.style.display = view3DMode && glbLoadStatusEl.textContent ? 'block' : 'none';
       if (cutawayLegend2D) cutawayLegend2D.style.display = view3DMode ? 'none' : '';
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261224n');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224p');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
         } catch (err) {
           console.error('3D load error:', err);

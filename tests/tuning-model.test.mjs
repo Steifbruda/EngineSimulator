@@ -116,17 +116,82 @@ test('alle Umbausätze sind vorhanden und passen zu ihrem Motor', async (t) => {
     await t.test(id, async () => {
       const engine = new EngineModel(await loadGlb(`assets/models/engines/${id}.glb`));
       const stockIds = new Set(ids(engine));
+      const naIds = kits.includes('na') ? ids({ object: (await loadGlb(`assets/models/parts/${id}/na.glb`)).scene }) : [];
       for (const kit of kits) {
         const gltf = await loadGlb(`assets/models/parts/${id}/${kit}.glb`);
         let root = null;
         gltf.scene.traverse((o) => { if (o.userData.kit) root = o; });
         assert.ok(root, `${kit}: Wurzel`);
         assert.equal(root.userData.kit, kit);
-        // carb-* und header-long dürfen auch Teile aus dem Satz "na" ersetzen
-        if (!kits.includes('na')) {
-          for (const h of root.userData.hide) assert.ok(stockIds.has(h), `${kit}: ${h} fehlt im Serienmodell`);
+        // Saugmotor-Sätze dürfen auch Teile aus dem Satz "na" ersetzen
+        const known = /^(carb|header|itb|plenum)/.test(kit) ? new Set([...stockIds, ...naIds]) : stockIds;
+        for (const h of root.userData.hide) assert.ok(known.has(h), `${kit}: ${h} fehlt im Modell`);
+        for (const { userData: { unit } } of root.children) {
+          if (unit && !/carb$/.test(unit)) assert.ok(fileExists(`assets/models/parts/units/${unit}.glb`), `${kit}: ${unit}`);
         }
       }
     });
+  }
+});
+
+// Zählt, welche Geometrien und Materialien noch nicht freigegeben sind
+function watch(model) {
+  const open = new Set();
+  const seen = new Set();
+  return {
+    open,
+    scan() {
+      model.object.traverse((o) => {
+        for (const r of [o.geometry, o.material]) {
+          if (!r || seen.has(r)) continue;
+          seen.add(r);
+          open.add(r);
+          r.addEventListener('dispose', () => open.delete(r));
+        }
+      });
+    }
+  };
+}
+
+const COMBINED = [
+  ['mitsubishi-4g63t', { turboCharger: 'tc_none', header: 'hdr_41' }],
+  ['mitsubishi-4g63t', { turboCharger: 'tc_none', carbSystem: 'carb_dcoe45' }],
+  ['i4-sport', { turboCharger: 'single_k04', airFilter: 'open_cone', header: 'hdr_inconel' }],
+  ['bmw-s54b32', { airFilter: 'open_cone' }]
+];
+
+test('kombinierte Umbauten geben beim Rückbau alle Materialien und Geometrien frei', async () => {
+  for (const [id, changes] of COMBINED) {
+    const { model, apply } = await build(id, {});
+    const res = watch(model);
+    res.scan();
+    const before = res.open.size;
+    const lists = () => [model.housingMats.length, model.hotMats.length, model.housing.size, model.hot.size];
+    const stock = lists();
+    await apply(changes);
+    res.scan();
+    assert.ok(res.open.size > before, id);
+    await apply({});
+    assert.deepEqual(lists(), stock, id);
+    assert.equal(res.open.size, before, id);
+  }
+});
+
+test('dispose gibt auch ausgebaute Serienteile und ersetzte Materialien frei', async () => {
+  for (const [id, changes] of COMBINED) {
+    const { model, apply } = await build(id, {});
+    const res = watch(model);
+    res.scan();
+    await apply(changes);
+    res.scan();
+    model.dispose();
+    assert.equal(res.open.size, 0, id);
+  }
+});
+
+test('Ladeluftkühler ist nach jedem Turboumbau vorhanden, nach Kompressorumbau nicht', async () => {
+  for (const id of ['i4-sport', 'mitsubishi-4g63t', 'v8-40-biturbo', 'w16-80-quad']) {
+    assert.ok(has((await build(id, { turboCharger: 'big_turbo' })).model, /^intercooler/), id);
+    assert.ok(!has((await build(id, { turboCharger: 'tc_none', superCharger: 'supercharger' })).model, /^intercooler/), id);
   }
 });

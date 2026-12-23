@@ -1,0 +1,10 @@
+{
+  "name": "engine-simulator",
+  "private": true,
+  "description": "Nur für die Tests. Die Anwendung selbst braucht weder Installation noch Build.",
+  "engines": { "node": ">=22.7" },
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "check": "node tests/check-syntax.mjs"
+  }
+}

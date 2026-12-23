@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, modelMatches } from './engine-models.js?v=20261224h';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224p';
-import { buildTuningPartsOverlay } from './tuning-parts-3d.js?v=20261224p';
+import { EngineModel, loadEngineModel, modelMatches } from './engine-models.js?v=20261224q';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224q';
+import { buildTuningPartsOverlay } from './tuning-parts-3d.js?v=20261224q';
 import {
   createPiston,
   createConrod,
@@ -217,30 +217,33 @@ export class Engine3DView {
     ].join('|');
   }
 
-  _attachTuningOverlay(physics) {
+  async _attachTuningOverlay(physics) {
     if (!this.model) return;
+    const reqSig = this.engineSignature;
+    const modelRef = this.model;
+    const has = (re) => modelRef.parts.some((p) => re.test(p.obj.userData.partId));
+    const modelHasTurbo = has(/^turbine_housing/);
+    const modelHasSuper = modelRef.parts.some((p) => p.obj.userData.workshopGroup === 'supercharger');
+    const built = await buildTuningPartsOverlay(physics, modelRef, modelHasTurbo, modelHasSuper);
+    if (this.disposed || this.model !== modelRef || this.engineSignature !== reqSig) {
+      if (built && built.group) disposeObjectTree(built.group);
+      return;
+    }
     if (this.tuningOverlay) {
       disposeObjectTree(this.tuningOverlay);
-      this.root.remove(this.tuningOverlay);
+      if (this.tuningOverlay.parent) this.tuningOverlay.parent.remove(this.tuningOverlay);
       this.tuningOverlay = null;
     }
     this.tuningSpinners = [];
-    this.tuningMats = null;
+    this.tuningHotMats = [];
     this.tuningExplode = [];
-
-    const has = (re) => this.model.parts.some((p) => re.test(p.obj.userData.partId));
-    const modelHasTurbo = has(/^turbine_housing/);
-    const modelHasSuper = this.model.parts.some((p) => p.obj.userData.workshopGroup === 'supercharger');
-    const modelBox = new THREE.Box3().setFromObject(this.model.object);
-    const addExp = (obj, dx, dy, dz) => {
-      this.tuningExplode.push({ obj, base: obj.position.clone(), delta: new THREE.Vector3(dx, dy, dz) });
-    };
-    const built = buildTuningPartsOverlay(physics, this.model, modelBox, modelHasTurbo, modelHasSuper, addExp);
-    if (built && built.group.children.length > 0) {
+    if (built && (built.group.children.length > 0)) {
       this.tuningOverlay = built.group;
-      this.tuningSpinners = built.spinners;
-      this.tuningMats = built.mats;
-      this.root.add(built.group);
+      this.tuningSpinners = built.spinners || [];
+      this.tuningHotMats = built.hotMats || [];
+      this.tuningExplode = built.explodeItems || [];
+      // Attach INSIDE model.object so it shares exact unscaled GLB space & studio scale!
+      modelRef.object.add(built.group);
     }
   }
 
@@ -846,18 +849,25 @@ export class Engine3DView {
     });
     this.model.glow(physics.cylinderStates, physics.headerGlow, this.explode < 0.02);
     this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
-    // Animate & glow bolted-on 3D tuning parts overlay
+    // Animate & glow REAL cloned donor Blender tuning parts
     if (this.tuningSpinners && this.tuningSpinners.length > 0) {
+      const xAxis = new THREE.Vector3(1, 0, 0);
+      const qSpin = new THREE.Quaternion();
       for (const s of this.tuningSpinners) {
-        s.rotation.z = this.turboSpinAngle;
+        if (s && s.obj && s.baseQuat) {
+          qSpin.setFromAxisAngle(xAxis, this.turboSpinAngle * (s.dir || 1));
+          s.obj.quaternion.copy(s.baseQuat).multiply(qSpin);
+        }
       }
     }
-    if (this.tuningMats) {
+    if (this.tuningHotMats && this.tuningHotMats.length > 0) {
       const glow = Math.max(0, Math.min(1, physics.headerGlow || 0));
-      this.tuningMats.castIronHot.emissive.setRGB(glow, glow * 0.28, 0.02 * glow);
-      this.tuningMats.castIronHot.emissiveIntensity = glow * 2.1;
-      this.tuningMats.titanium.emissive.setRGB(glow * 0.85, glow * 0.22, 0.03 * glow);
-      this.tuningMats.titanium.emissiveIntensity = glow * 1.4;
+      for (const m of this.tuningHotMats) {
+        if (m.emissive) {
+          m.emissive.setRGB(glow, glow * 0.28, 0.02 * glow);
+          m.emissiveIntensity = glow * 1.8;
+        }
+      }
     }
     if (this.tuningExplode && this.tuningExplode.length > 0) {
       for (const t of this.tuningExplode) {

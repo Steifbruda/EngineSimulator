@@ -1248,16 +1248,25 @@
       const dieselCoalTorque = isDiesel && ecu.diesel && ecu.diesel.rollingCoal ? 1.0 + ecu.diesel.smokeIntensity * 0.05 : 1.0;
       const richPenalty = actualAfr < 10.6 && !isDiesel ? Math.max(0.55, 1.0 - (10.6 - actualAfr) * 0.14) : 1.0;
       const afrPowerBonus = isDiesel
-        ? (this.fuelStarved ? 0.72 : 1.0) * railBonus * dieselCoalTorque
+        ? (this.fuelStarved ? 0.72 : 1.0) * Math.min(1.18, railBonus) * Math.min(1.10, dieselCoalTorque)
         : actualAfr < 13.4
-        ? 1.04 * richPenalty
+        ? 1.03 * richPenalty
         : Math.max(0.55, 1.0 - (actualAfr - 14.7) * 0.08);
-      const boostScale =
-        p.maxBoostBar > 0.01
-          ? (1.0 + this.boostBar * 0.72) / (1.0 + p.maxBoostBar * 0.48)
-          : 1.0 + this.boostBar * 0.56;
 
-      const stageGain = ecu.calibrationGain || 1.0;
+      // Physical density-based boost scaling normalized to the engine's REAL stock boost pressure.
+      // At stock boost (boostBar === p.maxBoostBar), ratio is strictly 1.00 (no phantom power bonus!).
+      const stockAbsBar = 1.0 + Math.max(0, p.maxBoostBar || 0);
+      const curAbsBar = 1.0 + Math.max(0, this.boostBar || 0);
+      const rawDensityRatio = curAbsBar / stockAbsBar;
+      // Diminishing returns above stock boost account for compressor heating & exhaust backpressure
+      const boostScale =
+        rawDensityRatio > 1.0
+          ? Math.pow(rawDensityRatio, 0.78)
+          : Math.max(0.55, Math.pow(rawDensityRatio, 0.92));
+
+      // Cap stacked calibration & breathing multipliers to realistic real-world gains
+      const stageGain = Math.min(1.28, ecu.calibrationGain || 1.0);
+      const fuelEnergy = Math.min(1.12, hw.fuelEnergyScale || 1.0);
       const turboHealthMult =
         this.damageEnabled && (hw.hasTurbo || hw.hasSuper)
           ? this.health.turbo < 15
@@ -1265,34 +1274,81 @@
             : 0.72 + 0.28 * (this.health.turbo / 100)
           : 1.0;
       const blockHealthMult = this.damageEnabled ? Math.max(0.28, this.health.block / 100) : 1.0;
-      const grossPeakTorque = p.peakTorqueNm * 1.15 * hw.fuelEnergyScale * stageGain * blockHealthMult * turboHealthMult * carbBogFactor;
+
+      // Exact textbook BMEP / FMEP calculation:
+      //   BMEP [bar] = (4 * pi * T [Nm]) / (Vd [L] * 100)   (2-stroke & rotary use 2 * pi)
+      //   P [kW]     = (T [Nm] * 2 * pi * RPM) / 60000
+      //   P [PS]     = P [kW] * 1.35962 = (T * RPM) / 7023.5
+      const dispL = Math.max(0.05, EngineSim.getPresetDisplacementLiters(p));
+      const cyclesPerRev = p.type === 'rotary' || p.isTwoStroke ? 1.0 : 0.5;
+      const barToNmFactor = (cyclesPerRev * dispL * 100) / (2 * Math.PI);
+      const nmToBarFactor = 1 / barToNmFactor;
+
+      // Baseline FMEP (bar) increases realistically with RPM (Chen-Flynn style rubbing friction)
+      const stockRpmNorm = Math.min(1.25, this.rpm / Math.max(1000, p.redlineRpm || redline));
+      const baseFmepBar = (isDiesel ? 1.15 : 0.85) + stockRpmNorm * 0.95 + stockRpmNorm * stockRpmNorm * 0.45;
+      const frictionBar = baseFmepBar * (1 - (hw.oilFrictionBonus || 0));
+
+      // Stock indicated mean effective pressure (IMEP) calibrated directly from the preset's real peakTorqueNm
+      const refFmepAtPeak = (isDiesel ? 1.15 : 0.85) + (p.torquePeakRpm / Math.max(1000, p.redlineRpm)) * 0.95;
+      const stockImepBar = p.peakTorqueNm * nmToBarFactor + refFmepAtPeak;
+
+      let meanCombustionTorque = 0;
       let combustionTorque = 0;
 
       const seizedNow = this.damageEnabled && (this.engineSeized || this.health.block <= 0);
       const cutByLimiter = seizedNow || !this.fuelEnabled || this.limiterCutActive || this.launchCutActive || this.shiftCutActive || sparkBlowout;
       if (this.ignitionOn && !cutByLimiter && this.rpm > 120) {
         const loadFactor = Math.pow(this.effectiveThrottle, 0.72);
-        combustionTorque = grossPeakTorque * ve * loadFactor * boostScale * timingEff * afrPowerBonus;
+        const veClamped = Math.min(1.24, ve);
+        let imepBar =
+          stockImepBar *
+          veClamped *
+          loadFactor *
+          boostScale *
+          timingEff *
+          afrPowerBonus *
+          fuelEnergy *
+          stageGain *
+          blockHealthMult *
+          turboHealthMult *
+          carbBogFactor;
+
+        // Physical cylinder-pressure BMEP ceiling prevents utopian dyno spikes
+        const maxBmepBar = isDiesel
+          ? 40.0
+          : hw.hasTurbo || hw.hasSuper
+          ? (p.id === 'w16-80-quad' ? 42.0 : 36.0)
+          : p.redlineRpm > 12000
+          ? 16.5
+          : 15.8;
+        const maxImepBar = maxBmepBar + frictionBar;
+        if (imepBar > maxImepBar) {
+          imepBar = maxImepBar;
+        }
+
+        meanCombustionTorque = imepBar * barToNmFactor;
+
         if (this.nosActive) {
           const nosRamp = (this.effectiveThrottle - 0.72) / 0.28;
-          const nosTorque = ((hw.nosPs * 7122) / Math.max(2400, this.rpm)) * nosRamp;
-          combustionTorque += nosTorque;
+          // Exact SI torque from nitrous PS rating: T = (PS * 7023.5) / RPM
+          const nosTorque = ((hw.nosPs * 7023.5) / Math.max(2400, this.rpm)) * nosRamp;
+          meanCombustionTorque += nosTorque;
           if (hw.nosPs >= 175) {
             this.exhaustFlame = Math.max(this.exhaustFlame, 0.35 * nosRamp);
           }
         }
 
+        // Crankshaft firing-stroke ripple is applied ONLY to rotational dynamics/shake,
+        // NOT to the reported Dyno brake shaft torque!
         const cylCount = p.cylinders;
         const pulsePhase = (this.crankAngleDeg * cylCount) / cycleDeg;
-        const ripple = 1.0 + (0.18 / Math.max(1, Math.sqrt(cylCount))) * Math.sin(pulsePhase * Math.PI * 2);
-        combustionTorque *= ripple;
+        const ripple = 1.0 + (0.14 / Math.max(1, Math.sqrt(cylCount))) * Math.sin(pulsePhase * Math.PI * 2);
+        combustionTorque = meanCombustionTorque * ripple;
       }
 
-      // Friction & braking (reduced by Racing/Dry-Sump Oil Systems; seizes hard if block collapsed)
-      let frictionTorque =
-        ((p.peakTorqueNm * 0.052 + p.cylinders * 1.8) * (0.35 + 0.65 * (this.rpm / redline)) +
-          0.0000045 * p.peakTorqueNm * this.rpm * (this.rpm / 1000)) *
-        (1 - (hw.oilFrictionBonus || 0));
+      // Physical FMEP friction torque (seizes hard if block collapsed)
+      let frictionTorque = frictionBar * barToNmFactor;
       if (this.damageEnabled && this.engineSeized) {
         frictionTorque = Math.max(frictionTorque * 8, p.peakTorqueNm * 2.2);
       }
@@ -1395,9 +1451,10 @@
       const degPerSec = (this.rpm / 60) * 360;
       this.crankAngleDeg = (this.crankAngleDeg + degPerSec * dt) % cycleDeg;
 
-      const shaftTorque = Math.max(0, combustionTorque - frictionTorque * 0.65);
+      // True cycle-averaged brake shaft torque (free of crank-pulse ripple!)
+      const shaftTorque = Math.max(0, meanCombustionTorque - frictionTorque);
       this.torqueNm = this.ignitionOn && this.fuelEnabled && this.rpm > 350 ? shaftTorque : 0;
-      this.powerKw = (this.torqueNm * this.omega) / 1000;
+      this.powerKw = (this.torqueNm * 2 * Math.PI * this.rpm) / 60000;
       this.powerPs = this.powerKw * 1.35962;
 
       // Exhaust & Header Glow temperature (excess diesel fuel/soot raises EGT substantially)

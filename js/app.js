@@ -17,6 +17,68 @@
 
     const cutawayCanvas = document.getElementById('cutawayCanvas');
     const cutawayRenderer = new EngineSim.EngineRenderer(cutawayCanvas);
+    const cutawayCanvas3D = document.getElementById('cutawayCanvas3D');
+    const btnView2D = document.getElementById('btnView2D');
+    const btnView3D = document.getElementById('btnView3D');
+    const controls3DBar = document.getElementById('controls3DBar');
+    const cutawayLegend2D = document.getElementById('cutawayLegend2D');
+    const sliderExplode3D = document.getElementById('sliderExplode3D');
+    const chkTrans3D = document.getElementById('chkTrans3D');
+    const btnResetCam3D = document.getElementById('btnResetCam3D');
+    const part3dToast = document.getElementById('part3dToast');
+    let view3DMode = false;
+    let engine3DView = null;
+    let loading3D = false;
+
+    const show3DPartToast = (info) => {
+      if (!part3dToast || !info) return;
+      const escTxt = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      part3dToast.innerHTML = `<strong>${escTxt(info.label)}</strong>${info.dims ? ` • ${escTxt(info.dims)}` : ''} <button type="button" class="btn btn-accent btn-sm" style="margin-left:6px;padding:1px 6px;font-size:10px;">🛠️ Werkstatt</button>`;
+      part3dToast.style.display = 'flex';
+      const jumpBtn = part3dToast.querySelector('button');
+      if (jumpBtn && info.workshopGroup) {
+        jumpBtn.onclick = () => {
+          workshopEcu.activeGroup = info.workshopGroup;
+          switchView('workshop');
+          workshopEcu.renderAll();
+        };
+      }
+      clearTimeout(part3dToast._t);
+      part3dToast._t = setTimeout(() => { part3dToast.style.display = 'none'; }, 4500);
+    };
+
+    const setCutawayMode = async (use3D) => {
+      view3DMode = Boolean(use3D);
+      if (btnView2D) btnView2D.classList.toggle('active', !view3DMode);
+      if (btnView3D) btnView3D.classList.toggle('active', view3DMode);
+      if (cutawayCanvas) cutawayCanvas.style.display = view3DMode ? 'none' : '';
+      if (cutawayCanvas3D) cutawayCanvas3D.style.display = view3DMode ? 'block' : 'none';
+      if (controls3DBar) controls3DBar.style.display = view3DMode ? 'flex' : 'none';
+      if (cutawayLegend2D) cutawayLegend2D.style.display = view3DMode ? 'none' : '';
+      if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
+        loading3D = true;
+        try {
+          const mod = await import('./engine3d/engine3d-view.js?v=20261223y');
+          engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast);
+        } catch (err) {
+          console.error('3D load error:', err);
+          setCutawayMode(false);
+        } finally {
+          loading3D = false;
+        }
+      }
+    };
+    if (btnView2D) btnView2D.addEventListener('click', () => setCutawayMode(false));
+    if (btnView3D) btnView3D.addEventListener('click', () => setCutawayMode(true));
+    if (sliderExplode3D) sliderExplode3D.addEventListener('input', () => {
+      if (engine3DView) engine3DView.setExplode(Number(sliderExplode3D.value) / 100);
+    });
+    if (chkTrans3D) chkTrans3D.addEventListener('change', () => {
+      if (engine3DView) engine3DView.setTransparent(chkTrans3D.checked);
+    });
+    if (btnResetCam3D) btnResetCam3D.addEventListener('click', () => {
+      if (engine3DView) engine3DView.resetView();
+    });
     const gaugeRenderer = new EngineSim.GaugeRenderer(document.getElementById('gaugeCanvas'));
     const dynoRenderer = new EngineSim.DynoRenderer(document.getElementById('dynoCanvas'));
     const scopeCanvasEl = document.getElementById('scopeCanvas');
@@ -727,10 +789,13 @@
 
     btnStarter.addEventListener('click', toggleStartStop);
 
+    let userMuted = false;
     btnMute.addEventListener('click', () => {
       ensureAudioStarted();
-      audio.setMuted(!audio.muted);
-      btnMute.textContent = audio.muted ? '🔇 Stumm' : '🔊 Ton';
+      userMuted = !userMuted;
+      audio.setMuted(document.hidden || userMuted);
+      btnMute.textContent = userMuted ? '🔇 Stumm' : '🔊 Ton';
+      btnMute.classList.toggle('muted', userMuted);
       updateAudioBadge();
     });
 
@@ -1013,12 +1078,8 @@
     window.addEventListener('blur', releaseAllHolds);
     window.addEventListener('touchcancel', releaseAllHolds);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        releaseAllHolds();
-        if (audio && !audio.muted) audio.setMuted(true);
-      } else if (audio && !btnMute.classList.contains('muted')) {
-        audio.setMuted(false);
-      }
+      if (document.hidden) releaseAllHolds();
+      if (audio) audio.setMuted(document.hidden || userMuted);
     });
 
     // Track pointer-down state inside OBD view so 50ms refresh never swallows Repair clicks (fixes #12)
@@ -1147,7 +1208,11 @@
       }
 
       if (activeView === 'cockpit') {
-        cutawayRenderer.render(physics);
+        if (view3DMode && engine3DView) {
+          engine3DView.render(physics);
+        } else {
+          cutawayRenderer.render(physics);
+        }
         gaugeRenderer.render(physics);
         dynoRenderer.render(physics);
         if (scopeMode === 'kin' && kinematicsRenderer) {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261223w" />
+  <link rel="stylesheet" href="styles.css?v=20261223y" />
 </head>
 <body>
   <div class="app-shell">
@@ -65,16 +65,30 @@
         <div class="center-top-grid">
           <div class="panel cutaway-panel">
             <div class="panel-header">
-              <h2>Mechanisches Schnittmodell</h2>
-              <div class="legend-pills">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <h2 id="cutawayTitle">Mechanisches Schnittmodell</h2>
+                <div class="segmented" style="font-size:10px;">
+                  <button type="button" id="btnView2D" class="seg-btn active">2D</button>
+                  <button type="button" id="btnView3D" class="seg-btn">3D</button>
+                </div>
+              </div>
+              <div class="legend-pills" id="cutawayLegend2D">
                 <span class="pill pill-in">Einlass</span>
                 <span class="pill pill-comp">Verdichtung</span>
                 <span class="pill pill-fire">Zündung</span>
                 <span class="pill pill-exh">Auslass</span>
               </div>
             </div>
-            <div class="canvas-wrap cutaway-wrap">
+            <div class="canvas-wrap cutaway-wrap" style="position:relative;">
               <canvas id="cutawayCanvas"></canvas>
+              <canvas id="cutawayCanvas3D" style="display:none;width:100%;height:100%;"></canvas>
+              <div id="part3dToast" class="part3d-toast" style="display:none;"></div>
+            </div>
+            <div id="controls3DBar" class="controls-3d-bar" style="display:none;">
+              <label for="sliderExplode3D">💥 Explosion:</label>
+              <input id="sliderExplode3D" type="range" min="0" max="100" value="0" />
+              <label class="switch-label" style="font-size:10.5px;"><input id="chkTrans3D" type="checkbox" checked /> Transparent</label>
+              <button type="button" id="btnResetCam3D" class="btn btn-ghost btn-sm">↺ Ansicht</button>
             </div>
             <div class="slowmo-bar">
               <label for="sliderSlowMo">⏱ Zeitlupe:</label>
@@ -958,6 +972,6 @@
   <script defer src="js/renderer.js?v=20261223v"></script>
   <script defer src="js/workshop-ecu.js?v=20261223v"></script>
   <script defer src="js/builder.js?v=20261223v"></script>
-  <script defer src="js/app.js?v=20261223w"></script>
+  <script defer src="js/app.js?v=20261223y"></script>
 </body>
 </html>

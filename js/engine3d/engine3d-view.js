@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224r';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224v';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224w';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224w';
 import { createMaterials, disposeObjectTree } from './materials.js?v=20261224h';
 import {
   createPiston,
@@ -265,8 +265,8 @@ export class Engine3DView {
     const model = this.model;
     const key = this.tuningKey;
     const current = () => !this.disposed && this.model === model && this.tuningKey === key;
-    const visual = JSON.stringify([plan.kits, plan.carb, plan.carbCount, plan.filter, plan.finish, plan.tints]);
-    if (visual !== (model.tuning || JSON.stringify([[], null, 1, null, null, []]))) {
+    const visual = JSON.stringify([plan.kits, plan.carb, plan.carbCount, plan.filter, plan.finish, plan.tints, plan.hide]);
+    if (visual !== (model.tuning || JSON.stringify([[], null, 1, null, null, [], []]))) {
       if (!isStockPlan(plan)) this.onLoadStatus('Lädt Umbauteile…');
       try {
         const tuning = await loadTuning(id, plan, loadGlb);

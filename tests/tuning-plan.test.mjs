@@ -43,8 +43,9 @@ test('Turbolader und Kompressor zusammen ergeben den Twincharger-Satz', () => {
 
 test('automatisch verbauter Ladeluftkühler gilt als dargestellt, ein ausgebauter nicht', () => {
   assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street' }).missing, []);
-  assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'none' }).missing, ['intercooler']);
-  assert.deepEqual(plan('mitsubishi-4g63t', { intercooler: 'none' }).missing, ['intercooler']);
+  for (const p of [plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'none' }), plan('mitsubishi-4g63t', { intercooler: 'none' })]) {
+    assert.deepEqual([p.missing, p.approx, p.hide], [[], ['intercooler'], ['intercooler']]);
+  }
 });
 
 test('Vergaser: Bauart bestimmt Brücke und Vergasermodell', () => {
@@ -140,7 +141,7 @@ test('nur sinngemäß dargestellte Umbauten werden eigens genannt', () => {
   assert.deepEqual(plan('i4-sport', { superCharger: 'g_lader' }).approx, ['superCharger']);
   assert.deepEqual(plan('i4-sport', { superCharger: 'lysholm_16' }).approx, []);
   // Twincharger-Satz hat nur einen Turbolader
-  assert.deepEqual(plan('v8-crossplane', { turboCharger: 'twin_turbo', superCharger: 'supercharger' }).approx, ['turboCharger']);
+  assert.deepEqual(plan('v8-crossplane', { turboCharger: 'twin_turbo', superCharger: 'supercharger', intercooler: 'fmic_street' }).approx, ['turboCharger']);
 });
 
 test('offene Einzeldrosseln ab Werk bleiben offen, ein zusätzlicher Filter wird gemeldet', () => {
@@ -153,7 +154,6 @@ test('offene Einzeldrosseln ab Werk bleiben offen, ein zusätzlicher Filter wird
 test('Ladeluftkühler: gemeldet wird, was das Modell nach dem Umbau wirklich zeigt', () => {
   const race = plan('mitsubishi-4g63t', { intercooler: 'fmic_race' });
   assert.deepEqual([race.missing, race.approx], [[], ['intercooler']]);
-  assert.deepEqual(plan('mitsubishi-4g63t', { intercooler: 'none' }).missing, ['intercooler']);
   assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none', superCharger: 'supercharger' }).missing, ['intercooler']);
   assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none' }).missing, []);
 });
@@ -200,4 +200,9 @@ test('Einzeldrosseln über Vergaser- und Filter-Slot zugleich gelten als dargest
     assert.deepEqual(planTuning(id, { ...stock, carbSystem: 'carb_quad_itb', airFilter: 'itb' }, stock).missing, [], id);
   }
   assert.deepEqual(plan('i4-sport', { carbSystem: 'carb_dcoe45', airFilter: 'itb' }).missing, ['airFilter']);
+});
+
+test('nur die Ausführung ohne Kat lässt den Katalysator entfallen', () => {
+  assert.deepEqual(plan('mitsubishi-4g63t', { downpipe: 'dp_catless' }).hide, ['downpipe']);
+  assert.deepEqual(plan('mitsubishi-4g63t', { downpipe: 'dp_100cell' }).missing, ['downpipe']);
 });

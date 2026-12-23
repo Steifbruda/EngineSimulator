@@ -25,7 +25,7 @@ const ids = (model) => {
 const has = (model, re) => ids(model).some((x) => re.test(x));
 
 test('K04 am Saugmotor: Turbo erscheint, Serienkrümmer und Ansaugschlauch weichen', async () => {
-  const { model, added } = await build('i4-sport', { turboCharger: 'single_k04' });
+  const { model, added } = await build('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street' });
   assert.ok(has(model, /^turbine_housing/));
   assert.ok(has(model, /^compressor_wheel/));
   assert.ok(has(model, /^charge_pipe_cold/));
@@ -38,7 +38,7 @@ test('K04 am Saugmotor: Turbo erscheint, Serienkrümmer und Ansaugschlauch weich
 test('Rückbau stellt den Serienstand wieder her', async () => {
   const { model, apply } = await build('i4-sport', {});
   const before = ids(model);
-  await apply({ turboCharger: 'single_k04', airFilter: 'open_cone', header: 'hdr_inconel' });
+  await apply({ turboCharger: 'single_k04', intercooler: 'fmic_street', airFilter: 'open_cone', header: 'hdr_inconel' });
   assert.notDeepEqual(ids(model), before);
   await apply({});
   assert.deepEqual(ids(model), before);
@@ -46,7 +46,7 @@ test('Rückbau stellt den Serienstand wieder her', async () => {
 });
 
 test('Wechsel zwischen Umbauten hinterlässt keine Reste', async () => {
-  const { model, apply } = await build('i4-sport', { turboCharger: 'single_k04' });
+  const { model, apply } = await build('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street' });
   await apply({ superCharger: 'lysholm_16' });
   assert.ok(!has(model, /^turbine_housing/));
   assert.ok(has(model, /^supercharger_rotor_1/));
@@ -83,7 +83,7 @@ test('Krümmerausführung ändert nur das Material und ist umkehrbar', async () 
 
 test('Umbauteile haben Bezeichnung und Werkstatt-Kategorie, bewegen sich und lassen sich zerlegen', async () => {
   const categories = new Set(EngineSim.PART_CATEGORIES.map((c) => c.groupId));
-  const { model, added } = await build('i4-sport', { turboCharger: 'single_k04' });
+  const { model, added } = await build('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street' });
   for (const o of added) {
     assert.ok(o.userData.label, o.name);
     assert.ok(categories.has(o.userData.workshopGroup), `${o.name}: ${o.userData.workshopGroup}`);
@@ -103,7 +103,7 @@ test('ein fehlender Umbausatz lässt das Serienmodell unverändert', async () =>
   const { model } = await build('i4-sport', {});
   const before = ids(model);
   const stock = stockParts('i4-sport');
-  const plan = planTuning('i4-sport', { ...stock, turboCharger: 'single_k04' }, stock);
+  const plan = planTuning('i4-sport', { ...stock, turboCharger: 'single_k04', intercooler: 'fmic_street' }, stock);
   await assert.rejects(loadTuning('i4-sport', plan, async () => { throw new Error('404'); }));
   assert.deepEqual(ids(model), before);
 });
@@ -156,7 +156,7 @@ function watch(model) {
 const COMBINED = [
   ['mitsubishi-4g63t', { turboCharger: 'tc_none', header: 'hdr_41' }],
   ['mitsubishi-4g63t', { turboCharger: 'tc_none', carbSystem: 'carb_dcoe45' }],
-  ['i4-sport', { turboCharger: 'single_k04', airFilter: 'open_cone', header: 'hdr_inconel' }],
+  ['i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street', airFilter: 'open_cone', header: 'hdr_inconel' }],
   ['bmw-s54b32', { airFilter: 'open_cone' }]
 ];
 
@@ -191,7 +191,7 @@ test('dispose gibt auch ausgebaute Serienteile und ersetzte Materialien frei', a
 
 test('Ladeluftkühler ist nach jedem Turboumbau vorhanden, nach Kompressorumbau nicht', async () => {
   for (const id of ['i4-sport', 'mitsubishi-4g63t', 'v8-40-biturbo', 'w16-80-quad']) {
-    assert.ok(has((await build(id, { turboCharger: 'big_turbo' })).model, /^intercooler/), id);
+    assert.ok(has((await build(id, { turboCharger: 'big_turbo', intercooler: 'fmic_street' })).model, /^intercooler/), id);
     assert.ok(!has((await build(id, { turboCharger: 'tc_none', superCharger: 'supercharger' })).model, /^intercooler/), id);
   }
 });
@@ -217,8 +217,18 @@ test('Einfärbungen wirken nur auf vorhandene Teile, bleiben durchsichtig und si
 test('ausgeblendete Serienteile sind nach „Alle Teile“ und Rückbau wieder da', async () => {
   const { model, apply } = await build('i4-sport', {});
   for (const p of model.parts) p.obj.visible = false;
-  await apply({ turboCharger: 'single_k04' });
+  await apply({ turboCharger: 'single_k04', intercooler: 'fmic_street' });
   model.showAll();
   await apply({});
   assert.ok(model.parts.every((p) => p.obj.visible));
+});
+
+test('ohne Ladeluftkühler und ohne Kat verschwinden die Teile und kommen beim Rückbau wieder', async () => {
+  const { model, apply } = await build('mitsubishi-4g63t', {});
+  const before = ids(model);
+  assert.ok(has(model, /^catalyst/) && has(model, /^intercooler_/));
+  await apply({ downpipe: 'dp_catless', intercooler: 'none' });
+  assert.ok(!has(model, /^(catalyst|intercooler_)/));
+  await apply({});
+  assert.deepEqual(ids(model), before);
 });

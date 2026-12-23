@@ -1,16 +1,295 @@
-// Umbauteile für die 3D-Detailmodelle (Gerüst, Umsetzung folgt)
-export const TUNING_KITS = {};
-export const CARB_UNITS = {};
-export const FILTER_UNITS = {};
+// Umbauteile für die Detailmodelle: welche Werkstatt-Teile welchen Umbausatz (GLB) brauchen.
+// Ein Satz enthält nur die geänderten Teile seines Motors und nennt die Serienteile, die weichen.
+// Lader, Vergaser und Luftfilter sind für alle Motoren gleich und liegen als eigene Einheiten daneben.
+const PARTS_BASE = './assets/models/parts/';
 
-export function planTuning() {
-  return { kits: [], carb: null, filter: null, finish: null, missing: [] };
+// Detailmodell -> vorhandene Umbausätze (leer: nur Luftfilter und Krümmerausführung)
+const KIT_GROUPS = [
+  [
+    [
+      'turbo-s', 'turbo-l', 'turbo-twin', 'twincharged', 'sc-screw', 'sc-centri', 'itb', 'carb-side', 'carb-down',
+      'carb-plenum', 'header-long'
+    ],
+    [
+      'i4-sport', 'boxer-6', 'i4-16-vtec', 'v6-32-busso', 'honda-k20a2', 'vw-vr6-28-aaa', 'honda-f20c',
+      'porsche-991-gt3-40'
+    ]
+  ],
+  [
+    [
+      'na', 'turbo-s', 'turbo-l', 'turbo-twin', 'twincharged', 'sc-screw', 'sc-centri', 'itb', 'carb-side',
+      'carb-down', 'carb-plenum', 'header-long'
+    ],
+    [
+      'i6-classic', 'v6-tt', 'boxer-4', 'i5-turbo', 'i3-10-turbo', 'i4-20-wrc', 'boxer-6-turbo', 'toyota-2jz-gte',
+      'subaru-ej257', 'nissan-rb26dett', 'mitsubishi-4g63t', 'bmw-b58b30', 'audi-25-tfsi-daza', 'vw-20-tfsi-ea888'
+    ]
+  ],
+  [
+    [
+      'turbo-s', 'turbo-l', 'turbo-twin', 'turbo-quad', 'twincharged', 'sc-screw', 'sc-centri', 'itb', 'carb-side',
+      'carb-down', 'carb-plenum', 'header-long'
+    ],
+    [
+      'v8-crossplane', 'v8-flatplane', 'v10-supercar', 'v12-exotic', 'v10-84-viper', 'mercedes-m156-62',
+      'ferrari-f140-63-v12'
+    ]
+  ],
+  [
+    [
+      'turbo-s', 'turbo-l', 'twincharged', 'sc-screw', 'carb-plenum', 'header-long'
+    ],
+    [
+      'wankel-13b', 'wankel-26b'
+    ]
+  ],
+  [
+    [],
+    [
+      'single-450', 'radial-5', '2t-250-single', '2t-500-twin', '2t-750-triple', '2t-50-moped', '2t-125-kart',
+      'radial-7', '2t-500-v4-gp', 'radial-9', 'airsal-88-minarelli'
+    ]
+  ],
+  [
+    [
+      'na', 'turbo-s', 'turbo-l', 'turbo-twin'
+    ],
+    [
+      'i4-diesel', 'v6-tdi', 'v8-diesel-hd', 'r6-truck-diesel', 'r6-30-triturbo-diesel', 'tdi-19-pd',
+      'vw-19-tdi-alh', 'vw-20-tdi-ea288', 'cummins-59-6bt'
+    ]
+  ],
+  [
+    [
+      'na', 'turbo-s', 'turbo-l', 'turbo-twin', 'turbo-quad', 'twincharged', 'sc-screw', 'sc-centri', 'itb',
+      'carb-side', 'carb-down', 'carb-plenum', 'header-long'
+    ],
+    [
+      'v8-40-biturbo', 'w12-60-tt', 'w16-80-quad', 'v8-62-supercharged'
+    ]
+  ],
+  [
+    [
+      'plenum', 'turbo-s', 'turbo-l', 'turbo-twin', 'twincharged', 'sc-screw', 'sc-centri', 'carb-side', 'carb-down',
+      'carb-plenum', 'header-long'
+    ],
+    [
+      'i4-1000-superbike', 'i6-32-na-itb', 'bmw-s54b32'
+    ]
+  ],
+  [
+    [
+      'plenum', 'turbo-s', 'turbo-l', 'twincharged', 'sc-screw', 'sc-centri', 'carb-side', 'carb-down',
+      'carb-plenum', 'header-long'
+    ],
+    [
+      'v2-90-ltwin'
+    ]
+  ],
+  [
+    [
+      'plenum', 'turbo-s', 'turbo-l', 'turbo-twin', 'turbo-quad', 'twincharged', 'sc-screw', 'sc-centri',
+      'carb-side', 'carb-down', 'carb-plenum', 'header-long'
+    ],
+    [
+      'v10-30-f1', 'v12-35-f1', 'bmw-s65b40'
+    ]
+  ],
+  [
+    [
+      'na', 'turbo-s', 'turbo-l', 'twincharged', 'sc-screw', 'carb-plenum', 'header-long'
+    ],
+    [
+      'wankel-20b-3rotor'
+    ]
+  ]
+];
+export const TUNING_KITS = Object.fromEntries(KIT_GROUPS.flatMap(([kits, ids]) => ids.map((id) => [id, kits])));
+
+// Motoren, deren Serienmodell schon Einzeldrosselklappen mit Trichtern hat
+const STOCK_ITB = ['bmw-s54b32', 'i6-32-na-itb', 'v10-30-f1', 'v12-35-f1', 'bmw-s65b40', 'i4-1000-superbike', 'v2-90-ltwin'];
+
+const TURBO_KIT = {
+  turbo_gt15: 'turbo-s',
+  single_k04: 'turbo-s',
+  vtg_turbo: 'turbo-s',
+  gtb1756vk_tdi: 'turbo-s',
+  e_turbo: 'turbo-s',
+  single_gt30: 'turbo-s',
+  gtb2260vk_tdi: 'turbo-l',
+  single_gtx35: 'turbo-l',
+  big_turbo: 'turbo-l',
+  twin_turbo: 'turbo-twin',
+  seq_twin: 'turbo-twin',
+  compound_diesel: 'turbo-twin',
+  triple_diesel_pro: 'turbo-twin',
+  quad_turbo: 'turbo-quad'
+};
+const CENTRIFUGAL = ['centrifugal_sc', 'procharger_f3r'];
+
+// Vergaseroption -> [Umbausatz, Vergasereinheit, Anzahl auf der Brücke]
+const CARBS = {
+  carb_twinchoke: ['carb-side', 'dcoe40'],
+  carb_dcoe40: ['carb-side', 'dcoe40'],
+  carb_dcoe45: ['carb-side', 'dcoe45'],
+  carb_dcoe48: ['carb-side', 'dcoe48'],
+  carb_phh40: ['carb-side', 'phh40'],
+  carb_phh44: ['carb-side', 'phh44'],
+  carb_idf40: ['carb-down', 'idf40'],
+  carb_idf44: ['carb-down', 'idf44'],
+  carb_ida48: ['carb-down', 'ida48'],
+  carb_single: ['carb-plenum', 'dgv', 1],
+  carb_dgv32: ['carb-plenum', 'dgv', 1],
+  carb_tri_power: ['carb-plenum', 'dgv', 3],
+  carb_4bbl_holley: ['carb-plenum', 'holley', 1],
+  carb_nikki4: ['carb-plenum', 'holley', 1],
+  carb_weber48ida: ['carb-plenum', 'ida48-single', 1],
+  carb_quad_itb: ['itb', null],
+  mfi_kugelfischer: ['itb', null]
+};
+export const CARB_UNITS = Object.fromEntries(
+  Object.values(CARBS).filter(([, unit]) => unit).map(([, unit]) => [unit, `units/${unit}`])
+);
+export const FILTER_UNITS = {
+  stock: 'units/sport_panel',
+  sport_panel: 'units/sport_panel',
+  open_cone: 'units/open_cone',
+  dual_cone: 'units/dual_cone',
+  carbon_cai: 'units/carbon_cai',
+  turbo_velocity: 'units/turbo_velocity'
+};
+
+const LONG_HEADERS = ['hdr_421', 'hdr_41', 'hdr_longtube'];
+const HEADER_FINISH = {
+  hdr_cast: 'cast',
+  hdr_shorty: 'steel',
+  hdr_421: 'steel',
+  hdr_41: 'steel',
+  hdr_longtube: 'steel',
+  hdr_uel: 'steel',
+  hdr_topmount: 'steel',
+  hdr_inconel: 'inconel',
+  hdr_moto_single: 'steel',
+  hdr_moto_ti: 'titanium'
+};
+
+// Optionen, die das Modell nur sinngemäß zeigt (andere Laderzahl oder Bauart)
+const APPROXIMATE = ['triple_diesel_pro', 'g_lader', 'carb_nikki4', 'carb_single'];
+
+// Slots ohne sichtbares Bauteil
+const NO_GEOMETRY = ['fuelType'];
+const PLANNED = ['turboCharger', 'superCharger', 'intercooler', 'carbSystem', 'airFilter', 'header'];
+
+// Vergleicht die verbauten Teile mit dem Serienstand und legt fest, was am Modell zu tauschen ist.
+// kits: Umbausätze in Einbaureihenfolge, missing: geänderte Slots, die das Modell nicht zeigt,
+// approx: geänderte Slots, die es nur sinngemäß zeigt
+export function planTuning(id, parts, stock) {
+  const plan = { kits: [], carb: null, carbCount: 1, filter: null, finish: null, missing: [], approx: [] };
+  if (!Object.prototype.hasOwnProperty.call(TUNING_KITS, id)) return plan;
+  const available = TUNING_KITS[id];
+  const changed = (slot) => parts[slot] !== stock[slot];
+  const need = (slot, ok) => {
+    if (!ok) plan.missing.push(slot);
+    else if (APPROXIMATE.includes(parts[slot])) plan.approx.push(slot);
+  };
+  const useKit = (kit) => {
+    if (!available.includes(kit)) return false;
+    if (!plan.kits.includes(kit)) plan.kits.push(kit);
+    return true;
+  };
+
+  const turbo = parts.turboCharger !== 'tc_none';
+  const blower = parts.superCharger !== 'sc_none';
+  const stockItb = STOCK_ITB.includes(id);
+
+  if (changed('turboCharger') || changed('superCharger')) {
+    let kit = 'na';
+    if (turbo && blower) kit = 'twincharged';
+    else if (turbo) kit = TURBO_KIT[parts.turboCharger];
+    else if (blower) kit = CENTRIFUGAL.includes(parts.superCharger) ? 'sc-centri' : 'sc-screw';
+    const single = ['turbo-s', 'turbo-l'].includes(TURBO_KIT[parts.turboCharger]);
+    const reduced = kit === 'turbo-quad' && !available.includes(kit) && available.includes('turbo-twin');
+    const ok = useKit(reduced ? 'turbo-twin' : kit);
+    for (const slot of ['turboCharger', 'superCharger']) if (changed(slot)) need(slot, ok);
+    if (ok && (reduced || (kit === 'twincharged' && !single && changed('turboCharger')))) plan.approx.push('turboCharger');
+  }
+  const kitCooler = plan.kits.some((k) => k.startsWith('turbo') || k === 'twincharged');
+  const wantsCooler = parts.intercooler !== 'none';
+  if (kitCooler ? !wantsCooler : changed('intercooler')) plan.missing.push('intercooler');
+  else if (changed('intercooler') && parts.intercooler !== 'fmic_street') plan.approx.push('intercooler');
+
+  const boosted = turbo || blower;
+  let carbs = false;
+  if (changed('carbSystem')) {
+    const [kit, unit, count] = CARBS[parts.carbSystem] || [];
+    const asStock = kit === 'itb' && stockItb;
+    const ok = !boosted && Boolean(kit) && (asStock || useKit(kit));
+    if (ok && unit) {
+      plan.carb = unit;
+      plan.carbCount = count || 1;
+      carbs = true;
+    }
+    need('carbSystem', ok);
+  }
+
+  if (changed('airFilter')) {
+    if (parts.airFilter === 'itb') need('airFilter', !boosted && !carbs && (stockItb || useKit('itb')));
+    else {
+      const open = carbs || plan.kits.includes('itb') || id.startsWith('radial');
+      const ok = !open && parts.airFilter in FILTER_UNITS && (boosted || !stockItb || useKit('plenum'));
+      if (ok) plan.filter = parts.airFilter;
+      need('airFilter', ok);
+    }
+  }
+
+  if (changed('header')) {
+    const finish = id.startsWith('radial') ? null : HEADER_FINISH[parts.header];
+    if (!turbo && LONG_HEADERS.includes(parts.header)) useKit('header-long');
+    if (finish) plan.finish = finish;
+    need('header', Boolean(finish));
+  }
+
+  for (const slot of Object.keys(parts)) {
+    if (!PLANNED.includes(slot) && !NO_GEOMETRY.includes(slot) && changed(slot)) plan.missing.push(slot);
+  }
+  // Reihenfolge: erst die Grundanlage, dann der Krümmer, zuletzt die Vergaserbrücke
+  const rank = (k) => (k === 'header-long' ? 1 : /^(carb|itb)/.test(k) ? 2 : 0);
+  plan.kits.sort((a, b) => rank(a) - rank(b));
+  return plan;
 }
 
-export async function loadTuning() {
-  return null;
+export const isStockPlan = (plan) => !plan.kits.length && !plan.filter && !plan.finish;
+
+// Lädt alle Dateien eines Plans. load(pfad) liefert ein GLTF; schlägt eine Datei fehl, schlägt der ganze Umbau fehl.
+export async function loadTuning(id, plan, load) {
+  const kits = await Promise.all(plan.kits.map((kit) => load(`${PARTS_BASE}${encodeURIComponent(id)}/${kit}.glb`)));
+  const names = new Set();
+  for (const { scene } of kits) {
+    scene.traverse(({ userData: { unit, sf } }) => {
+      if (unit && sf !== undefined) names.add(/carb$/.test(unit) ? plan.carb : unit);
+    });
+  }
+  const units = {};
+  await Promise.all(
+    [...names].map(async (name) => {
+      units[name] = (await load(`${PARTS_BASE}units/${name}.glb`)).scene;
+    })
+  );
+  const filter = plan.filter ? (await load(`${PARTS_BASE}${FILTER_UNITS[plan.filter]}.glb`)).scene : null;
+  return { plan, kits: kits.map((k) => k.scene), units, filter };
 }
 
-export function cameraFacing() {
-  return null;
+// Schwenkt die Kamera waagerecht um das Ziel, wenn das Teil auf der abgewandten Seite liegt.
+// Liefert die neue Position oder null, wenn das Teil schon zu sehen ist.
+export function cameraFacing(from, target, part) {
+  const px = part.x - target.x;
+  const pz = part.z - target.z;
+  const cx = from.x - target.x;
+  const cz = from.z - target.z;
+  if (Math.hypot(px, pz) < 0.3 || px * cx + pz * cz > 0) return null;
+  // bis auf 45° an die Richtung des Teils heran, von der Seite, auf der die Kamera schon steht
+  const side = px * cz - pz * cx >= 0 ? 1 : -1;
+  const angle = Math.atan2(pz, px) + side * (Math.PI / 4);
+  const dist = Math.hypot(cx, cz);
+  return { x: target.x + Math.cos(angle) * dist, y: from.y, z: target.z + Math.sin(angle) * dist };
 }

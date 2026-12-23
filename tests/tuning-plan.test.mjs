@@ -9,6 +9,8 @@ const plan = (id, changes = {}) => {
 };
 const isStock = (p) => p.kits.length === 0 && !p.carb && !p.filter && !p.finish && p.missing.length === 0;
 
+const STOCK_ITB = ['bmw-s54b32', 'i6-32-na-itb', 'v10-30-f1', 'v12-35-f1', 'bmw-s65b40', 'i4-1000-superbike', 'v2-90-ltwin'];
+
 test('Serienmotoren brauchen keine Umbauteile', () => {
   for (const p of EngineSim.PRESETS) assert.ok(isStock(plan(p.id)), p.id);
 });
@@ -55,7 +57,7 @@ test('Vergaser: Bauart bestimmt Brücke und Vergasermodell', () => {
 });
 
 test('Vergaser am aufgeladenen Motor wird als nicht dargestellt gemeldet', () => {
-  const p = plan('i4-sport', { turboCharger: 'single_k04', carbSystem: 'carb_dcoe45' });
+  const p = plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street', carbSystem: 'carb_dcoe45' });
   assert.deepEqual(p.kits, ['turbo-s']);
   assert.equal(p.carb, null);
   assert.deepEqual(p.missing, ['carbSystem']);
@@ -85,6 +87,8 @@ test('jede angebotene Option ist sichtbar oder wird gemeldet', () => {
       for (const option of offered(id, slot)) {
         if (option === stock[slot]) continue;
         const p = plan(id, { [slot]: option });
+        // Serienmäßige Einzeldrosselklappen: das Modell entspricht der Option schon
+        if (!p.missing.length && STOCK_ITB.includes(id) && ['itb', 'carb_quad_itb', 'mfi_kugelfischer'].includes(option)) continue;
         const shown = p.kits.length > 0 || Boolean(p.carb || p.filter || p.finish);
         assert.notEqual(shown, p.missing.includes(slot), `${id}: ${slot}=${option}`);
       }
@@ -129,4 +133,12 @@ test('Modell gilt trotz Umbau als passend, bei geänderter Geometrie nicht', asy
   assert.ok(modelMatches('i4-sport', physics));
   physics.preset = { ...physics.preset, boreMm: 90 };
   assert.ok(!modelMatches('i4-sport', physics));
+});
+
+test('nur sinngemäß dargestellte Umbauten werden eigens genannt', () => {
+  assert.deepEqual(plan('i4-diesel', { turboCharger: 'triple_diesel_pro' }).approx, ['turboCharger']);
+  assert.deepEqual(plan('i4-sport', { superCharger: 'g_lader' }).approx, ['superCharger']);
+  assert.deepEqual(plan('i4-sport', { superCharger: 'lysholm_16' }).approx, []);
+  // Twincharger-Satz hat nur einen Turbolader
+  assert.deepEqual(plan('v8-crossplane', { turboCharger: 'twin_turbo', superCharger: 'supercharger' }).approx, ['turboCharger']);
 });

@@ -237,11 +237,12 @@
     let drive3DModule = null;
     const openDrive3D = async () => {
       ensureAudioStarted();
+      releaseAllHolds();
       syncDrive3DAuto();
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224s');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224u');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
           onTelemetry: renderDrive3DTelemetry,
@@ -1580,6 +1581,8 @@
       const key = e.key.toLowerCase();
       if (e.code === 'Space' && isFocusedControl) return;
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (isRange || isFocusedControl)) return;
+      // Fahrtasten gehören in der Testfahrt DriveControls, auch solange sie noch lädt
+      if (activeView === 'drive3d' && (['w', 's', 'c', 'l', 'd'].includes(key) || e.code === 'Space' || e.key.startsWith('Arrow'))) return;
       if (key === 'w' || e.code === 'Space' || e.key === 'ArrowUp') {
         if (e.code === 'Space') e.preventDefault();
         startHoldRev();
@@ -1672,7 +1675,8 @@
 
       const drivePedal = activeView === 'drive3d' && drive3DView ? drive3DView.applyInput(physics) : 0;
       if (drivePedal > 0 && !physics.ignitionOn) toggleStartStop(); // Gas startet den Motor wie im Cockpit
-      const targetPedal = revHoldActive || launchHoldActive ? 1.0 : Math.max(baseThrottle, drivePedal);
+      // In der Testfahrt gilt nur ihr eigenes Pedal, nicht der Gasregler des Cockpits
+      const targetPedal = activeView === 'drive3d' ? drivePedal : revHoldActive || launchHoldActive ? 1.0 : baseThrottle;
       const isClosing = targetPedal < physics.throttleInput;
       // Snap throttle closed immediately on lift-off to eliminate rev-hang in Neutral
       const rampSpeed = isClosing ? 48.0 : revHoldActive || launchHoldActive || drivePedal > 0 ? 12.0 : 9.0;

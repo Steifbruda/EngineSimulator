@@ -5,13 +5,13 @@ import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224r';
 import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224r';
 import { disposeObjectTree } from '../engine3d/materials.js?v=20261224h';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224s';
-import { CarModel } from './car-model.js?v=20261224s';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224s';
-import { Effects } from './effects.js?v=20261224s';
-import { RunTimer } from './run-timer.js?v=20261224s';
-import { Track } from './track.js?v=20261224s';
-import { TrackView } from './track-view.js?v=20261224s';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224u';
+import { CarModel } from './car-model.js?v=20261224u';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224u';
+import { Effects } from './effects.js?v=20261224u';
+import { RunTimer } from './run-timer.js?v=20261224u';
+import { Track } from './track.js?v=20261224u';
+import { TrackView } from './track-view.js?v=20261224u';
 
 const CAR_FILE = './assets/models/car.glb';
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
@@ -188,6 +188,7 @@ export class Drive3DView {
 
   // Zurück an die Startlinie
   resetRun(physics) {
+    if (physics.dynoSweep.active) physics.stopDynoSweep();
     physics.vehicleSpeedMs = 0;
     physics.vehicleSpeedKmh = 0;
     physics.extraDragN = 0;
@@ -239,7 +240,7 @@ export class Drive3DView {
         clutch: physics.clutchPedal,
         handbrake: input.handbrake,
         gear: physics.gear,
-        intercooler: Boolean(physics.hw && physics.hw.hasTurbo) && physics.parts.intercooler !== 'none'
+        intercooler: Boolean(physics.hw && (physics.hw.hasTurbo || physics.hw.hasSuper)) && physics.parts.intercooler !== 'none'
       });
       this.car.animate(step);
       this._animateEngine(physics);

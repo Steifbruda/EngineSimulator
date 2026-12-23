@@ -111,3 +111,39 @@ test('Rückwärts wählt im Stand den Leerlauf', () => {
   drive(physics, 0.6, { reverse: true, brake: 1 });
   assert.equal(physics.gear, 0);
 });
+
+test('ein Schieberegler mit Fokus blockiert das Fahren nicht, behält aber seine Pfeiltasten', () => {
+  const c = new DriveControls();
+  const range = { target: { tagName: 'INPUT', type: 'range' } };
+  c.keyDown(key('KeyD', range));
+  assert.equal(c.state.steer, -1);
+  const arrow = key('ArrowLeft', range);
+  c.keyDown(arrow);
+  assert.equal(c.state.steer, -1);
+  assert.ok(!arrow.stopped);
+  c.keyDown(key('KeyW', { target: { tagName: 'INPUT', type: 'text' } }));
+  assert.equal(c.state.throttle, 0);
+});
+
+test('Aktionen lösen einmal aus, abgeschaltete Kurzbefehle wirken nicht', () => {
+  const actions = [];
+  let on = true;
+  const c = new DriveControls((name) => actions.push(name), () => on);
+  for (const code of ['KeyV', 'KeyH', 'KeyT', 'Backspace']) c.keyDown(key(code));
+  c.keyDown(key('KeyV', { repeat: true }));
+  assert.deepEqual(actions, ['camera', 'hood', 'auto', 'reset']);
+  c.keyDown(key('KeyX'));
+  assert.ok(c.state.reverse);
+  on = false;
+  c.keyDown(key('KeyW'));
+  c.keyDown(key('KeyV'));
+  assert.equal(c.state.throttle, 0);
+  assert.equal(actions.length, 4);
+});
+
+test('ohne Automatik wählt die Testfahrt keinen Gang', () => {
+  const physics = running('i4-sport');
+  physics.autoShift = false;
+  drive(physics, 1, { throttle: 1 });
+  assert.equal(physics.gear, 0);
+});

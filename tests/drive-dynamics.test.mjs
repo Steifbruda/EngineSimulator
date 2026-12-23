@@ -182,3 +182,32 @@ test('Zeitlupe bremst auch die Fahrt', () => {
   };
   assert.ok(run(0.1) < run(1) * 0.2);
 });
+
+test('rückwärts nur mit laufendem Motor und gelösten Bremsen', () => {
+  const moves = (change, input = {}) => {
+    const physics = start('i4-sport');
+    drive(physics, 0.5, { throttle: 0 });
+    Object.assign(physics, { gear: 0, brakePedal: 0 }, change);
+    const car = new CarDynamics();
+    car.update(DT, physics, { reverse: true, ...input });
+    return car.reversing;
+  };
+  assert.ok(moves({}));
+  assert.ok(!moves({ ignitionOn: false }));
+  assert.ok(!moves({ rpm: 0 }));
+  assert.ok(!moves({ engineSeized: true }));
+  assert.ok(!moves({ brakePedal: 1 }));
+  assert.ok(!moves({}, { handbrake: true }));
+});
+
+test('Automatik schaltet auch bei Schritttempo zurück', () => {
+  const physics = start('i4-sport');
+  physics.gear = 4;
+  physics.vehicleSpeedMs = 1.4;
+  physics.throttleInput = 0.3;
+  for (let i = 0; i < 90; i++) {
+    physics.step(DT);
+    physics.vehicleSpeedMs = 1.4;
+  }
+  assert.ok(physics.gear < 4, `Gang ${physics.gear}`);
+});

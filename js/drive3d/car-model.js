@@ -108,7 +108,7 @@ export class CarModel {
       }
     }
     // Bug liegt bei -X: Nicken dreht um Z, Wanken um X
-    this.body.rotation.set(car.roll, 0, -car.pitch);
+    this.body.rotation.set(-car.roll, 0, -car.pitch);
     this.body.position.y = car.heave;
 
     const pose = (id, axis, angle) => this.parts.get(id).quaternion.copy(this.rest.get(id)).multiply(q.setFromAxisAngle(axis, angle));

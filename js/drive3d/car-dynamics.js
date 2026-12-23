@@ -50,7 +50,9 @@ export class CarDynamics {
     const mu = tireMu * grip;
     let speed = physics.vehicleSpeedMs;
 
-    this.reversing = Boolean(reverse) && speed < 0.3 && physics.gear === 0;
+    const running = physics.ignitionOn && physics.rpm > 150 && !physics.engineSeized;
+    const braked = handbrake || physics.brakePedal > 0.1;
+    this.reversing = Boolean(reverse) && speed < 0.3 && physics.gear === 0 && running && !braked;
     if (this.reversing) speed = -REVERSE_MS;
 
     this._steer(simDt, steer, Math.abs(speed), mu);

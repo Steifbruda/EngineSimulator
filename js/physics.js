@@ -930,7 +930,6 @@
       if (
         this.autoShift &&
         this.gear > 0 &&
-        this.vehicleSpeedMs > 2 &&
         !this.shiftState.active &&
         !this.dynoSweep.active &&
         !(ecu.launchControl.enabled && ecu.launchControl.activeHold) &&
@@ -939,7 +938,7 @@
         const maxG = this.getMaxGear();
         const upshiftRpm = p.idleRpm + (redline - p.idleRpm) * (0.36 + 0.58 * Math.pow(this.throttleInput, 0.7));
         const downshiftRpm = Math.max(p.idleRpm + 350, redline * (this.throttleInput > 0.8 ? 0.58 : 0.24));
-        if (this.rpm >= Math.min(redline - 120, upshiftRpm) && this.gear < maxG) {
+        if (this.vehicleSpeedMs > 2 && this.rpm >= Math.min(redline - 120, upshiftRpm) && this.gear < maxG) {
           this.requestShift(this.gear + 1);
         } else if (this.rpm < downshiftRpm && this.gear > 1) {
           this.requestShift(this.gear - 1);

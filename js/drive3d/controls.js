@@ -75,7 +75,9 @@ export class DriveControls {
   keyDown(e) {
     if (!this.isEnabled() || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const range = tag === 'INPUT' && e.target.type === 'range';
+    if ((tag === 'INPUT' && !range) || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (range && e.code.startsWith('Arrow')) return; // verstellt den Regler
     const hold = HOLD_KEYS[e.code];
     const action = ACTION_KEYS[e.code];
     if (!hold && !action) return;

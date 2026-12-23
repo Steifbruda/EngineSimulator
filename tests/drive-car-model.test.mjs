@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Box3, Vector3 } from '../js/vendor/three/three.module.min.js';
 import { readFileSync } from 'node:fs';
 import { ROOT, fileExists, loadGlb } from './helpers.mjs';
 import { CarModel } from '../js/drive3d/car-model.js';
@@ -47,7 +48,14 @@ test('Aufbau nickt und wankt, Räder bleiben auf der Straße', async () => {
   const height = (id) => car.parts.get(id).getWorldPosition(car.parts.get(id).position.clone()).y;
   const [fl, rr] = [height('tire_fl'), height('tire_rr')];
   assert.ok(Math.abs(fl - rr) < 1e-3);
-  assert.ok(Math.abs(car.body.rotation.z) > 0.01 && Math.abs(car.body.rotation.x) > 0.01);
+  // Bug hebt sich, rechte Seite federt ein (Linkskurve)
+  const middle = (id) => new Box3().setFromObject(car.parts.get(id)).getCenter(new Vector3()).y;
+  const [l, r] = [middle('mirror_l'), middle('mirror_r')];
+  assert.ok(l > r + 0.05, `links ${l}, rechts ${r}`);
+  const nose = middle('grille');
+  car.update({ ...pose }, { brake: 0 });
+  car.object.updateMatrixWorld(true);
+  assert.ok(nose > middle('grille') + 0.05);
 });
 
 test('Lichter, Ladeluftkühler, Motorhaube und glühende Bremsen folgen dem Zustand', async () => {

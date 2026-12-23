@@ -18,7 +18,7 @@ function loadSimulation() {
 
 export const EngineSim = loadSimulation();
 export const preset = (id) => EngineSim.PRESETS.find((p) => p.id === id);
-export const stockParts = (id) => new EngineSim.EnginePhysics(preset(id)).parts;
+export const stockParts = (id) => EngineSim.getDefaultPartsForPreset(preset(id));
 
 // Teile, die die Werkstatt für diesen Motor anbietet
 export function offered(id, slotId) {

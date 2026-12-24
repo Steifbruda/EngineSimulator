@@ -308,7 +308,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224al');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224am');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {

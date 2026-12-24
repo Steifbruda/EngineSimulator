@@ -2,18 +2,18 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224aq';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224aq';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224aq';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224aq';
-import { CarModel } from './car-model.js?v=20261224aq';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224aq';
-import { Effects } from './effects.js?v=20261224aq';
-import { RunTimer } from './run-timer.js?v=20261224aq';
-import { Track } from './track.js?v=20261224aq';
-import { TrackView } from './track-view.js?v=20261224aq';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224aq';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224aq';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224ar';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224ar';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ar';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224ar';
+import { CarModel } from './car-model.js?v=20261224ar';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224ar';
+import { Effects } from './effects.js?v=20261224ar';
+import { RunTimer } from './run-timer.js?v=20261224ar';
+import { Track } from './track.js?v=20261224ar';
+import { TrackView } from './track-view.js?v=20261224ar';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224ar';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224ar';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];

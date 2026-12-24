@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, find, has, engineFrame, frame, lathe, cyl, hex, torus, box, sphere,
   Assembly, addTag, optName, optData
-} from './bolt-on-core.js?v=20261224aq';
+} from './bolt-on-core.js?v=20261224ar';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 

@@ -480,6 +480,257 @@ export function makeGraphicsCanvasMat(w, h, drawFn, {
 }
 
 /**
+ * Erzeugt eine doppelt gekrümmte, dünnwandige Blechschale aus einer beliebigen
+ * parametrischen Fläche pointFn(u, v) -> [x, y, z] (u, v in [0, 1]) mit echter Normalen-Dicke
+ * und sauber geschlossenen Rändern. Perfekt für Schwalbe-Knieblech, Panzer, Kotflügel & Hauben!
+ */
+export function makeSculptedShell(uSegs, vSegs, pointFn, { thickness = 0.014, flipNormal = false } = {}) {
+  const rows = uSegs + 1;
+  const cols = vSegs + 1;
+  const topGrid = [];
+  for (let i = 0; i < rows; i++) {
+    const u = i / uSegs;
+    const row = [];
+    for (let j = 0; j < cols; j++) {
+      const v = j / vSegs;
+      const p = pointFn(u, v);
+      row.push(new THREE.Vector3(p[0], p[1], p[2]));
+    }
+    topGrid.push(row);
+  }
+
+  const normals = [];
+  for (let i = 0; i < rows; i++) {
+    const nRow = [];
+    for (let j = 0; j < cols; j++) {
+      const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1);
+      const j0 = Math.max(0, j - 1), j1 = Math.min(cols - 1, j + 1);
+      const tu = topGrid[i1][j].clone().sub(topGrid[i0][j]);
+      const tv = topGrid[i][j1].clone().sub(topGrid[i][j0]);
+      const n = new THREE.Vector3().crossVectors(tv, tu).normalize();
+      if (flipNormal) n.negate();
+      if (n.lengthSq() < 1e-4) n.set(0, 1, 0);
+      nRow.push(n);
+    }
+    normals.push(nRow);
+  }
+
+  const positions = [];
+  const indices = [];
+  const tot = rows * cols;
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const p = topGrid[i][j];
+      positions.push(p.x, p.y, p.z);
+    }
+  }
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const p = topGrid[i][j].clone().addScaledVector(normals[i][j], -thickness);
+      positions.push(p.x, p.y, p.z);
+    }
+  }
+
+  for (let i = 0; i < rows - 1; i++) {
+    for (let j = 0; j < cols - 1; j++) {
+      const a = i * cols + j, b = (i + 1) * cols + j, c = (i + 1) * cols + (j + 1), d = i * cols + (j + 1);
+      if (!flipNormal) {
+        indices.push(a, d, b, b, d, c);
+        indices.push(tot + a, tot + b, tot + d, tot + b, tot + c, tot + d);
+      } else {
+        indices.push(a, b, d, b, c, d);
+        indices.push(tot + a, tot + d, tot + b, tot + b, tot + d, tot + c);
+      }
+    }
+  }
+  // Ränder sauber schließen
+  const stitchEdge = (idxList) => {
+    for (let k = 0; k < idxList.length - 1; k++) {
+      const a = idxList[k], b = idxList[k + 1];
+      if (!flipNormal) indices.push(a, b, tot + a, b, tot + b, tot + a);
+      else indices.push(a, tot + a, b, b, tot + a, tot + b);
+    }
+  };
+  const eTop = [], eBot = [], eLeft = [], eRight = [];
+  for (let i = 0; i < rows; i++) {
+    eLeft.push(i * cols);
+    eRight.push((rows - 1 - i) * cols + (cols - 1));
+  }
+  for (let j = 0; j < cols; j++) {
+    eBot.push((rows - 1) * cols + j);
+    eTop.push(cols - 1 - j);
+  }
+  stitchEdge(eLeft);
+  stitchEdge(eBot);
+  stitchEdge(eRight);
+  stitchEdge(eTop);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Erzeugt eine doppelt gekrümmte, geschlossene Automobil-Seitenflanke (links `side=+1` oder rechts `side=-1`)
+ * mit fein aufgelöster 3D-Wölbung (Bauch, Tumblehome, Schulterrundung, Sicken/Dentside-Mulde)
+ * UND messerscharfen kreisrunden oder trapezförmigen Radhaus-Ausschnitten!
+ */
+export function makeSculptedFenderWall({
+  xMin,
+  xMax,
+  xSteps = 84,
+  ySteps = 12,
+  side = 1,
+  yBottomFn,
+  yTopFn,
+  zOuterFn,
+  zInnerFn
+}) {
+  const xs = [];
+  for (let i = 0; i <= xSteps; i++) xs.push(xMin + (xMax - xMin) * (i / xSteps));
+  const cols = xs.length;
+  const rows = ySteps + 1;
+
+  // Geschlossener Querschnitts-Ring pro X-Station:
+  // Außenwand von unten nach oben (rows Punkte) -> Innenwand von oben nach unten (rows Punkte)
+  const ringLen = rows * 2;
+  const positions = [];
+  const indices = [];
+
+  for (let ix = 0; ix < cols; ix++) {
+    const x = xs[ix];
+    const y0 = yBottomFn(x);
+    const y1 = Math.max(y0 + 0.02, yTopFn(x));
+    const outerPts = [];
+    const innerPts = [];
+    for (let iy = 0; iy < rows; iy++) {
+      const v = iy / ySteps;
+      const y = y0 + (y1 - y0) * v;
+      const zo = zOuterFn(x, y, v);
+      const zi = zInnerFn(x, y, v);
+      outerPts.push([x, y, side * zo]);
+      innerPts.push([x, y, side * zi]);
+    }
+    for (let iy = 0; iy < rows; iy++) positions.push(...outerPts[iy]);
+    for (let iy = rows - 1; iy >= 0; iy--) positions.push(...innerPts[iy]);
+  }
+
+  for (let ix = 0; ix < cols - 1; ix++) {
+    const r0 = ix * ringLen;
+    const r1 = (ix + 1) * ringLen;
+    for (let j = 0; j < ringLen; j++) {
+      const jn = (j + 1) % ringLen;
+      const a = r0 + j, b = r1 + j, c = r1 + jn, d = r0 + jn;
+      if (side > 0) indices.push(a, b, d, b, c, d);
+      else indices.push(a, d, b, b, d, c);
+    }
+  }
+  // Front- (ix=0) & Heck-Kappe (ix=cols-1)
+  for (const [ix, isFront] of [[0, true], [cols - 1, false]]) {
+    const base = ix * ringLen;
+    let cx = 0, cy = 0, cz = 0;
+    for (let j = 0; j < ringLen; j++) {
+      cx += positions[(base + j) * 3];
+      cy += positions[(base + j) * 3 + 1];
+      cz += positions[(base + j) * 3 + 2];
+    }
+    const ci = positions.length / 3;
+    positions.push(cx / ringLen, cy / ringLen, cz / ringLen);
+    const flip = (side > 0) ? isFront : !isFront;
+    for (let j = 0; j < ringLen; j++) {
+      const jn = (j + 1) % ringLen;
+      if (flip) indices.push(ci, base + j, base + jn);
+      else indices.push(ci, base + jn, base + j);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Echter optischer 3D-Scheinwerfer (parabolischer Chrom-Reflektor + Glühbirne + gewölbtes Klarglas + Chromring).
+ * Front zeigt nach -X (Standard-Fahrtrichtung).
+ */
+export function makeOpticalHeadlight(radius, {
+  bezelMat = null,
+  lensMat = null,
+  shape = 'round',
+  width = 0.22,
+  height = 0.16,
+  depth = 0.055
+} = {}) {
+  const g = new THREE.Group();
+  const reflectorM = stdMat(0xf1f5f9, 0.04, 1.0);
+  const bulbM = stdMat(0xfffbeb, 0.08, 0.1, { emissive: 0xfff8dc, emissiveIntensity: 0.75 });
+  const clearGlassM = lensMat || new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.05,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.42,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03
+  });
+  const bezelM = bezelMat || stdMat(0xe8eef6, 0.08, 0.97);
+
+  if (shape === 'rect') {
+    const bowl = new THREE.Mesh(new THREE.BoxGeometry(depth, height * 0.92, width * 0.92), reflectorM);
+    bowl.position.x = depth * 0.45;
+    g.add(bowl);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(Math.min(width, height) * 0.17, 12, 10), bulbM);
+    bulb.position.x = depth * 0.15;
+    g.add(bulb);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.012, height * 0.94, width * 0.94), clearGlassM);
+    glass.position.x = -0.004;
+    g.add(glass);
+    // Chromrahmen um Rechteckscheinwerfer
+    const frameT = 0.014;
+    for (const sy of [-1, 1]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, frameT, width + frameT), bezelM);
+      bar.position.set(0.002, sy * (height * 0.5), 0);
+      g.add(bar);
+    }
+    for (const sz of [-1, 1]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, height + frameT, frameT), bezelM);
+      bar.position.set(0.002, 0, sz * (width * 0.5));
+      g.add(bar);
+    }
+  } else {
+    // Parabolischer Spiegel-Reflektor (LatheGeometry, offen nach -X!)
+    const pts = [
+      new THREE.Vector2(0.001, depth),
+      new THREE.Vector2(radius * 0.36, depth * 0.86),
+      new THREE.Vector2(radius * 0.70, depth * 0.48),
+      new THREE.Vector2(radius * 0.95, 0)
+    ];
+    const bowlGeo = new THREE.LatheGeometry(pts, 24);
+    bowlGeo.rotateZ(-Math.PI / 2); // +Y der Lathe -> +X (nach innen/hinten), Öffnung nach -X!
+    g.add(new THREE.Mesh(bowlGeo, reflectorM));
+    // 3D-Halogen-Glühbirne + Streukappe in der Mitte
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.22, 12, 10), bulbM);
+    bulb.position.x = depth * 0.36;
+    g.add(bulb);
+    // Leicht nach -X gewölbte Glas-Streuscheibe
+    const domeGeo = new THREE.SphereGeometry(radius * 0.96, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.34);
+    domeGeo.rotateZ(Math.PI / 2); // Kuppel zeigt nach -X!
+    const dome = new THREE.Mesh(domeGeo, clearGlassM);
+    dome.scale.set(0.28, 1, 1);
+    dome.position.x = radius * 0.22;
+    g.add(dome);
+    // Polierter Chrom-Scheinwerferring
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, radius * 0.115, 10, 28).rotateY(Math.PI / 2), bezelM);
+    g.add(ring);
+  }
+  return g;
+}
+
+/**
  * Erzeugt eine präzise extrudierte 2D-Seitenkontur (XY-Ebene, Extrusion in +Z) mit weichen Fasen
  * und echten kreisrunden / trapezförmigen Radhaus-Ausschnitten über THREE.Shape.
  * Optional mit `zTransform(x, y, z)` für sanfte Karosseriewölbung (Tumblehome / Hüftschwung).
@@ -641,10 +892,18 @@ export function makeCarWheel(name, x, y, z, radius, width, {
   }
 
   if (chevron) {
-    // 22 Paare = 44 tiefe, bündig um die Schulter laufende Tractor-Chevron-V-Stollen
+    // 22 Paare = 44 tiefe, scharfkantig-trapezförmige 66"-Tractor-Chevron-V-Stollen (wie Original Firestone Terra Tires!)
     const nLugs = 22;
-    const lugGeo = new THREE.CylinderGeometry(0.025, 0.028, width * 0.48, 8);
-    const rLug = rBase - 0.004;
+    const lugLen = width * 0.48;
+    const lugGeo = new THREE.BoxGeometry(0.072, lugLen, 0.044);
+    // Außenkante leicht trapezförmig verjüngen für authentische geschnittene Stollen
+    const lp = lugGeo.attributes.position;
+    for (let vi = 0; vi < lp.count; vi++) {
+      if (lp.getZ(vi) > 0) lp.setX(vi, lp.getX(vi) * 0.68);
+    }
+    lp.needsUpdate = true;
+    lugGeo.computeVertexNormals();
+    const rLug = rBase - 0.002;
     const radial = new THREE.Vector3();
     const tangent = new THREE.Vector3();
     const lugDir = new THREE.Vector3();
@@ -654,10 +913,10 @@ export function makeCarWheel(name, x, y, z, radius, width, {
       const a = (i / nLugs) * Math.PI * 2;
       for (const side of [-1, 1]) {
         const lug = new THREE.Mesh(lugGeo, tireM);
-        const aOff = a + side * 0.05;
+        const aOff = a + side * 0.06;
         const ca = Math.cos(aOff);
         const sa = Math.sin(aOff);
-        const ang = side * 0.46;
+        const ang = side * 0.50;
         radial.set(ca, sa, 0);
         tangent.set(-sa, ca, 0);
         lugDir.set(tangent.x * Math.sin(ang), tangent.y * Math.sin(ang), Math.cos(ang));

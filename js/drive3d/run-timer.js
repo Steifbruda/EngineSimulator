@@ -1,5 +1,5 @@
 // Zeitmessung aus dem Stand: 0–100, 100–200 km/h und ¼-Meile
-import { QUARTER_MILE_M } from './track.js?v=20261224aq';
+import { QUARTER_MILE_M } from './track.js?v=20261224ar';
 
 const KMH_100 = 100 / 3.6;
 const KMH_200 = 200 / 3.6;

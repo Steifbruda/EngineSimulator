@@ -4,8 +4,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261224h';
-import { buildBoltOn } from './bolt-ons.js?v=20261224x';
+import { disposeObjectTree } from './materials.js?v=20261224ab';
+import { buildBoltOn } from './bolt-ons.js?v=20261224ab';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -332,7 +332,8 @@ export class EngineModel {
   }
 
   _removeTuning() {
-    for (const [obj, material] of this.finished) {
+    for (let i = this.finished.length - 1; i >= 0; i--) {
+      const [obj, material] = this.finished[i];
       for (const list of [this.housingMats, this.hotMats]) if (list.includes(obj.material)) list.splice(list.indexOf(obj.material), 1);
       obj.material.dispose();
       obj.material = material;

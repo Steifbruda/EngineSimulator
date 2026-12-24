@@ -2,17 +2,17 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224y';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224y';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224y';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224y';
-import { CarModel } from './car-model.js?v=20261224y';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224y';
-import { Effects } from './effects.js?v=20261224y';
-import { RunTimer } from './run-timer.js?v=20261224y';
-import { Track } from './track.js?v=20261224y';
-import { TrackView } from './track-view.js?v=20261224y';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224y';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224ab';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224ab';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ab';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224ab';
+import { CarModel } from './car-model.js?v=20261224ab';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224ab';
+import { Effects } from './effects.js?v=20261224ab';
+import { RunTimer } from './run-timer.js?v=20261224ab';
+import { Track } from './track.js?v=20261224ab';
+import { TrackView } from './track-view.js?v=20261224ab';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224ab';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -194,7 +194,7 @@ export class Drive3DView {
       return;
     }
     const p = physics.preset;
-    const key = JSON.stringify([p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, physics.parts]);
+    const key = JSON.stringify([p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, p.rodLengthMm, p.bankAngleDeg, physics.parts]);
     if (key === this.engineKey) return;
     this.engineKey = key;
     const { PRESETS, getDefaultPartsForPreset } = window.EngineSim;
@@ -218,11 +218,12 @@ export class Drive3DView {
       model = new EngineModel(gltf);
       if (tuning) model.applyTuning(tuning);
     } catch (err) {
+      if (model) model.dispose();
       console.warn(`[Testfahrt] Motor ${id} nicht ladbar:`, err);
       return;
     }
     if (this.disposed || this.engineKey !== key || !this.car || !this.car.hasHood) {
-      disposeObjectTree(model.object);
+      model.dispose();
       return;
     }
     this._dropEngine();
@@ -301,7 +302,9 @@ export class Drive3DView {
     const surface = this.track.surface(this.place.offset);
     const speed = physics.vehicleSpeedMs;
     const bump = surface === 'asphalt' ? 0 : Math.sin(d.x * 2.1 + d.z * 1.7) * Math.min(1, speed / 12) * (surface === 'curb' ? 0.012 : 0.022);
-    d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump });
+    const carWheelbase = this.car && this.car.wheelbase > 0 ? this.car.wheelbase : undefined;
+    const carWheelRadius = this.car && this.car.wheelRadius > 0 ? this.car.wheelRadius : undefined;
+    d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump, wheelbase: carWheelbase, wheelRadius: carWheelRadius });
     this.track.constrain(d, physics);
     this.place = this.track.locate(d.x, d.z);
     this.timer.update(simStep, physics.vehicleSpeedMs, d.reversing ? 0 : d.distance);

@@ -67,6 +67,12 @@
     loadPreset(preset, _skipCalib = false) {
       this._idleIntegral = 0;
       this.preset = JSON.parse(JSON.stringify(preset));
+      this._baseBankPhaseOffsetMs1 =
+        this.preset.bankPhaseOffsetMs && typeof this.preset.bankPhaseOffsetMs[1] === 'number'
+          ? this.preset.bankPhaseOffsetMs[1]
+          : this.preset.id === 'v8-crossplane'
+          ? 2.6
+          : 0.3;
       this.parts = EngineSim.getDefaultPartsForPreset(this.preset);
       this.ecu = EngineSim.createDefaultEcu(this.preset);
 
@@ -527,16 +533,23 @@
         this.autoShift = trans.kind === 'auto' || trans.kind === 'cvt';
       }
 
-      // Update bank phase offset if UEL header is equipped
+      // Update bank phase offset if UEL header is equipped; preserve preset default otherwise
       if (this.preset.bankPhaseOffsetMs) {
-        this.preset.bankPhaseOffsetMs[1] = this.hw.uelDelayMs > 0 ? this.hw.uelDelayMs : (this.preset.id === 'v8-crossplane' ? 2.6 : 0.3);
+        const fallbackMs =
+          typeof this._baseBankPhaseOffsetMs1 === 'number'
+            ? this._baseBankPhaseOffsetMs1
+            : this.preset.id === 'v8-crossplane'
+            ? 2.6
+            : 0.3;
+        this.preset.bankPhaseOffsetMs[1] = this.hw.uelDelayMs > 0 ? this.hw.uelDelayMs : fallbackMs;
       }
 
       // Keep top-level tuning synced
       this.tuning.exhaustOpenness = this.hw.exhaustOpenness;
       this.tuning.flywheelScale = this.hw.flywheelScale;
       this.tuning.camAggression = this.hw.camOverlap;
-      this.tuning.maxBoostBar = Math.min(3.2, Math.max(0, this.tuning.maxBoostBar));
+      const boostCeiling = Math.max(3.2, (this.hw.hardwareMaxBoostBar || 0) + (this.ecu ? this.ecu.overboostAllow || 0 : 0));
+      this.tuning.maxBoostBar = Math.min(boostCeiling, Math.max(0, this.tuning.maxBoostBar));
     }
 
     getEngineFamily() {
@@ -852,6 +865,7 @@
       const clampedDt = Math.min(dt, 0.05) * (this.timeScale || 1.0);
       const subSteps = 6;
       const subDt = clampedDt / subSteps;
+      this._sparkBlowoutInStep = false;
 
       for (let s = 0; s < subSteps; s++) {
         this._subStep(subDt);
@@ -1109,7 +1123,8 @@
 
         if (hw.hasSuper) {
           const scFrac = (this.rpm / Math.max(2000, redline)) * (this.ignitionOn ? 1 : 0);
-          superContribution = scFrac * Math.min(1.25, this.targetBoostBar || 1.1) * (0.45 + 0.55 * this.effectiveThrottle);
+          const scTarget = Math.max(0, this.targetBoostBar);
+          superContribution = scFrac * scTarget * (0.45 + 0.55 * this.effectiveThrottle);
           if (!hw.hasTurbo) this.turboSpool = scFrac;
         }
 
@@ -1362,6 +1377,7 @@
           ? Math.random() < 0.25
           : (ignDegradeProb + vtDegradeProb > 0 && Math.random() < ignDegradeProb + vtDegradeProb);
       this.sparkBlowoutActive = sparkBlowout;
+      if (sparkBlowout) this._sparkBlowoutInStep = true;
 
       // Combustion Torque (with RPM-scaled MBT spark timing & Stage ECU calibration)
       const rpmNorm = Math.min(1.0, this.rpm / Math.max(1500, redline));
@@ -1612,7 +1628,8 @@
           const mult = 1.0 + 0.72 * slipRatio;
           const targetOmegaEq = wheelOmega * totalRatio;
           const kConv = 0.14 * stallProgress * (reducedInertia / Math.max(0.0005, dt));
-          clutchTorque = Math.max(-250, Math.min(950, (this.omega - targetOmegaEq) * kConv));
+          const maxConvTorque = Math.max(950, p.peakTorqueNm * 1.35);
+          clutchTorque = Math.max(-250, Math.min(maxConvTorque, (this.omega - targetOmegaEq) * kConv));
           const rawWheelForce = ((clutchTorque * mult * totalRatio) / wheelRadius);
           this.rawWheelForceN = rawWheelForce;
           const wheelForce = Math.max(-maxTractionN, Math.min(maxTractionN, rawWheelForce));

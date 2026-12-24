@@ -226,7 +226,7 @@ html, body {
 }
 
 /* OBD-II View */
-.obd-layout.active {
+.view-section.obd-layout.active {
   display: flex;
   flex-direction: column;
   gap: 12px;

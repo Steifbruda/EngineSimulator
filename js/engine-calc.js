@@ -64,7 +64,8 @@
     const cr = Math.max(4, Number(preset.compressionRatio) || 10);
     const ratedRpm = Math.max(500, Number(opts.ratedRpm || preset.redlineRpm) || 6500);
     const ve = Math.max(0.4, Math.min(1.35, Number(opts.ve) || (isTwoStroke ? 0.85 : isDiesel ? 0.92 : 0.94)));
-    const camOverlap = Math.max(0, Math.min(1.0, Number(opts.camOverlap !== undefined ? opts.camOverlap : preset.camOverlap) || 0.25));
+    const rawOverlap = Number(opts.camOverlap !== undefined ? opts.camOverlap : preset.camOverlap);
+    const camOverlap = Math.max(0, Math.min(1.0, Number.isFinite(rawOverlap) ? rawOverlap : 0.25));
     const boostBar = Math.max(0, Number(opts.boostBar !== undefined ? opts.boostBar : preset.maxBoostBar) || 0);
     const currentPowerPs = Math.max(0, Number(opts.powerPs) || 0);
     const currentPowerKw = currentPowerPs * KW_PER_PS;

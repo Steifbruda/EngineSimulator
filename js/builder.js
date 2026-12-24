@@ -729,10 +729,10 @@
 
     static sanitizePreset(parsed) {
       if (!parsed || typeof parsed !== 'object') return null;
-      const cyls = Math.max(1, Math.min(16, Math.round(Number(parsed.cylinders) || 0)));
+      const cyls = Math.max(1, Math.min(24, Math.round(Number(parsed.cylinders) || 0)));
       const bore = Number(parsed.boreMm);
       const stroke = Number(parsed.strokeMm);
-      if (!cyls || !(bore > 10) || !(stroke > 10)) return null;
+      if (!cyls || !(bore >= 10) || !(stroke >= 5)) return null;
       const safeType = ['inline', 'v', 'boxer', 'radial', 'rotary'].includes(parsed.type) ? parsed.type : 'inline';
       const cycleDeg = safeType === 'rotary' || parsed.isTwoStroke ? 360 : 720;
       return Object.assign({

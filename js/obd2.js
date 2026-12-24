@@ -282,6 +282,7 @@
 
       // Misfire (spark blowout, damaged ignition or severe valvetrain wear)
       const misfireCond =
+        physics._sparkBlowoutInStep ||
         physics.sparkBlowoutActive ||
         (physics.damageEnabled && (h.ignition < 65 || h.valvetrain < 55) && physics.rpm > 500);
       this._track('P0300', misfireCond, physics, dt, 0.2);

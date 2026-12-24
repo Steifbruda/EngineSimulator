@@ -44,9 +44,13 @@ export class CarDynamics {
   }
 
   // physics: EnginePhysics nach step(dt). grip: Haftwert des Untergrunds relativ zu Asphalt
-  update(dt, physics, { steer = 0, handbrake = false, reverse = false, grip = 1, bump = 0 } = {}) {
+  update(dt, physics, { steer = 0, handbrake = false, reverse = false, grip = 1, bump = 0, wheelbase = WHEELBASE, wheelRadius: wheelRadiusOverride } = {}) {
     const simDt = Math.min(dt, 0.05) * (physics.timeScale || 1);
-    const { massKg, wheelRadius, tireMu } = physics.vehicle || { massKg: 1420, wheelRadius: 0.32, tireMu: 1.02 };
+    const veh = physics.vehicle || { massKg: 1420, wheelRadius: 0.32, tireMu: 1.02 };
+    const massKg = veh.massKg;
+    const wheelRadius = wheelRadiusOverride > 0 ? wheelRadiusOverride : veh.wheelRadius;
+    const tireMu = veh.tireMu;
+    const wb = wheelbase > 0.5 ? wheelbase : WHEELBASE;
     const mu = tireMu * grip;
     let speed = physics.vehicleSpeedMs;
 
@@ -55,8 +59,8 @@ export class CarDynamics {
     this.reversing = Boolean(reverse) && speed < 0.3 && physics.gear === 0 && running && !braked;
     if (this.reversing) speed = -REVERSE_MS;
 
-    this._steer(simDt, steer, Math.abs(speed), mu);
-    const drag = this._move(simDt, speed, mu, massKg, wheelRadius, handbrake && !this.reversing, physics);
+    this._steer(simDt, steer, Math.abs(speed), mu, wb);
+    const drag = this._move(simDt, speed, mu, massKg, wheelRadius, handbrake && !this.reversing, physics, wb);
     physics.extraDragN = this.reversing ? 0 : drag + (1 - grip) * massKg * 2.2;
 
     const accel = this.lastSpeed === null || simDt <= 0 || this.reversing ? 0 : (speed - this.lastSpeed) / simDt;
@@ -80,16 +84,18 @@ export class CarDynamics {
   }
 
   // Lenkeinschlag: bei Tempo auf das begrenzt, was die Vorderreifen gerade noch umsetzen
-  _steer(dt, input, speed, mu) {
+  _steer(dt, input, speed, mu, wb = WHEELBASE) {
     const rate = Math.abs(input) > Math.abs(this.steer) || input * this.steer < 0 ? 3.6 : 5.5;
     this.steer += clamp(clamp(input, -1, 1) - this.steer, -rate * dt, rate * dt);
-    const useful = Math.atan((WHEELBASE * mu * G) / Math.max(1, speed * speed)) + 0.09;
+    const useful = Math.atan((wb * mu * G) / Math.max(1, speed * speed)) + 0.09;
     this.steerAngle = this.steer * Math.min(MAX_STEER, useful);
   }
 
-  _move(dt, speed, mu, mass, wheelRadius, handbrake, physics) {
-    const weightFront = (mass * G * REAR) / WHEELBASE;
-    const weightRear = (mass * G * FRONT) / WHEELBASE;
+  _move(dt, speed, mu, mass, wheelRadius, handbrake, physics, wb = WHEELBASE) {
+    const frontDist = wb * (FRONT / WHEELBASE);
+    const rearDist = wb - frontDist;
+    const weightFront = (mass * G * rearDist) / wb;
+    const weightRear = (mass * G * frontDist) / wb;
     const inertia = mass * 1.55;
     const fwd = Math.abs(speed);
     // Antriebskraft verbraucht einen Teil der Haftung der Hinterräder
@@ -99,7 +105,7 @@ export class CarDynamics {
     const h = dt / steps;
     let drag = 0;
     for (let i = 0; i < steps; i++) {
-      const rolling = (speed / WHEELBASE) * Math.tan(this.steerAngle);
+      const rolling = (speed / wb) * Math.tan(this.steerAngle);
       if (speed < 5) {
         // Schritttempo: die Räder rollen auf ihrer Spur
         this.yawRate = clamp(rolling, -(mu * G) / Math.max(0.1, fwd), (mu * G) / Math.max(0.1, fwd));
@@ -107,11 +113,11 @@ export class CarDynamics {
         this.lateralAccel = this.yawRate * speed;
       } else {
         const tire = (alpha, load, share) => -mu * load * share * Math.tanh(alpha * 11);
-        const front = tire(Math.atan2(this.lateralSpeed + FRONT * this.yawRate, speed) - this.steerAngle, weightFront, 1);
-        const rear = tire(Math.atan2(this.lateralSpeed - REAR * this.yawRate, speed), weightRear, rearGrip);
+        const front = tire(Math.atan2(this.lateralSpeed + frontDist * this.yawRate, speed) - this.steerAngle, weightFront, 1);
+        const rear = tire(Math.atan2(this.lateralSpeed - rearDist * this.yawRate, speed), weightRear, rearGrip);
         this.lateralAccel = (front * Math.cos(this.steerAngle) + rear) / mass;
         this.lateralSpeed += (this.lateralAccel - speed * this.yawRate) * h;
-        this.yawRate += ((front * FRONT - rear * REAR) / inertia) * h;
+        this.yawRate += ((front * frontDist - rear * rearDist) / inertia) * h;
         this.lateralSpeed = clamp(this.lateralSpeed, -speed * 0.9, speed * 0.9);
         drag += (Math.abs(front * Math.sin(this.steerAngle)) + Math.abs(rear * Math.sin(this.slipAngle))) / steps;
       }

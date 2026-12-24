@@ -1964,7 +1964,7 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(-cylW / 2, wallTop, cylW, wallBottom - wallTop);
 
-        this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, false, false, physics);
+        this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, physics.preset.fuelType === 'diesel', Boolean(p.isTwoStroke), physics);
         this._drawPistonAndRod(ctx, 0, 0, 0, crankR, angle, pinX, pinY, 0, pistonY, cylW, pistonH, false, physics);
         ctx.restore();
       }
@@ -2056,7 +2056,7 @@
           ctx.lineTo(cylW / 2 + 5, fy);
           ctx.stroke();
         }
-        this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, false, false, physics);
+        this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, physics.preset.fuelType === 'diesel', Boolean(p.isTwoStroke), physics);
         this._drawPistonAndRod(ctx, 0, 0, 0, crankR, relAngle, localPinX, localPinY, 0, pistonDist, cylW, pistonH, false, physics);
         ctx.restore();
       }

@@ -1172,7 +1172,7 @@
     },
     {
       id: 'radial-7',
-      name: '16.0L 7-Zylinder Sternmotor',
+      name: '17.8L 7-Zylinder Sternmotor',
       shortName: '7-Zyl Stern',
       category: 'Sternmotor',
       description: 'Großvolumiger Siebenzylinder-Flugmotor mit Kompressor und sattem Sternmotor-Grollen.',

@@ -74,7 +74,7 @@
               this.scopeSamples.set(event.data.samples);
             }
           };
-          this.workletNode.port.postMessage({ type: 'gain', value: this.volume });
+          this.workletNode.port.postMessage({ type: 'gain', value: this.muted ? 0 : this.volume });
           this.workletNode.connect(this.gainNode);
           this.mode = 'worklet';
           this.ready = true;

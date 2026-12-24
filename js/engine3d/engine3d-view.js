@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224x';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224x';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224h';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224ab';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224ab';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224ab';
 import {
   createPiston,
   createConrod,
@@ -11,7 +11,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261224h';
+} from './parts-core.js?v=20261224ab';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
@@ -94,10 +94,10 @@ export class Engine3DView {
 
     this.raycaster = new THREE.Raycaster();
     this.pointerDownPos = { x: 0, y: 0 };
-    canvas.addEventListener('pointerdown', (e) => {
+    this._onPointerDown = (e) => {
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
-    });
-    canvas.addEventListener('pointerup', (e) => {
+    };
+    this._onPointerUp = (e) => {
       const dx = e.clientX - this.pointerDownPos.x;
       const dy = e.clientY - this.pointerDownPos.y;
       if (dx * dx + dy * dy > 36) return; // Drag, not click
@@ -119,7 +119,9 @@ export class Engine3DView {
           });
         }
       }
-    });
+    };
+    canvas.addEventListener('pointerdown', this._onPointerDown);
+    canvas.addEventListener('pointerup', this._onPointerUp);
   }
 
   // Einfaches Lichtstudio als Reflexionsumgebung, sonst wirken Metallteile schwarz
@@ -290,8 +292,8 @@ export class Engine3DView {
     const slots = window.EngineSim.PART_CATEGORIES.flatMap((c) => c.slots);
     const names = (ids) => ids.map((id) => (slots.find((s) => s.slotId === id) || { label: id }).label).join(', ');
     const tinted = plan.tints.filter((slot) => this.model.tinted(slot));
-    const missing = [...plan.missing, ...plan.tints.filter((slot) => !tinted.includes(slot)), ...(this.model.boltOnMissing || [])];
-    const approx = [...plan.approx, ...tinted];
+    const missing = [...new Set([...plan.missing, ...plan.tints.filter((slot) => !tinted.includes(slot)), ...(this.model.boltOnMissing || [])])];
+    const approx = [...new Set([...plan.approx, ...tinted])];
     const hints = [];
     if (missing.length) hints.push(`Im 3D-Modell nicht dargestellt: ${names(missing)}`);
     if (approx.length) hints.push(`vereinfacht: ${names(approx)}`);
@@ -896,8 +898,19 @@ export class Engine3DView {
 
   dispose() {
     this.disposed = true;
+    if (this.canvas) {
+      if (this._onPointerDown) this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+      if (this._onPointerUp) this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    }
     if (this.model) this.model.dispose();
     disposeObjectTree(this.root);
+    if (this.grid) {
+      if (this.grid.geometry) this.grid.geometry.dispose();
+      if (this.grid.material) {
+        const mats = Array.isArray(this.grid.material) ? this.grid.material : [this.grid.material];
+        for (const m of mats) m.dispose();
+      }
+    }
     this.envTarget.dispose();
     this.controls.dispose();
     this.renderer.dispose();

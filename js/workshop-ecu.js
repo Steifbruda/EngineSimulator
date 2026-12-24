@@ -212,7 +212,7 @@
           const isValid8x8 = (m) =>
             Array.isArray(m) &&
             m.length === 8 &&
-            m.every((row) => Array.isArray(row) && row.length === 8 && row.every((v) => Number.isFinite(Number(v))));
+            m.every((row) => Array.isArray(row) && row.length === 8 && row.every((v) => typeof v === 'number' && Number.isFinite(v)));
           const isValidNumArray = (a, expectedLen) =>
             Array.isArray(a) && a.length === expectedLen && a.every((v) => typeof v === 'number' && Number.isFinite(v));
           let nextEcu = null;
@@ -281,8 +281,14 @@
           }
           if (parsed.parts && typeof parsed.parts === 'object' && !Array.isArray(parsed.parts)) {
             const safeParts = {};
+            const hasOwn = Object.prototype.hasOwnProperty;
+            const slotCatalog = EngineSim.PARTS_CATALOG || {};
             for (const [slotId, optId] of Object.entries(parsed.parts)) {
-              if (typeof optId === 'string') safeParts[slotId] = optId;
+              if (slotId === '__proto__' || slotId === 'constructor' || slotId === 'prototype') continue;
+              if (!hasOwn.call(this.physics.parts, slotId) || typeof optId !== 'string') continue;
+              const slotDef = hasOwn.call(slotCatalog, slotId) ? slotCatalog[slotId] : null;
+              if (slotDef && Array.isArray(slotDef.options) && !slotDef.options.some((o) => o && o.id === optId)) continue;
+              safeParts[slotId] = optId;
             }
             Object.assign(this.physics.parts, safeParts);
             this.physics.recomputeHardwareStats();
@@ -977,7 +983,11 @@
     }
 
     _clampMapValue(val) {
-      if (this.activeMapTab === 'afr') return Number(Math.max(9.0, Math.min(30.0, val)).toFixed(1));
+      if (this.activeMapTab === 'afr') {
+        const fuelType = this.physics && this.physics.parts ? this.physics.parts.fuelType : '';
+        const minAfr = fuelType === 'methanol' ? 4.0 : fuelType === 'e85' ? 6.5 : 9.0;
+        return Number(Math.max(minAfr, Math.min(30.0, val)).toFixed(1));
+      }
       if (this.activeMapTab === 'ign') return Math.round(Math.max(-20, Math.min(45, val)));
       if (this.activeMapTab === 'aux') {
         const auxKind = this.physics.ecu.auxKind;

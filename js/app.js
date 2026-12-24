@@ -137,7 +137,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261224y');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224ab');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
         } catch (err) {
           console.error('3D load error:', err);
@@ -295,7 +295,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224y');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224ab');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -641,17 +641,20 @@
       });
       if (sig !== _bldPrevSig) {
         _bldPrevSig = sig;
-        bp.cylinderStates = new Array(Math.max(1, p.cylinders || 4)).fill(null).map((_, idx) => ({
-          idx,
-          phaseName: 'EIN',
-          pistonPos: 0,
-          intakeOpen: 0,
-          exhaustOpen: 0,
-          combustFlash: 0,
-          sparkFlash: 0,
-          chargeAmount: 0.4,
-          exhaustAmount: 0.1
-        }));
+        if (typeof bp._updateCylinderStates === 'function') {
+          bp._updateCylinderStates();
+        } else {
+          bp.cylinderStates = new Array(Math.max(1, p.cylinders || 4)).fill(null).map(() => ({
+            phaseDeg: 0,
+            stroke: 'intake',
+            pistonPos: 0,
+            intakeLift: 0,
+            exhaustLift: 0,
+            pressureBar: 1.0,
+            combustionFlash: 0,
+            flameIntensity: 0
+          }));
+        }
         bp.parts = EngineSim.createDefaultPartsForPreset
           ? EngineSim.createDefaultPartsForPreset(bp.preset)
           : bp.parts;
@@ -659,6 +662,9 @@
       }
       bp.rpm = Math.max(450, Number(p.idleRpm) || 900);
       bp.omega = (bp.rpm * Math.PI) / 30;
+      if (typeof bp._updateCylinderStates === 'function') {
+        bp._updateCylinderStates();
+      }
     };
 
     const builder = new EngineSim.CustomEngineBuilder(physics, {
@@ -846,38 +852,34 @@
       }
     }
 
-    // Cutaway canvas hotspot click & hover
-    cutawayCanvas.addEventListener('mousemove', (e) => {
-      const rect = cutawayCanvas.getBoundingClientRect();
-      const hit = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
-      cutawayCanvas.style.cursor = hit ? 'pointer' : 'default';
-    });
-
-    cutawayCanvas.addEventListener('click', (e) => {
-      const rect = cutawayCanvas.getBoundingClientRect();
-      const hit = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
-      if (hit) {
-        workshopEcu.setCategory(hit.groupId);
-        switchView('workshop');
-      }
-    });
-
     btnGoWorkshop.addEventListener('click', () => switchView('workshop'));
     btnGoEcu.addEventListener('click', () => switchView('ecu'));
     btnWorkshopBack.addEventListener('click', () => switchView('cockpit'));
 
+    const escOption = (s) =>
+      String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    let categoryFilterBound = false;
     function populateCategoryFilter() {
       if (!presetCatFilter) return;
+      const prevVal = presetCatFilter.value || 'all';
       const order = EngineSim.CATEGORY_ORDER || [];
       let html = '<option value="all">Alle Kategorien (nach Hubraum)</option>';
       for (const cat of order) {
         const count = presets.filter((p) => p.category === cat).length;
         if (count > 0) {
-          html += `<option value="${cat}">${cat} (${count})</option>`;
+          const safeCat = escOption(cat);
+          html += `<option value="${safeCat}">${safeCat} (${count})</option>`;
         }
       }
       presetCatFilter.innerHTML = html;
-      presetCatFilter.addEventListener('change', renderPresetList);
+      if (Array.from(presetCatFilter.options).some((opt) => opt.value === prevVal)) {
+        presetCatFilter.value = prevVal;
+      }
+      if (!categoryFilterBound) {
+        categoryFilterBound = true;
+        presetCatFilter.addEventListener('change', renderPresetList);
+      }
     }
 
     function formatDispBadge(liters) {

@@ -158,6 +158,9 @@ export function disposeObjectTree(root) {
   const seenMat = new Set();
   const seenTex = new Set();
   root.traverse((obj) => {
+    if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
+      obj.dispose();
+    }
     if (obj.geometry && !seenGeo.has(obj.geometry)) {
       seenGeo.add(obj.geometry);
       obj.geometry.dispose();

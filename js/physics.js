@@ -107,6 +107,11 @@
       this.clutchPedal = 0; // 0 = engaged, 1 = pressed
       this.clutchEngagement = 1.0;
       this.brakePedal = 0;
+      this.driveMode = false; // 3D-Testfahrt aktiv
+      this.extraDragN = 0; // Handbremse und Reifenreibung aus der Querdynamik
+      this.vehicle = null; // Masse, Radradius, Luftwiderstand, Reibwert (aus step)
+      this.maxTractionN = 0;
+      this.rawWheelForceN = 0; // Radkraft vor der Begrenzung durch die Reifenhaftung
       this.autoShift = false;
       this.cvtRatio = 2.85;
       this.shiftCutActive = false;
@@ -933,9 +938,9 @@
         const maxG = this.getMaxGear();
         const upshiftRpm = p.idleRpm + (redline - p.idleRpm) * (0.36 + 0.58 * Math.pow(this.throttleInput, 0.7));
         const downshiftRpm = Math.max(p.idleRpm + 350, redline * (this.throttleInput > 0.8 ? 0.58 : 0.24));
-        if (this.rpm >= Math.min(redline - 120, upshiftRpm) && this.gear < maxG) {
+        if (this.vehicleSpeedMs > 2 && this.rpm >= Math.min(redline - 120, upshiftRpm) && this.gear < maxG) {
           this.requestShift(this.gear + 1);
-        } else if (this.rpm < downshiftRpm && this.gear > 1 && this.vehicleSpeedMs > 2) {
+        } else if (this.rpm < downshiftRpm && this.gear > 1) {
           this.requestShift(this.gear - 1);
         }
       }
@@ -1556,9 +1561,14 @@
       }
 
       // Radial aircraft engines drive a propeller (cubic/quadratic aerodynamic load), NOT a car (fixes #22!)
-      const isPropeller = p.type === 'radial';
+      // In der 3D-Testfahrt treibt auch der Sternmotor die Räder an
+      const isPropeller = p.type === 'radial' && !this.driveMode;
       const tireMu = isPropeller ? 0 : bmepDispL <= 0.32 ? 0.90 : bmepDispL >= 9.0 && isDiesel ? 0.78 : p.id === 'w16-80-quad' ? 1.25 : 1.02;
       const maxTractionN = vehicleMass * 9.81 * tireMu;
+      const brakeForceN = this.brakePedal * vehicleMass * 6.7 + this.extraDragN;
+      this.vehicle = { massKg: vehicleMass, wheelRadius, aeroCdA, tireMu };
+      this.maxTractionN = maxTractionN;
+      this.rawWheelForceN = 0;
 
       // Launch Control only disengages clutch in 1st gear below ~10 km/h (fixes #27)
       const launchDisengage = ecu.launchControl.enabled && ecu.launchControl.activeHold && this.gear <= 1 && this.vehicleSpeedKmh < 10;
@@ -1604,8 +1614,9 @@
           const kConv = 0.14 * stallProgress * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-250, Math.min(950, (this.omega - targetOmegaEq) * kConv));
           const rawWheelForce = ((clutchTorque * mult * totalRatio) / wheelRadius);
+          this.rawWheelForceN = rawWheelForce;
           const wheelForce = Math.max(-maxTractionN, Math.min(maxTractionN, rawWheelForce));
-          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
+          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
         } else {
           // Direct friction clutch coupling with low-RPM anti-stall launch feathering
@@ -1621,13 +1632,14 @@
           clutchTorque = Math.max(-maxTorqueCap, Math.min(maxTorqueCap, deltaOmega * kClutch));
 
           const rawWheelForce = (clutchTorque * totalRatio) / wheelRadius;
+          this.rawWheelForceN = rawWheelForce;
           const wheelForce = Math.max(-maxTractionN, Math.min(maxTractionN, rawWheelForce));
-          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
+          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
         }
       } else {
         // Coasting in Neutral or during Clutch/Shift decoupling
-        const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + this.brakePedal * vehicleMass * 6.7;
+        const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
         if (this.vehicleSpeedMs > 0) {
           this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs - (aeroDrag / vehicleMass) * dt);
         }

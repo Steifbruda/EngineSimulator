@@ -2517,6 +2517,23 @@ body.motor-hidden .dock-preview-host {
   flex-wrap: wrap;
 }
 
+.d3-vehicle-select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.d3-vehicle-select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
 .d3-speed {
   display: flex;
   align-items: baseline;
@@ -2578,4 +2595,63 @@ body.motor-hidden .dock-preview-host {
   display: flex;
   gap: 6px;
   pointer-events: auto;
+}
+
+.d3-pad .btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#drive3dCanvas { touch-action: none; }
+
+body:not(.drive3d-active) .drive3d-only,
+.drive3d-active .drive3d-hide { display: none; }
+
+.drive3d-status {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 14px;
+}
+
+.d3-slip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.d3-slip i {
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.d3-slip b {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e, #f59e0b 55%, #ef4444);
+}
+
+@media (max-width: 1180px) {
+  .drive3d-hud-tc { top: 104px; }
+}
+
+@media (max-width: 720px) {
+  .drive3d-layout.active { padding: 6px; }
+  .drive3d-stage { min-height: 460px; height: calc(100dvh - 345px); flex: none; }
+  .drive3d-hud { padding: 6px 8px; font-size: 11px; }
+  .drive3d-hud-tl { top: 6px; left: 6px; max-width: 50%; }
+  .drive3d-hud-tr { top: 6px; right: 6px; max-width: 47%; }
+  .drive3d-hud-tc { top: 128px; width: calc(100% - 12px); justify-content: center; }
+  .d3-speed { font-size: 24px; }
+  .d3-row { flex-wrap: wrap; gap: 2px 8px; }
+  .d3-timer-grid { grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+  .d3-pad { flex-wrap: wrap; justify-content: center; }
+  .d3-pad .btn { min-height: 44px; padding: 6px 10px; }
+  .drive3d-controls { left: 6px; right: 6px; bottom: 6px; }
+  .d3-pad:nth-child(2) { order: -1; width: 100%; }
 }

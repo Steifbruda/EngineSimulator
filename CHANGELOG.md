@@ -16,6 +16,16 @@
 - **Materialwechsel sichtbar:** Schmiedekolben/Titanpleuel, Ventilfedern, Schwungrad, Kupplung, Blockmaterial, Ansaugbrücke, Drosselklappe, Ölwanne und Sport-Kats ändern Farbe/Oberfläche des betroffenen Bauteils.
 - **Behoben:** Umbau-Kits blendeten den kompletten Ventiltrieb (Nockenwellen, Ventile, Federn) und bei Dieseln die Injektoren ohne Ersatz aus – Ventiltrieb bleibt jetzt immer sichtbar, Injektoren nur bei Vergaser-Umbauten ausgeblendet.
 
+### 🏁 3D-Testfahrt mit Detailfahrzeug (#46)
+- **Sportcoupé aus 186 benannten Einzelteilen** (`assets/models/car.glb`, 0,8 MB): Karosserie, Verglasung, Leuchten, Innenraum, Fahrwerk, Bremsen und Abgasanlage. Räder drehen und lenken, Lenkrad, Schalthebel und Pedale bewegen sich, Bremslichter und glühende Scheiben folgen der Simulation.
+- **11 zusätzliche Fahrzeugmodelle** (`assets/models/vehicles/`: Kompaktsport, Sportwagen, Supersportwagen, Muscle Car, Sport-Coupé, Sportlimousine, Klassiker GT, Performance-SUV, Heavy-Duty Pickup, Schwerlast-LKW und Superbike / Motorrad) mit automatischer Zuordnung zum aktiven Motor-Preset sowie manueller Auswahl im HUD; das bisherige Simulator-Coupé (`car.glb`) bleibt wählbar und dient als Fallback.
+- **16 Rennstrecken-3D-Assets** (`assets/models/track/`: Startbrücke, Startampel, Boxengaragen, Kontrollturm, Tribünen, Beton- und Kunststoffbarrieren, Reifenstapel, Leitkegel, Flutlichtmasten, Werbebanner, Fahnen, Streckenposten, Bäume und Büsche) über `InstancedMesh` asynchron nachgeladen.
+- **Der Motor der Werkstatt sitzt im Motorraum**, inklusive Umbauteilen. Haube schließen, öffnen oder durchsichtig schalten.
+- **Fahrdynamik:** Querkräfte und Schräglauf je Achse, Handbremse, Nicken und Wanken, Schlupfanzeige, unterschiedliche Haftung auf Asphalt, Randstein und Wiese.
+- **Geschlossene Strecke** mit ¼-Meile, Kurven, Randsteinen, Leitplanken und Pylonen.
+- **Bedienung:** Kupplung, Handbremse, Rückwärtsgang, Automatik, Launch Control; Tasten und mehrere Finger gleichzeitig.
+- Beim Verlassen des Tabs wird die Szene vollständig freigegeben.
+
 ### ⛽ Vergaser
 - Neu: Weber 32/36 DGV, 40/45/48 DCOE, 40/44 IDF, 48 IDA (V8) und Mikuni/Solex 40/44 PHH.
 - „Bedüsung: Optimal“ und die Bedüsungs-Kits richten sich jetzt nach dem verbauten Vergaser statt nach einem festen 38-mm-Vergaser.

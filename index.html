@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261224ab" />
+  <link rel="stylesheet" href="styles.css?v=20261224ad" />
 </head>
 <body>
   <div class="app-shell">
@@ -143,31 +143,28 @@
         </div>
 
         <div class="center-bottom-grid">
-          <div class="panel hardware-panel">
-            <div class="panel-header">
-              <h2>Verbaute Komponenten</h2>
-              <button id="btnHardwareEdit" class="btn btn-accent btn-sm">🛠️ Umbauen</button>
-            </div>
-            <div id="installedPartsList" class="installed-parts-list"></div>
-          </div>
-
           <div class="panel scope-panel">
             <div class="panel-header">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <h2 id="scopePanelTitle">Technische Daten</h2>
                 <div class="segmented" style="font-size:10px;">
                   <button type="button" id="btnScopeSpecs" class="seg-btn active">Tech. Daten</button>
+                  <button type="button" id="btnScopeParts" class="seg-btn">Komponenten</button>
                   <button type="button" id="btnScopeAudio" class="seg-btn">Audio</button>
                   <button type="button" id="btnScopeKin" class="seg-btn">Kolben-Kurve</button>
                 </div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;">
+                <button id="btnHardwareEdit" class="btn btn-accent btn-sm" style="display:none;white-space:nowrap;">🛠️ Umbauen</button>
                 <button id="btnEditCurrentEngine" class="btn btn-accent btn-sm" style="white-space:nowrap;" title="Aktuellen Motor im Motorenbauer modifizieren">🧬 Motor-Setup</button>
                 <span class="audio-mode-tag" id="audioModeBadge" style="display:none;">Klicken für Audio</span>
               </div>
             </div>
             <div id="specsPanelWrap" class="specs-panel-wrap">
               <div id="specsGrid" class="specs-grid specs-grid-wide"></div>
+            </div>
+            <div id="partsPanelWrap" class="parts-panel-wrap" style="display:none;">
+              <div id="installedPartsList" class="installed-parts-list installed-parts-grid"></div>
             </div>
             <div id="scopeCanvasWrap" class="canvas-wrap scope-wrap" style="display:none;">
               <canvas id="scopeCanvas" role="img" aria-label="Oszilloskop für Abgas-Wellenform oder Kolben-Kinematik"></canvas>
@@ -1098,6 +1095,6 @@
   <script defer src="js/renderer.js?v=20261224ab"></script>
   <script defer src="js/workshop-ecu.js?v=20261224ac"></script>
   <script defer src="js/builder.js?v=20261224ab"></script>
-  <script defer src="js/app.js?v=20261224ac"></script>
+  <script defer src="js/app.js?v=20261224ad"></script>
 </body>
 </html>

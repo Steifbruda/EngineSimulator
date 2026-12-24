@@ -659,17 +659,17 @@ html, body {
 
 .center-top-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.45fr 1fr;
   gap: 12px;
-  flex: 1.25;
+  flex: 1.65;
   min-height: 0;
 }
 
 .center-bottom-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1fr;
   gap: 12px;
-  flex: 0.9;
+  flex: 0.62;
   min-height: 0;
 }
 
@@ -1105,9 +1105,11 @@ input[type="range"] {
     height: auto;
     overflow: visible;
   }
-  .center-top-grid,
+  .center-top-grid {
+    grid-template-columns: 1.25fr 1fr;
+  }
   .center-bottom-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
 }
 
@@ -2159,7 +2161,8 @@ input[type="range"]:disabled {
   max-height: none;
 }
 
-.specs-panel-wrap {
+.specs-panel-wrap,
+.parts-panel-wrap {
   flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
@@ -2168,8 +2171,15 @@ input[type="range"]:disabled {
 
 .specs-grid-wide {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px 10px;
+}
+
+.installed-parts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  align-content: start;
 }
 
 .specs-grid-wide .spec-row,

@@ -171,27 +171,40 @@
     const scopeRenderer = new EngineSim.ScopeRenderer(scopeCanvasEl);
     const kinematicsRenderer = EngineSim.KinematicsRenderer ? new EngineSim.KinematicsRenderer(scopeCanvasEl) : null;
     const btnScopeSpecs = document.getElementById('btnScopeSpecs');
+    const btnScopeParts = document.getElementById('btnScopeParts');
     const btnScopeAudio = document.getElementById('btnScopeAudio');
     const btnScopeKin = document.getElementById('btnScopeKin');
     const scopePanelTitle = document.getElementById('scopePanelTitle');
     const specsPanelWrap = document.getElementById('specsPanelWrap');
+    const partsPanelWrap = document.getElementById('partsPanelWrap');
     const scopeCanvasWrap = document.getElementById('scopeCanvasWrap');
     const audioModeBadgeEl = document.getElementById('audioModeBadge');
+    const btnHardwareEditEl = document.getElementById('btnHardwareEdit');
     let scopeMode = 'specs';
     const setScopeTab = (mode) => {
       scopeMode = mode;
       if (btnScopeSpecs) btnScopeSpecs.classList.toggle('active', mode === 'specs');
+      if (btnScopeParts) btnScopeParts.classList.toggle('active', mode === 'parts');
       if (btnScopeAudio) btnScopeAudio.classList.toggle('active', mode === 'audio');
       if (btnScopeKin) btnScopeKin.classList.toggle('active', mode === 'kin');
       if (specsPanelWrap) specsPanelWrap.style.display = mode === 'specs' ? '' : 'none';
-      if (scopeCanvasWrap) scopeCanvasWrap.style.display = mode === 'specs' ? 'none' : '';
+      if (partsPanelWrap) partsPanelWrap.style.display = mode === 'parts' ? '' : 'none';
+      if (scopeCanvasWrap) scopeCanvasWrap.style.display = mode === 'audio' || mode === 'kin' ? '' : 'none';
+      if (btnHardwareEditEl) btnHardwareEditEl.style.display = mode === 'parts' ? '' : 'none';
       if (audioModeBadgeEl) audioModeBadgeEl.style.display = mode === 'audio' ? '' : 'none';
       if (scopePanelTitle) {
         scopePanelTitle.textContent =
-          mode === 'specs' ? 'Technische Daten' : mode === 'kin' ? 'Kolben-Kinematik' : 'Abgas-Wellenform';
+          mode === 'specs'
+            ? 'Technische Daten'
+            : mode === 'parts'
+              ? 'Verbaute Komponenten'
+              : mode === 'kin'
+                ? 'Kolben-Kinematik'
+                : 'Abgas-Wellenform';
       }
     };
     if (btnScopeSpecs) btnScopeSpecs.addEventListener('click', () => setScopeTab('specs'));
+    if (btnScopeParts) btnScopeParts.addEventListener('click', () => setScopeTab('parts'));
     if (btnScopeAudio) btnScopeAudio.addEventListener('click', () => setScopeTab('audio'));
     if (btnScopeKin) btnScopeKin.addEventListener('click', () => setScopeTab('kin'));
 

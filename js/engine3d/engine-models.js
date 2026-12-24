@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
 import { disposeObjectTree } from './materials.js?v=20261224ac';
 import { buildBoltOn } from './bolt-ons.js?v=20261224ac';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261224ah';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261224ai';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {

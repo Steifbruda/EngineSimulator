@@ -2,7 +2,7 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224ah';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224ai';
 import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224ag';
 import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ac';
 import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224ac';
@@ -13,7 +13,7 @@ import { RunTimer } from './run-timer.js?v=20261224ac';
 import { Track } from './track.js?v=20261224ac';
 import { TrackView } from './track-view.js?v=20261224ac';
 import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224af';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224af';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224ai';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];

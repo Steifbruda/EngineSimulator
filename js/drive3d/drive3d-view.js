@@ -2,18 +2,18 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224ar';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224ar';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ar';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224ar';
-import { CarModel } from './car-model.js?v=20261224ar';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224ar';
-import { Effects } from './effects.js?v=20261224ar';
-import { RunTimer } from './run-timer.js?v=20261224ar';
-import { Track } from './track.js?v=20261224ar';
-import { TrackView } from './track-view.js?v=20261224ar';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224ar';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224ar';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224as';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224as';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224as';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224as';
+import { CarModel } from './car-model.js?v=20261224as';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224as';
+import { Effects } from './effects.js?v=20261224as';
+import { RunTimer } from './run-timer.js?v=20261224as';
+import { Track } from './track.js?v=20261224as';
+import { TrackView } from './track-view.js?v=20261224as';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224as';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224as';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -29,7 +29,8 @@ export class Drive3DView {
     onVehicleChange = () => {},
     shortcutsEnabled = () => true,
     vehicleId = 'auto',
-    preset = null
+    preset = null,
+    espEnabled = true
   } = {}) {
     this.canvas = canvas;
     this.onTelemetry = onTelemetry;
@@ -74,6 +75,7 @@ export class Drive3DView {
     this.lastCrankDeg = 0;
     this.spin = 0;
     this.hood = 'closed';
+    this.espEnabled = Boolean(espEnabled);
     this.selectedVehicleId = vehicleId || 'auto';
     this.activeVehicleSpec = null;
     this.carLoadToken = 0;
@@ -252,7 +254,12 @@ export class Drive3DView {
   // Eingaben vor physics.step() übergeben; liefert die Gaspedalstellung
   applyInput(physics) {
     physics.driveMode = true;
+    physics.tractionControl = this.espEnabled;
     return applyDriveInput(physics, this.controls.state);
+  }
+
+  setEspEnabled(enabled) {
+    this.espEnabled = Boolean(enabled);
   }
 
   setCameraMode(mode) {
@@ -317,7 +324,7 @@ export class Drive3DView {
     const carMassKg = this.selectedVehicleId !== 'auto' && this.activeVehicleSpec && this.activeVehicleSpec.fallbackMassKg > 0
       ? this.activeVehicleSpec.fallbackMassKg
       : undefined;
-    d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump, wheelbase: carWheelbase, wheelRadius: carWheelRadius, massKg: carMassKg });
+    d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump, wheelbase: carWheelbase, wheelRadius: carWheelRadius, massKg: carMassKg, esp: this.espEnabled });
     this.track.constrain(d, physics);
     this.place = this.track.locate(d.x, d.z);
     this.timer.update(simStep, physics.vehicleSpeedMs, d.reversing ? 0 : d.distance);
@@ -347,13 +354,15 @@ export class Drive3DView {
     this.renderer.render(this.scene, this.camera);
 
     const { result, best } = this.timer;
+    const latSlipHud = Math.max(0, Math.min(1, (Math.abs(d.slipAngle) - 0.11) / 0.35));
     this.onTelemetry({
       speedKmh: d.reversing ? REVERSE_MS * 3.6 : physics.vehicleSpeedKmh,
       distanceM: this.timer.distance,
       gear: d.reversing ? 'R' : physics.gear === 0 ? 'N' : String(physics.gear),
       rpm: physics.rpm,
       boostBar: physics.boostBar,
-      slip: Math.max(d.slip, Math.min(1, Math.abs(d.slipAngle) / 0.5), surface === 'grass' && speed > 3 ? 0.3 : 0),
+      slip: Math.max(d.slip, latSlipHud, surface === 'grass' && speed > 4 ? 0.28 : 0),
+      tcActive: Boolean(physics.tcActive),
       surface,
       result,
       best
@@ -469,6 +478,10 @@ export class Drive3DView {
     this.orbit.dispose();
     if (physics) {
       physics.driveMode = false;
+      physics.tractionControl = false;
+      physics.tcActive = false;
+      physics.tcLateralScale = 1.0;
+      physics.driveGripScale = 1.0;
       physics.extraDragN = 0;
       physics.brakePedal = 0;
       physics.clutchPedal = 0;

@@ -118,6 +118,13 @@
       this.vehicle = null; // Masse, Radradius, Luftwiderstand, Reibwert (aus step)
       this.maxTractionN = 0;
       this.rawWheelForceN = 0; // Radkraft vor der Begrenzung durch die Reifenhaftung
+      this.tractionControl = false; // Elektronische Traktionskontrolle (TC, in 3D-Testfahrt zuschaltbar)
+      this.tcActive = false; // Greift TC aktuell ein?
+      this.tcLateralScale = 1.0; // Querkraft-Reserve aus der Fahrdynamik (0.45..1.0)
+      this.driveGripScale = 1.0; // Untergrund-Haftung aus der 3D-Testfahrt (Asphalt=1, Curb=0.92, Gras=0.58)
+      this.vehicleDrivetrain = 'rwd'; // 'fwd' | 'rwd' | 'awd'
+      this._rawWheelForceSum = 0;
+      this._tcActiveInStep = false;
       this.autoShift = false;
       this.cvtRatio = 2.85;
       this.shiftCutActive = false;
@@ -884,10 +891,14 @@
       const subSteps = 6;
       const subDt = clampedDt / subSteps;
       this._sparkBlowoutInStep = false;
+      this._rawWheelForceSum = 0;
+      this._tcActiveInStep = false;
 
       for (let s = 0; s < subSteps; s++) {
         this._subStep(subDt);
       }
+      this.rawWheelForceN = this._rawWheelForceSum / subSteps;
+      this.tcActive = this._tcActiveInStep;
 
       this._updateCylinderStates();
       this._recordDynoSample();
@@ -944,6 +955,19 @@
           if (this.rpm > shiftCap) {
             this.rpm = shiftCap;
             this.omega = (shiftCap * Math.PI) / 30;
+          }
+          // Pre-synchronize engine speed smoothly toward the target gear during upshift (prevents clutch-slam wheelspin)
+          const nextRatio = trans.ratios[this.shiftState.toGear];
+          if (nextRatio > 0 && this.vehicleSpeedMs > 1.5 && this.vehicle && this.vehicle.wheelRadius > 0) {
+            const dispLShift = (Math.PI * Math.pow(p.boreMm * hw.boreScale / 2, 2) * (p.strokeMm * hw.strokeScale) * p.cylinders) / 1e6;
+            const extra2t = p.isTwoStroke && dispLShift <= 0.12 ? 1.55 : p.isTwoStroke && dispLShift <= 0.32 ? 1.28 : 1.0;
+            const targetNextOmega = (this.vehicleSpeedMs / this.vehicle.wheelRadius) * nextRatio * hw.finalDriveRatio * extra2t;
+            const minSyncOmega = (p.idleRpm * Math.PI) / 30;
+            if (this.omega > Math.max(minSyncOmega, targetNextOmega)) {
+              const syncRate = trans.kind === 'dct' || trans.kind === 'sequential' ? 14.0 : trans.kind === 'auto' ? 11.0 : 8.5;
+              this.omega += (Math.max(minSyncOmega, targetNextOmega) - this.omega) * Math.min(1, dt * syncRate);
+              this.rpm = (this.omega * 30) / Math.PI;
+            }
           }
         }
         if (this.shiftState.timer >= this.shiftState.totalTime) {
@@ -1627,47 +1651,217 @@
         starterTorque = Math.max(45, p.peakTorqueNm * 0.28) * crankPulse * (1 - this.rpm / Math.max(620, p.idleRpm));
       }
 
-      // Realistic vehicle class mass, wheel radius & drag per engine displacement/type
+      // Realistic vehicle class mass, wheel radius, drag, tire grip, aero downforce & drivetrain layout
       let wheelRadius = 0.32;
       let vehicleMass = 1420;
       let aeroCdA = 0.42;
       let rollingResN = 150;
+      let tireMu = 1.02;
+      let downforceK = 0.14;
+      let drivetrain = 'rwd';
       if (p.id === 'trabant-601') {
-        // Trabant 601 compact car (615 kg, 145/80 R13 wheels) (fixes #100)
+        // Trabant 601 compact car (615 kg, 145/80 R13 wheels, FWD) (fixes #100)
         wheelRadius = 0.285;
         vehicleMass = 615;
         aeroCdA = 0.68;
         rollingResN = 105;
+        tireMu = 0.96;
+        downforceK = 0.04;
+        drivetrain = 'fwd';
       } else if (bmepDispL <= 0.08) {
         // 50cc Moped + upright Rider (realistic Cd*A ~0.34 caps top speed around ~90 km/h)
         wheelRadius = 0.24;
         vehicleMass = 145;
         aeroCdA = 0.34;
         rollingResN = 32;
+        tireMu = 0.96;
+        downforceK = 0.02;
+        drivetrain = 'rwd';
       } else if (bmepDispL <= 0.32) {
         // 125cc-250cc Kart / MX / 2T + Rider
         wheelRadius = 0.27;
         vehicleMass = 185;
         aeroCdA = 0.19;
         rollingResN = 36;
+        tireMu = 1.05;
+        downforceK = 0.04;
+        drivetrain = 'rwd';
       } else if (bmepDispL <= 0.85 && (p.isTwoStroke || p.cylinders <= 3)) {
         // 450cc-750cc Motorcycle / 2T GP + Rider
         wheelRadius = 0.30;
         vehicleMass = 240;
         aeroCdA = 0.22;
         rollingResN = 46;
+        tireMu = 1.12;
+        downforceK = 0.05;
+        drivetrain = 'rwd';
       } else if (bmepDispL <= 1.25 && p.redlineRpm >= 10000) {
         // 1.0L Superbike / L-Twin + Rider
         wheelRadius = 0.31;
         vehicleMass = 275;
         aeroCdA = 0.23;
         rollingResN = 52;
+        tireMu = 1.18;
+        downforceK = 0.08;
+        drivetrain = 'rwd';
       } else if (bmepDispL >= 9.0 && isDiesel) {
-        // Heavy-duty Truck bobtail
+        // Heavy-duty Truck bobtail (dual rear drive tires)
         wheelRadius = 0.50;
         vehicleMass = 4200;
         aeroCdA = 1.45;
         rollingResN = 420;
+        tireMu = 0.90;
+        downforceK = 0;
+        drivetrain = 'rwd';
+      } else if (p.id === 'v8-diesel-hd' || p.id === 'cummins-59-6bt') {
+        // Heavy-Duty 4x4 Pickup
+        wheelRadius = 0.42;
+        vehicleMass = 2650;
+        aeroCdA = 1.05;
+        rollingResN = 260;
+        tireMu = 1.02;
+        downforceK = 0.08;
+        drivetrain = 'awd';
+      } else if (p.id === 'v10-30-f1' || p.id === 'v12-35-f1') {
+        // Formula 1 Race Car (slicks + high aero downforce)
+        wheelRadius = 0.33;
+        vehicleMass = 760;
+        aeroCdA = 0.88;
+        rollingResN = 135;
+        tireMu = 1.62;
+        downforceK = 1.75;
+        drivetrain = 'rwd';
+      } else if (p.id === 'w16-80-quad') {
+        // Hypercar AWD
+        wheelRadius = 0.35;
+        vehicleMass = 1880;
+        aeroCdA = 0.62;
+        rollingResN = 195;
+        tireMu = 1.32;
+        downforceK = 0.58;
+        drivetrain = 'awd';
+      } else if (p.id === 'wankel-26b') {
+        // Le Mans Group-C Prototype
+        wheelRadius = 0.33;
+        vehicleMass = 1020;
+        aeroCdA = 0.65;
+        rollingResN = 135;
+        tireMu = 1.48;
+        downforceK = 1.15;
+        drivetrain = 'rwd';
+      } else if (p.id === 'w12-60-tt') {
+        // Grand Tourer AWD
+        wheelRadius = 0.34;
+        vehicleMass = 1780;
+        aeroCdA = 0.56;
+        rollingResN = 180;
+        tireMu = 1.28;
+        downforceK = 0.42;
+        drivetrain = 'awd';
+      } else if (
+        p.id === 'v8-flatplane' ||
+        p.id === 'v10-supercar' ||
+        p.id === 'v12-exotic' ||
+        p.id === 'ferrari-f140-63-v12' ||
+        p.id === 'porsche-991-gt3-40' ||
+        p.id === 'boxer-6' ||
+        p.id === 'boxer-6-turbo'
+      ) {
+        // Supercar / GT3 (semi-slicks + active aero downforce)
+        wheelRadius = 0.33;
+        vehicleMass = 1460;
+        aeroCdA = 0.52;
+        rollingResN = 155;
+        tireMu = 1.30;
+        downforceK = 0.48;
+        drivetrain = p.id === 'boxer-6-turbo' || p.id === 'v10-supercar' ? 'awd' : 'rwd';
+      } else if (
+        p.id === 'v8-crossplane' ||
+        p.id === 'v8-62-supercharged' ||
+        p.id === 'v10-84-viper' ||
+        p.id === 'v8-40-biturbo' ||
+        p.id === 'mercedes-m156-62' ||
+        p.id === 'v6-tdi' ||
+        p.id === 'r6-30-triturbo-diesel'
+      ) {
+        // Muscle Car / High-Torque V8/V10 / Performance Diesel Sedan
+        wheelRadius = 0.34;
+        vehicleMass = 1660;
+        aeroCdA = 0.56;
+        rollingResN = 170;
+        tireMu = 1.22;
+        downforceK = 0.26;
+        drivetrain = p.id === 'v6-tdi' || p.id === 'r6-30-triturbo-diesel' || p.id === 'v8-40-biturbo' ? 'awd' : 'rwd';
+      } else if (
+        p.id === 'i4-20-wrc' ||
+        p.id === 'i5-turbo' ||
+        p.id === 'audi-25-tfsi-daza' ||
+        p.id === 'subaru-ej257' ||
+        p.id === 'mitsubishi-4g63t' ||
+        p.id === 'nissan-rb26dett' ||
+        p.id === 'boxer-4'
+      ) {
+        // AWD Rally / Turbo Sports
+        wheelRadius = 0.32;
+        vehicleMass = 1440;
+        aeroCdA = 0.48;
+        rollingResN = 150;
+        tireMu = 1.22;
+        downforceK = 0.28;
+        drivetrain = 'awd';
+      } else if (
+        p.id === 'i6-classic' ||
+        p.id === 'v6-tt' ||
+        p.id === 'toyota-2jz-gte' ||
+        p.id === 'bmw-b58b30' ||
+        p.id === 'bmw-s65b40' ||
+        p.id === 'bmw-s54b32' ||
+        p.id === 'i6-32-na-itb' ||
+        p.id === 'wankel-20b-3rotor' ||
+        p.id === 'wankel-13b' ||
+        p.id === 'honda-f20c'
+      ) {
+        // RWD Sport Coupé
+        wheelRadius = 0.32;
+        vehicleMass = 1460;
+        aeroCdA = 0.44;
+        rollingResN = 150;
+        tireMu = 1.18;
+        downforceK = 0.22;
+        drivetrain = 'rwd';
+      } else if (
+        p.id === 'i3-10-turbo' ||
+        p.id === 'i4-16-vtec' ||
+        p.id === 'honda-k20a2' ||
+        p.id === 'vw-vr6-28-aaa' ||
+        p.id === 'vw-20-tfsi-ea888' ||
+        p.id === 'i4-diesel' ||
+        p.id === 'tdi-19-pd' ||
+        p.id === 'vw-19-tdi-alh' ||
+        p.id === 'vw-20-tdi-ea288' ||
+        p.id === 'v6-32-busso'
+      ) {
+        // FWD Hot Hatch / Sport Compact
+        wheelRadius = 0.31;
+        vehicleMass = 1350;
+        aeroCdA = 0.44;
+        rollingResN = 140;
+        tireMu = 1.12;
+        downforceK = 0.14;
+        drivetrain = 'fwd';
+      } else if (p.type === 'radial') {
+        wheelRadius = 0.36;
+        vehicleMass = 1850;
+        aeroCdA = 0.68;
+        rollingResN = 190;
+        tireMu = 1.25;
+        downforceK = 0.25;
+        drivetrain = 'awd';
+      } else if (p.id !== 'i4-sport') {
+        // Custom builder engines scale tire grip & aero smoothly with engine torque
+        tireMu = Math.max(1.02, Math.min(1.40, 1.02 + Math.max(0, p.peakTorqueNm - 280) / 1400));
+        downforceK = 0.16 + Math.max(0, p.peakTorqueNm - 300) / 2000;
+        drivetrain = p.peakTorqueNm >= 700 ? 'awd' : 'rwd';
       }
       // Realistic flywheel inertia scaling for small-displacement & 2-stroke engines
       // (a 50cc/125cc 2-stroke crank weighs a fraction of a car flywheel!)
@@ -1701,12 +1895,16 @@
       // Radial aircraft engines drive a propeller (cubic/quadratic aerodynamic load), NOT a car (fixes #22!)
       // In der 3D-Testfahrt treibt auch der Sternmotor die Räder an
       const isPropeller = p.type === 'radial' && !this.driveMode;
-      const tireMu = isPropeller ? 0 : bmepDispL <= 0.32 ? 0.90 : bmepDispL >= 9.0 && isDiesel ? 0.78 : p.id === 'w16-80-quad' ? 1.25 : 1.02;
-      const maxTractionN = vehicleMass * 9.81 * tireMu;
-      const brakeForceN = this.brakePedal * vehicleMass * 6.7 + this.extraDragN;
-      this.vehicle = { massKg: vehicleMass, wheelRadius, aeroCdA, tireMu };
+      const effTireMu = isPropeller ? 0 : tireMu;
+      const downforceN = isPropeller ? 0 : downforceK * this.vehicleSpeedMs * this.vehicleSpeedMs;
+      const maxTractionN = (vehicleMass * 9.81 + downforceN) * effTireMu;
+      const surfaceGrip = this.driveMode ? Math.max(0.45, Math.min(1.0, this.driveGripScale || 1.0)) : 1.0;
+      const effMaxTractionN = maxTractionN * surfaceGrip;
+      const brakeDecel = 0.92 * Math.max(0.85, effTireMu || 1.0) * 9.81 * surfaceGrip;
+      const brakeForceN = this.brakePedal * vehicleMass * brakeDecel + this.extraDragN;
+      this.vehicle = { massKg: vehicleMass, wheelRadius, aeroCdA, tireMu: effTireMu };
+      this.vehicleDrivetrain = drivetrain;
       this.maxTractionN = maxTractionN;
-      this.rawWheelForceN = 0;
 
       // Launch Control only disengages clutch in 1st gear below ~10 km/h (fixes #27)
       const launchDisengage = ecu.launchControl.enabled && ecu.launchControl.activeHold && this.gear <= 1 && this.vehicleSpeedKmh < 10;
@@ -1741,8 +1939,10 @@
         const wheelOmega = this.vehicleSpeedMs / wheelRadius;
         const reflectedInertia = (vehicleMass * wheelRadius * wheelRadius) / (totalRatio * totalRatio);
         const reducedInertia = (engineInertia * reflectedInertia) / (engineInertia + reflectedInertia);
+        const steadyShaftTorque = Math.max(0, meanCombustionTorque - frictionTorque);
 
         const stallRpm = trans.converterStallRpm > 0 ? trans.converterStallRpm + hw.clutchStallBonus : 0;
+        let rawWheelForce = 0;
         if (stallRpm > 0 && this.vehicleSpeedMs < 14 && this.rpm < stallRpm * 1.12) {
           // Fluid torque converter slip & torque multiplication at launch
           const slipRatio = Math.max(0, 1 - (wheelOmega * totalRatio) / Math.max(1, this.omega));
@@ -1750,13 +1950,9 @@
           const mult = 1.0 + 0.72 * slipRatio;
           const targetOmegaEq = wheelOmega * totalRatio;
           const kConv = 0.14 * stallProgress * (reducedInertia / Math.max(0.0005, dt));
-          const maxConvTorque = Math.max(950, p.peakTorqueNm * 1.35);
+          const maxConvTorque = Math.max(320, p.peakTorqueNm * 1.25);
           clutchTorque = Math.max(-250, Math.min(maxConvTorque, (this.omega - targetOmegaEq) * kConv));
-          const rawWheelForce = ((clutchTorque * mult * totalRatio) / wheelRadius);
-          this.rawWheelForceN = rawWheelForce;
-          const wheelForce = Math.max(-maxTractionN, Math.min(maxTractionN, rawWheelForce));
-          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
-          this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
+          rawWheelForce = (clutchTorque * mult * totalRatio) / wheelRadius;
         } else {
           // Direct friction clutch coupling with low-RPM anti-stall launch feathering
           const targetOmegaEq = wheelOmega * totalRatio;
@@ -1766,16 +1962,38 @@
             const stallMargin = (this.rpm - p.idleRpm * 0.75) / Math.max(200, p.idleRpm * 0.5);
             effClutch = Math.min(effClutch, Math.max(0.02, Math.min(1.0, stallMargin)));
           }
-          const maxTorqueCap = (bmepDispL <= 0.35 ? 35 + p.peakTorqueNm * 2.2 : 450 + p.peakTorqueNm * 1.35) * hw.clutchBiteSpeed * effClutch;
+          const maxTorqueCap = (bmepDispL <= 0.35 ? 25 + p.peakTorqueNm * 1.65 : 140 + p.peakTorqueNm * 1.25) * hw.clutchBiteSpeed * effClutch;
           const kClutch = 0.36 * effClutch * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-maxTorqueCap, Math.min(maxTorqueCap, deltaOmega * kClutch));
 
-          const rawWheelForce = (clutchTorque * totalRatio) / wheelRadius;
-          this.rawWheelForceN = rawWheelForce;
-          const wheelForce = Math.max(-maxTractionN, Math.min(maxTractionN, rawWheelForce));
-          const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
-          this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
+          // Avoid fake wheelspin spikes from post-shift flywheel rev-drop synchronization (never choke standing launch)
+          let wheelTorque = clutchTorque;
+          if (this.shiftCooldown > 0 && this.vehicleSpeedMs > 4.0 && wheelTorque > 0) {
+            const syncCap = Math.max(steadyShaftTorque * 1.15, p.peakTorqueNm * 0.65);
+            wheelTorque = Math.min(wheelTorque, syncCap);
+          }
+          rawWheelForce = (wheelTorque * totalRatio) / wheelRadius;
         }
+
+        // Electronic Traction Control (TC): trims excess wheel torque cleanly to available grip
+        if (this.tractionControl && this.driveMode && effMaxTractionN > 0) {
+          const latScale = Math.max(0.45, Math.min(1.0, this.tcLateralScale || 1.0));
+          const tcLimitN = effMaxTractionN * 0.96 * latScale;
+          if (rawWheelForce > tcLimitN) {
+            this._tcActiveInStep = true;
+            rawWheelForce = tcLimitN;
+            const maxEngineTq = (tcLimitN * wheelRadius) / Math.max(0.01, totalRatio);
+            if (clutchTorque > maxEngineTq) clutchTorque = maxEngineTq;
+            if (combustionTorque > frictionTorque + maxEngineTq * 1.04) {
+              combustionTorque = frictionTorque + maxEngineTq * 1.04;
+            }
+          }
+        }
+
+        this._rawWheelForceSum += Math.max(0, rawWheelForce);
+        const wheelForce = Math.max(-effMaxTractionN, Math.min(effMaxTractionN, rawWheelForce));
+        const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
+        this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
       } else {
         // Coasting in Neutral or during Clutch/Shift decoupling
         const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;

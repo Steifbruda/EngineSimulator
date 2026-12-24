@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, surface, bySuffix, find, has, engineFrame, basis, frame,
   lathe, cyl, hex, torus, box, roundBox, Assembly, addTag, optName
-} from './bolt-on-core.js?v=20261224ar';
+} from './bolt-on-core.js?v=20261224as';
 
 // Bauart -> Aussehen des Deckels
 const STYLE = {

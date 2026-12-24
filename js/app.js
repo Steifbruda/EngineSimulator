@@ -161,7 +161,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261224ar');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224as');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
           needsStaticRender = true;
         } catch (err) {
@@ -272,8 +272,10 @@
     const selD3Vehicle = d3('selD3Vehicle');
     const btnD3Hood = d3('btnD3Hood');
     const btnD3Auto = d3('btnD3Auto');
+    const btnD3Esp = d3('btnD3Esp');
     const d3HoodLabels = { closed: 'Haube: zu', open: 'Haube: offen', clear: 'Haube: Glas' };
     let selectedDrive3DVehicle = storageGet('res_d3_vehicle', 'auto') || 'auto';
+    let drive3DEspEnabled = storageGet('res_d3_esp', 'on') !== 'off';
     let vehicleSelectPopulated = false;
 
     const renderDrive3DTelemetry = (tel) => {
@@ -300,6 +302,12 @@
     const syncDrive3DAuto = () => {
       btnD3Auto.textContent = physics.autoShift ? 'Automatik: EIN' : 'Automatik: AUS';
       btnD3Auto.classList.toggle('active', physics.autoShift);
+    };
+    const syncDrive3DEsp = () => {
+      if (!btnD3Esp) return;
+      btnD3Esp.textContent = drive3DEspEnabled ? 'ESP/TC: EIN' : 'ESP/TC: AUS';
+      btnD3Esp.classList.toggle('active', drive3DEspEnabled);
+      if (drive3DView) drive3DView.setEspEnabled(drive3DEspEnabled);
     };
     const setDrive3DCamera = (mode) => {
       d3CamBtns.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === mode));
@@ -342,6 +350,10 @@
         physics.autoShift = !physics.autoShift;
         syncTransmissionUI();
         syncDrive3DAuto();
+      } else if (name === 'esp') {
+        drive3DEspEnabled = !drive3DEspEnabled;
+        storageSet('res_d3_esp', drive3DEspEnabled ? 'on' : 'off');
+        syncDrive3DEsp();
       }
     };
 
@@ -350,10 +362,11 @@
       ensureAudioStarted();
       releaseAllHolds();
       syncDrive3DAuto();
+      syncDrive3DEsp();
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224ar');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224as');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -363,7 +376,8 @@
           onVehicleChange: syncDrive3DVehicleUI,
           shortcutsEnabled: () => shortcutsEnabled,
           vehicleId: selectedDrive3DVehicle,
-          preset: physics.preset
+          preset: physics.preset,
+          espEnabled: drive3DEspEnabled
         });
         drive3DView.resetRun(physics); // jede Fahrt beginnt stehend an der Startlinie
         setDrive3DCamera('chase');
@@ -395,6 +409,7 @@
     }
     btnD3Hood.addEventListener('click', () => drive3DAction('hood'));
     btnD3Auto.addEventListener('click', () => drive3DAction('auto'));
+    if (btnD3Esp) btnD3Esp.addEventListener('click', () => drive3DAction('esp'));
     d3('btnD3Reset').addEventListener('click', () => drive3DAction('reset'));
     d3('btnD3Up').addEventListener('click', () => { physics.shiftUp(); updateGearUI(); });
     d3('btnD3Down').addEventListener('click', () => { physics.shiftDown(); updateGearUI(); });

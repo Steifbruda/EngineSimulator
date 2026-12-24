@@ -1,5 +1,5 @@
 // Quer- und Aufbaudynamik der Testfahrt. Die Längsdynamik (Geschwindigkeit) rechnet EnginePhysics,
-// hier kommen Lenkung, Reifenhaftung, Schräglauf, Handbremse sowie Nicken und Wanken dazu.
+// hier kommen Lenkung, Reifenhaftung, Achslastverlagerung, Schräglauf, Handbremse, ESP sowie Nicken und Wanken dazu.
 // Weltkoordinaten: X/Z Boden, Y oben. Blickrichtung bei heading 0 ist -X, positive Winkel drehen nach links.
 const G = 9.81;
 const STEP = 1 / 240;
@@ -41,15 +41,30 @@ export class CarDynamics {
     this.reversing = false;
     this.distance = 0; // im letzten Schritt gefahrener Weg
     this.lastSpeed = null;
+    this.longAccel = 0;
   }
 
   // physics: EnginePhysics nach step(dt). grip: Haftwert des Untergrunds relativ zu Asphalt
-  update(dt, physics, { steer = 0, handbrake = false, reverse = false, grip = 1, bump = 0, wheelbase = WHEELBASE, wheelRadius: wheelRadiusOverride, massKg: massOverride } = {}) {
+  update(
+    dt,
+    physics,
+    {
+      steer = 0,
+      handbrake = false,
+      reverse = false,
+      grip = 1,
+      bump = 0,
+      wheelbase = WHEELBASE,
+      wheelRadius: wheelRadiusOverride,
+      massKg: massOverride,
+      esp = false
+    } = {}
+  ) {
     const simDt = Math.min(dt, 0.05) * (physics.timeScale || 1);
     const veh = physics.vehicle || { massKg: 1420, wheelRadius: 0.32, tireMu: 1.02 };
     const massKg = massOverride > 0 ? massOverride : veh.massKg;
     const wheelRadius = wheelRadiusOverride > 0 ? wheelRadiusOverride : veh.wheelRadius;
-    const tireMu = veh.tireMu;
+    const tireMu = veh.tireMu || 1.02;
     const wb = wheelbase > 0.5 ? wheelbase : WHEELBASE;
     const mu = tireMu * grip;
     let speed = physics.vehicleSpeedMs;
@@ -59,48 +74,91 @@ export class CarDynamics {
     this.reversing = Boolean(reverse) && speed < 0.3 && physics.gear === 0 && running && !braked;
     if (this.reversing) speed = -REVERSE_MS;
 
-    this._steer(simDt, steer, Math.abs(speed), mu, wb);
-    const drag = this._move(simDt, speed, mu, massKg, wheelRadius, handbrake && !this.reversing, physics, wb);
-    physics.extraDragN = this.reversing ? 0 : drag + (1 - grip) * massKg * 2.2;
-
-    const accel = this.lastSpeed === null || simDt <= 0 || this.reversing ? 0 : (speed - this.lastSpeed) / simDt;
+    const rawAccel = this.lastSpeed === null || simDt <= 0 || this.reversing ? 0 : (speed - this.lastSpeed) / simDt;
     this.lastSpeed = this.reversing ? null : speed;
-    this._body(simDt, accel, bump);
+    this.longAccel += (clamp(rawAccel, -16, 16) - this.longAccel) * Math.min(1, simDt * 18);
 
-    // Schlupf nur, wenn die Simulation mehr Kraft auf die Räder gibt, als die Reifen übertragen
-    const limit = (massOverride > 0 ? massKg * G * tireMu : (physics.maxTractionN || 0)) * grip;
-    this.slip = limit > 0 ? clamp(((physics.rawWheelForceN || 0) - limit) / limit, 0, 1) : 0;
-    const slide = Math.abs(speed) > 4 ? clamp((Math.abs(this.slipAngle) - 0.12) * 4, 0, 1) : 0;
+    this._steer(simDt, steer, Math.abs(speed), mu, wb);
+    const drag = this._move(simDt, speed, mu, grip, massKg, wheelRadius, handbrake && !this.reversing, physics, wb, esp);
+    physics.extraDragN = this.reversing ? 0 : drag + (1 - grip) * massKg * 2.2;
+    physics.driveGripScale = grip;
+    const latFrac = clamp(Math.abs(this.lateralAccel) / Math.max(1, mu * G), 0, 1);
+    physics.tcLateralScale = clamp(1 - 0.36 * latFrac * latFrac, 0.6, 1.0);
+
+    this._body(simDt, rawAccel, bump);
+
+    // Schlupf nur bei echtem Kraftüberschuss über die verfügbare Reifenhaftung (mit kleinem Toleranzband gegen Jitter)
+    const baseLimit = (physics.maxTractionN > 0 ? physics.maxTractionN : massKg * G * tireMu) * grip;
+    const rawSlip = baseLimit > 0 ? clamp(((physics.rawWheelForceN || 0) - baseLimit * 1.03) / baseLimit, 0, 1) : 0;
+    this.slip += (rawSlip - this.slip) * Math.min(1, simDt * 14);
+    if (this.slip < 0.005) this.slip = 0;
+
+    // Reifenqualm erst bei deutlichem Drift (> ~8.5°) oder echtem Durchdrehen, nicht bei sauberer Kurvenfahrt
+    const slide = Math.abs(speed) > 4 ? clamp((Math.abs(this.slipAngle) - 0.15) * 3.8, 0, 1) : 0;
+    const wheelSmoke = this.slip > 0.04 ? clamp(0.2 + 0.8 * this.slip, 0, 1) : 0;
     const locked = handbrake && speed > 4 ? 0.7 : 0;
     const launch = physics.launchCutActive ? 0.35 : 0;
-    const smoke = grip < 0.9 ? 0 : Math.max(this.slip > 0.03 ? 0.25 + 0.75 * this.slip : 0, slide, locked, launch);
+    const smoke = grip < 0.9 ? 0 : Math.max(wheelSmoke, slide, locked, launch);
     this.tireSmoke += (smoke - this.tireSmoke) * Math.min(1, simDt * 10);
     if (this.tireSmoke < 0.01) this.tireSmoke = 0;
 
     // Bremsleistung verteilt sich auf vier Scheiben (rund 2,4 kg heiße Reibringe je Rad), Kühlung mit dem Fahrtwind
-    const power = (physics.brakePedal || 0) * massKg * 6.7 * Math.abs(speed);
+    const brakeDecel = 0.92 * Math.max(0.85, tireMu) * G * grip;
+    const power = (physics.brakePedal || 0) * massKg * brakeDecel * Math.abs(speed);
     this.brakeTemp += ((power * 0.9) / (4 * 2.4 * 480)) * simDt;
     this.brakeTemp -= (this.brakeTemp - 20) * (0.03 + Math.abs(speed) * 0.0012) * simDt;
   }
 
-  // Lenkeinschlag: bei Tempo auf das begrenzt, was die Vorderreifen gerade noch umsetzen
+  // Lenkeinschlag: geschwindigkeitsabhängige Progression und Ackermann-Fenster verhindern Überreißen bei hohem Tempo
   _steer(dt, input, speed, mu, wb = WHEELBASE) {
-    const rate = Math.abs(input) > Math.abs(this.steer) || input * this.steer < 0 ? 3.6 : 5.5;
-    this.steer += clamp(clamp(input, -1, 1) - this.steer, -rate * dt, rate * dt);
-    const useful = Math.atan((wb * mu * G) / Math.max(1, speed * speed)) + 0.09;
+    const clampedInput = clamp(input, -1, 1);
+    const turningIn = Math.abs(clampedInput) > Math.abs(this.steer) && clampedInput * this.steer >= 0;
+    const turnRate = clamp(3.8 / (1 + speed * 0.014), 1.6, 3.8);
+    const rate = turningIn ? turnRate : 6.5;
+    this.steer += clamp(clampedInput - this.steer, -rate * dt, rate * dt);
+
+    const ackermann = Math.atan((wb * mu * G) / Math.max(1, speed * speed));
+    const slipMargin = clamp(0.115 / (1 + speed * 0.008), 0.078, 0.115);
+    const useful = ackermann + slipMargin;
     this.steerAngle = this.steer * Math.min(MAX_STEER, useful);
   }
 
-  _move(dt, speed, mu, mass, wheelRadius, handbrake, physics, wb = WHEELBASE) {
+  _move(dt, speed, mu, grip, mass, wheelRadius, handbrake, physics, wb = WHEELBASE, esp = false) {
     const frontDist = wb * (FRONT / WHEELBASE);
     const rearDist = wb - frontDist;
-    const weightFront = (mass * G * rearDist) / wb;
-    const weightRear = (mass * G * frontDist) / wb;
+    const baseFront = (mass * G * rearDist) / wb;
+    const baseRear = (mass * G * frontDist) / wb;
+    // Dynamische Achslastverlagerung (niedriger Schwerpunkt: stützt das Heck beim Beschleunigen ohne Einlenkverlust)
+    const cgHeight = wb * 0.13;
+    const loadTransfer = clamp((mass * this.longAccel * cgHeight) / wb, -baseRear * 0.08, baseFront * 0.1);
+    const weightFront = baseFront - loadTransfer;
+    const weightRear = baseRear + loadTransfer;
+
     const inertia = mass * 1.55 * clamp((wb / WHEELBASE) ** 2, 0.25, 4.0);
     const fwd = Math.abs(speed);
-    // Antriebskraft verbraucht einen Teil der Haftung der Hinterräder
-    const drive = clamp(Math.abs(physics.rawWheelForceN || 0) / Math.max(1, mu * mass * G), 0, 1);
-    const rearGrip = handbrake ? 0.42 : Math.sqrt(1 - 0.55 * drive * drive);
+
+    // Natürliche, leicht untersteuernde Fahrwerksbalance (Vorderachse sättigt knapp vor der Hinterachse → sattes Einlenken ohne Ausbrechen)
+    const maxTr = Math.max(1, (physics.maxTractionN || mass * G * (mu / Math.max(0.1, grip))) * grip);
+    const driveLoad = clamp((physics.rawWheelForceN || 0) / maxTr, 0, 1.8);
+    const excessSpin = Math.max(0, driveLoad - 0.98);
+    const layout = physics.vehicleDrivetrain || 'rwd';
+
+    const frontBase = 0.985;
+    const rearBase = 1.075;
+    let frontGrip = frontBase;
+    let rearGrip = rearBase;
+    if (handbrake) {
+      rearGrip = 0.4;
+    } else if (layout === 'fwd') {
+      frontGrip = frontBase * Math.sqrt(Math.max(0.72, 1 - 0.1 * Math.min(1, driveLoad) ** 2 - 0.22 * Math.min(0.8, excessSpin)));
+    } else if (layout === 'awd') {
+      frontGrip = frontBase * Math.sqrt(Math.max(0.84, 1 - 0.05 * Math.min(1, driveLoad) ** 2 - 0.12 * Math.min(0.8, excessSpin)));
+      rearGrip = rearBase * Math.sqrt(Math.max(0.82, 1 - 0.07 * Math.min(1, driveLoad) ** 2 - 0.2 * Math.min(0.8, excessSpin)));
+    } else {
+      // RWD: stabil bei sauberem Herausbeschleunigen, progressives Leistungsübersteuern erst bei echtem Schlupf
+      rearGrip = rearBase * Math.sqrt(Math.max(0.62, 1 - 0.08 * Math.min(1, driveLoad) ** 2 - 0.36 * Math.min(0.85, excessSpin)));
+    }
+
     const steps = Math.max(1, Math.ceil(dt / STEP));
     const h = dt / steps;
     let drag = 0;
@@ -112,14 +170,33 @@ export class CarDynamics {
         this.lateralSpeed = 0;
         this.lateralAccel = this.yawRate * speed;
       } else {
-        const tire = (alpha, load, share) => -mu * load * share * Math.tanh(alpha * 11);
-        const front = tire(Math.atan2(this.lateralSpeed + frontDist * this.yawRate, speed) - this.steerAngle, weightFront, 1);
-        const rear = tire(Math.atan2(this.lateralSpeed - rearDist * this.yawRate, speed), weightRear, rearGrip);
-        this.lateralAccel = (front * Math.cos(this.steerAngle) + rear) / mass;
+        const tire = (alpha, load, share, stiffness) => -mu * load * share * Math.tanh(alpha * stiffness);
+        const alphaF = Math.atan2(this.lateralSpeed + frontDist * this.yawRate, speed) - this.steerAngle;
+        const alphaR = Math.atan2(this.lateralSpeed - rearDist * this.yawRate, speed);
+        const front = tire(alphaF, weightFront, frontGrip, 15.0);
+        const rear = tire(alphaR, weightRear, rearGrip, 18.5);
+
+        const latAccRaw = (front * Math.cos(this.steerAngle) + rear) / mass;
+        const maxLatAcc = mu * G;
+        this.lateralAccel = clamp(latAccRaw, -maxLatAcc, maxLatAcc);
+
+        // Transiente Gierdämpfung (dämpft nur Pendeln relativ zur stationären Kurvenfahrt, ohne Einlenk-Grip zu rauben)
+        const rSteady = this.lateralAccel / Math.max(5, fwd);
+        let yawMoment = front * frontDist - rear * rearDist - (this.yawRate - rSteady) * inertia * 1.8;
+        if (esp && !handbrake) {
+          const beta = Math.atan2(this.lateralSpeed, fwd);
+          const excessBeta = Math.abs(beta) - 0.105;
+          if (excessBeta > 0) {
+            // Gegen-Giermoment stabilisiert das Heck zurück auf Kurs (wie selektiver Bremseingriff am kurvenäußeren Vorderrad)
+            yawMoment += Math.sign(beta) * excessBeta * inertia * (4.5 + 0.12 * fwd);
+            drag += (excessBeta * mass * G * 0.45) / steps;
+          }
+        }
+
         this.lateralSpeed += (this.lateralAccel - speed * this.yawRate) * h;
-        this.yawRate += ((front * frontDist - rear * rearDist) / inertia) * h;
-        this.lateralSpeed = clamp(this.lateralSpeed, -speed * 0.9, speed * 0.9);
-        drag += (Math.abs(front * Math.sin(this.steerAngle)) + Math.abs(rear * Math.sin(this.slipAngle))) / steps;
+        this.yawRate += (yawMoment / inertia) * h;
+        this.lateralSpeed = clamp(this.lateralSpeed, -speed * 0.85, speed * 0.85);
+        drag += (Math.abs(front * Math.sin(this.steerAngle)) * 0.75 + Math.abs(rear * Math.sin(this.slipAngle)) * 0.75) / steps;
       }
       this.heading += this.yawRate * h;
       this.slipAngle = fwd > 1 ? Math.atan2(this.lateralSpeed, fwd) : 0;

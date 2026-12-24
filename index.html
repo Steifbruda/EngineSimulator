@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261224ar" />
+  <link rel="stylesheet" href="styles.css?v=20261224as" />
 </head>
 <body>
   <div class="app-shell">
@@ -1040,6 +1040,7 @@
           </select>
           <button type="button" id="btnD3Hood" class="btn btn-secondary btn-sm" title="Motorhaube schließen, öffnen oder durchsichtig [H]">Haube: zu</button>
           <button type="button" id="btnD3Auto" class="btn btn-secondary btn-sm" title="Automatisch schalten [T]">Automatik: AUS</button>
+          <button type="button" id="btnD3Esp" class="btn btn-secondary btn-sm active" title="Traktionskontrolle &amp; Stabilitätsprogramm umschalten [F]">ESP/TC: EIN</button>
           <button type="button" id="btnD3Reset" class="btn btn-ghost btn-sm" title="Zurück an die Startlinie [Rücktaste]">↺ Start</button>
         </div>
         <div id="d3Status" class="drive3d-hud drive3d-status" role="status" aria-live="polite" style="display:none;"></div>
@@ -1076,6 +1077,7 @@
       <span class="drive3d-only"><strong>[V]</strong> Kamera</span>
       <span class="drive3d-only"><strong>[H]</strong> Haube</span>
       <span class="drive3d-only"><strong>[T]</strong> Automatik</span>
+      <span class="drive3d-only"><strong>[F]</strong> ESP/TC</span>
       <span class="drive3d-hide"><strong>[S]</strong> Bremse</span>
       <span><strong>[C]</strong> Kupplung</span>
       <span><strong>[R / Q]</strong> Hoch/Runter</span>
@@ -1086,16 +1088,16 @@
     </footer>
   </div>
 
-  <script defer src="js/presets.js?v=20261224ar"></script>
-  <script defer src="js/engine-calc.js?v=20261224ar"></script>
-  <script defer src="js/parts.js?v=20261224ar"></script>
-  <script defer src="js/obd2.js?v=20261224ar"></script>
-  <script defer src="js/physics.js?v=20261224ar"></script>
-  <script defer src="js/audio-dsp.js?v=20261224ar"></script>
-  <script defer src="js/audio.js?v=20261224ar"></script>
-  <script defer src="js/renderer.js?v=20261224ar"></script>
-  <script defer src="js/workshop-ecu.js?v=20261224ar"></script>
-  <script defer src="js/builder.js?v=20261224ar"></script>
-  <script defer src="js/app.js?v=20261224ar"></script>
+  <script defer src="js/presets.js?v=20261224as"></script>
+  <script defer src="js/engine-calc.js?v=20261224as"></script>
+  <script defer src="js/parts.js?v=20261224as"></script>
+  <script defer src="js/obd2.js?v=20261224as"></script>
+  <script defer src="js/physics.js?v=20261224as"></script>
+  <script defer src="js/audio-dsp.js?v=20261224as"></script>
+  <script defer src="js/audio.js?v=20261224as"></script>
+  <script defer src="js/renderer.js?v=20261224as"></script>
+  <script defer src="js/workshop-ecu.js?v=20261224as"></script>
+  <script defer src="js/builder.js?v=20261224as"></script>
+  <script defer src="js/app.js?v=20261224as"></script>
 </body>
 </html>

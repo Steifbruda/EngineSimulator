@@ -13,7 +13,7 @@ const HOLD_KEYS = {
   KeyL: 'launch',
   KeyX: 'reverse'
 };
-const ACTION_KEYS = { KeyV: 'camera', KeyH: 'hood', KeyT: 'auto', Backspace: 'reset' };
+const ACTION_KEYS = { KeyV: 'camera', KeyH: 'hood', KeyT: 'auto', KeyF: 'esp', Backspace: 'reset' };
 
 export class DriveControls {
   constructor(onAction = () => {}, isEnabled = () => true) {

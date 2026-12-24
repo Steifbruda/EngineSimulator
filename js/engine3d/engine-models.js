@@ -4,9 +4,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261224ap';
-import { buildBoltOn } from './bolt-ons.js?v=20261224ap';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261224ap';
+import { disposeObjectTree } from './materials.js?v=20261224aq';
+import { buildBoltOn } from './bolt-ons.js?v=20261224aq';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261224aq';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {

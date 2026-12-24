@@ -1,7 +1,7 @@
 // Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ap';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224aq';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -407,6 +407,20 @@ export class CarModel {
   // Motor einbauen und nur so weit verkleinern, dass er in den Motorraum passt. Liefert die Außenmaße.
   mountEngine(object) {
     this.removeEngine();
+    const hiddenParts = [];
+    if (this.meta && this.meta.hideMountedExhaust) {
+      object.traverse((o) => {
+        const pid = o.userData && o.userData.partId;
+        if (o.visible && pid && /^(exhaust|muffler|downpipe|tailpipe)/.test(pid)) {
+          o.visible = false;
+          hiddenParts.push(o);
+        }
+      });
+    }
+    this._hiddenMountedParts = hiddenParts;
+    const fb = this.body.getObjectByName('fallback_engine');
+    if (fb) fb.visible = false;
+
     const holder = new THREE.Group();
     const rotY = this.meta && typeof this.meta.engineRotY === 'number' ? this.meta.engineRotY : 0;
     if (rotY) {
@@ -418,7 +432,11 @@ export class CarModel {
       holder.add(object);
     }
     holder.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(holder, true);
+    const box = new THREE.Box3();
+    holder.traverse((o) => {
+      if (o.isMesh && o.visible) box.expandByObject(o);
+    });
+    if (box.isEmpty()) box.setFromObject(holder, true);
     const size = box.getSize(new THREE.Vector3());
     const room = this.engineBay.getSize(new THREE.Vector3()).multiplyScalar(0.98);
     const scale = Math.min(1, room.x / Math.max(0.01, size.x), room.y / Math.max(0.01, size.y), room.z / Math.max(0.01, size.z));
@@ -432,6 +450,12 @@ export class CarModel {
   }
 
   removeEngine() {
+    if (this._hiddenMountedParts) {
+      for (const o of this._hiddenMountedParts) o.visible = true;
+      this._hiddenMountedParts = null;
+    }
+    const fb = this.body && this.body.getObjectByName('fallback_engine');
+    if (fb) fb.visible = true;
     if (this.engine) this.body.remove(this.engine);
     this.engine = null;
   }

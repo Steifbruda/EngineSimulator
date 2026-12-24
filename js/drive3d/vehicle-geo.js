@@ -439,14 +439,125 @@ export function makeTextCanvasMat(text, {
   return new THREE.MeshStandardMaterial({ map: tex, roughness, metalness, polygonOffset: true, polygonOffsetFactor: -1 });
 }
 
+export function makeGraphicsCanvasMat(w, h, drawFn, {
+  roughness = 0.28,
+  metalness = 0.16,
+  transparent = false,
+  side = THREE.FrontSide,
+  polygonOffset = true,
+  clearcoat = 0
+} = {}) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  if (clearcoat > 0) {
+    return new THREE.MeshPhysicalMaterial({
+      map: tex,
+      roughness,
+      metalness,
+      clearcoat,
+      clearcoatRoughness: 0.08,
+      transparent,
+      side,
+      polygonOffset,
+      polygonOffsetFactor: polygonOffset ? -1 : 0
+    });
+  }
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness,
+    metalness,
+    transparent,
+    side,
+    polygonOffset,
+    polygonOffsetFactor: polygonOffset ? -1 : 0
+  });
+}
+
+/**
+ * Erzeugt eine präzise extrudierte 2D-Seitenkontur (XY-Ebene, Extrusion in +Z) mit weichen Fasen
+ * und echten kreisrunden / trapezförmigen Radhaus-Ausschnitten über THREE.Shape.
+ * Optional mit `zTransform(x, y, z)` für sanfte Karosseriewölbung (Tumblehome / Hüftschwung).
+ */
+export function makeExtrudedPanel(buildShapeFn, depth, {
+  bevelSize = 0.014,
+  bevelThickness = 0.014,
+  bevelSegments = 4,
+  curveSegments = 24,
+  zTransform = null
+} = {}) {
+  const shape = new THREE.Shape();
+  buildShapeFn(shape);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: bevelSize > 0 && bevelThickness > 0,
+    bevelSize,
+    bevelThickness,
+    bevelSegments,
+    curveSegments
+  });
+  // ExtrudeGeometry extrudiert von z = -bevelThickness bis z = depth + bevelThickness;
+  // auf [0, depth] um die Mitte z = depth/2 zentrieren
+  geo.translate(0, 0, -depth * 0.5);
+  if (zTransform) {
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const nz = zTransform(x, y, z);
+      if (typeof nz === 'number') pos.setZ(i, nz);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+  return geo;
+}
+
+/**
+ * Dunkle innere Radhaus-Schale (halber Zylinderbogen) hinter jedem Radlauf,
+ * damit man niemals durch das Radhaus hindurch auf den Boden/Himmel sieht.
+ */
+export function makeWheelWellArch(cx, cy, r, depth, mat, zCenter = 0) {
+  const g = new THREE.Group();
+  const segs = 22;
+  const positions = [];
+  const indices = [];
+  const hz = depth * 0.5;
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI; // 0 (+X) über PI/2 (+Y) bis PI (-X)
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    positions.push(x, y, zCenter - hz, x, y, zCenter + hz);
+  }
+  for (let i = 0; i < segs; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, c, b, b, c, d, a, b, c, b, d, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  g.add(new THREE.Mesh(geo, mat));
+  return g;
+}
+
 /**
  * Realistisches PKW-/Kart-/Monstertruck-Rad.
- * Bei chevron=true: weich gerundete, bündig am Reifenprofil anliegende Terra-V-Stollen (keine eckigen Zähne!).
+ * Unterstützt trabantRim (13"-Stahlfelge mit 12 Ovalschlitzen & Chrom-Radkappe),
+ * kartRim (breite 11x6.00-5 Regen-Kartreifen & goldene 6-Loch-Tiefbettfelge) sowie
+ * chevron (66"-Terra-Tires mit 44 V-Stollen, weißer Flankenbeschriftung & 20-Schrauben-Beadlock).
  */
 export function makeCarWheel(name, x, y, z, radius, width, {
   rimColor = 0xd6dbe2,
   hubcap = true,
   chevron = false,
+  trabantRim = false,
+  kartRim = false,
+  sidewallText = '',
   lugs = 4,
   spokes = 0,
   beadlock = false
@@ -456,39 +567,83 @@ export function makeCarWheel(name, x, y, z, radius, width, {
   g.position.set(x, y, z);
 
   const tireM = stdMat(0x16181c, 0.88, 0.04);
+  const grooveM = stdMat(0x0d0f12, 0.94, 0.02);
   const sidewallM = stdMat(0x21252c, 0.8, 0.05);
   const rimM = stdMat(rimColor, 0.22, 0.82);
-  const chromeM = stdMat(0xe8eef6, 0.09, 0.96);
-  const darkM = stdMat(0x22262f, 0.55, 0.52);
+  const chromeM = stdMat(0xe8eef6, 0.08, 0.97);
+  const darkM = stdMat(0x1f232b, 0.55, 0.52);
   const outSign = z >= 0 ? 1 : -1;
 
-  const rBase = chevron ? radius - 0.022 : radius;
-  const rIn = radius * (chevron ? 0.46 : 0.57);
+  const rBase = chevron ? radius - 0.024 : radius;
+  const rIn = radius * (chevron ? 0.45 : kartRim ? 0.54 : 0.57);
   const hw = width * 0.5;
   const pts = [
     new THREE.Vector2(rIn, -hw * 0.78),
-    new THREE.Vector2(rIn + (rBase - rIn) * 0.35, -hw * 0.96),
-    new THREE.Vector2(rBase * 0.93, -hw),
-    new THREE.Vector2(rBase * 0.99, -hw * 0.82),
-    new THREE.Vector2(rBase, -hw * 0.36),
-    new THREE.Vector2(rBase, hw * 0.36),
-    new THREE.Vector2(rBase * 0.99, hw * 0.82),
-    new THREE.Vector2(rBase * 0.93, hw),
-    new THREE.Vector2(rIn + (rBase - rIn) * 0.35, hw * 0.96),
+    new THREE.Vector2(rIn + (rBase - rIn) * 0.36, -hw * 0.96),
+    new THREE.Vector2(rBase * 0.92, -hw),
+    new THREE.Vector2(rBase * 0.985, -hw * 0.84),
+    new THREE.Vector2(rBase, -hw * 0.38),
+    new THREE.Vector2(rBase, hw * 0.38),
+    new THREE.Vector2(rBase * 0.985, hw * 0.84),
+    new THREE.Vector2(rBase * 0.92, hw),
+    new THREE.Vector2(rIn + (rBase - rIn) * 0.36, hw * 0.96),
     new THREE.Vector2(rIn, hw * 0.78)
   ];
-  const tireGeo = new THREE.LatheGeometry(pts, 36);
+  const tireGeo = new THREE.LatheGeometry(pts, 40);
   tireGeo.rotateX(Math.PI / 2);
   g.add(new THREE.Mesh(tireGeo, tireM));
 
-  const sw = new THREE.Mesh(new THREE.TorusGeometry((rIn + rBase) * 0.5, 0.008, 8, 32), sidewallM);
+  // Profilrillen für Straßen- & Kartreifen
+  if (!chevron) {
+    const grooveCount = kartRim ? 3 : 2;
+    for (let gi = 0; gi < grooveCount; gi++) {
+      const gz = ((gi + 0.5) / grooveCount - 0.5) * width * 0.58;
+      const gr = new THREE.Mesh(new THREE.TorusGeometry(rBase - 0.002, 0.0045, 6, 36), grooveM);
+      gr.position.z = gz;
+      g.add(gr);
+    }
+  }
+
+  const sw = new THREE.Mesh(new THREE.TorusGeometry((rIn + rBase) * 0.5, 0.008, 8, 36), sidewallM);
   sw.position.z = outSign * (hw * 0.94);
   g.add(sw);
 
+  // Weiße Flankenbeschriftung (z. B. Monstertruck "TERRA FORCE 66x43-25")
+  if (sidewallText) {
+    const swMat = makeGraphicsCanvasMat(512, 512, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const cx = w / 2, cy = h / 2;
+      ctx.save();
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const drawArcText = (str, startA, rad) => {
+        const step = 0.095;
+        const a0 = startA - ((str.length - 1) * step) / 2;
+        for (let i = 0; i < str.length; i++) {
+          const a = a0 + i * step;
+          ctx.save();
+          ctx.translate(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+          ctx.rotate(a + Math.PI / 2);
+          ctx.fillText(str[i], 0, 0);
+          ctx.restore();
+        }
+      };
+      drawArcText(sidewallText, -Math.PI / 2, 178);
+      drawArcText(sidewallText, Math.PI / 2, 178);
+      ctx.restore();
+    }, { transparent: true, roughness: 0.75, metalness: 0.05, side: THREE.DoubleSide });
+    const swRing = new THREE.Mesh(new THREE.RingGeometry(rIn * 1.05, rBase * 0.94, 40), swMat);
+    swRing.position.z = outSign * (hw * 0.985);
+    if (outSign < 0) swRing.rotation.y = Math.PI;
+    g.add(swRing);
+  }
+
   if (chevron) {
-    // Sanft gerundete V-Chevron-Stollen, die bündig in der Tangential-Axial-Ebene um die Reifenkrone laufen
-    const nLugs = 18;
-    const lugGeo = new THREE.CylinderGeometry(0.024, 0.024, width * 0.46, 8);
+    // 22 Paare = 44 tiefe, bündig um die Schulter laufende Tractor-Chevron-V-Stollen
+    const nLugs = 22;
+    const lugGeo = new THREE.CylinderGeometry(0.025, 0.028, width * 0.48, 8);
     const rLug = rBase - 0.004;
     const radial = new THREE.Vector3();
     const tangent = new THREE.Vector3();
@@ -499,10 +654,10 @@ export function makeCarWheel(name, x, y, z, radius, width, {
       const a = (i / nLugs) * Math.PI * 2;
       for (const side of [-1, 1]) {
         const lug = new THREE.Mesh(lugGeo, tireM);
-        const aOff = a + side * 0.055;
+        const aOff = a + side * 0.05;
         const ca = Math.cos(aOff);
         const sa = Math.sin(aOff);
-        const ang = side * 0.42;
+        const ang = side * 0.46;
         radial.set(ca, sa, 0);
         tangent.set(-sa, ca, 0);
         lugDir.set(tangent.x * Math.sin(ang), tangent.y * Math.sin(ang), Math.cos(ang));
@@ -515,59 +670,102 @@ export function makeCarWheel(name, x, y, z, radius, width, {
     }
   }
 
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rIn + 0.012, rIn + 0.012, width * 0.82, 28, 1, true).rotateX(Math.PI / 2), rimM);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rIn + 0.012, rIn + 0.012, width * 0.84, 32, 1, true).rotateX(Math.PI / 2), rimM);
   g.add(barrel);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(rIn + 0.008, 0.012, 10, 32), chromeM);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(rIn + 0.008, 0.012, 10, 36), chromeM);
   lip.position.z = outSign * (hw * 0.8);
   g.add(lip);
 
-  const dish = new THREE.Mesh(new THREE.CylinderGeometry(rIn * 0.94, rIn * 0.88, width * 0.16, 26).rotateX(Math.PI / 2), rimM);
-  dish.position.z = outSign * (hw * 0.28);
+  const dish = new THREE.Mesh(new THREE.CylinderGeometry(rIn * 0.94, rIn * 0.88, width * 0.16, 30).rotateX(Math.PI / 2), rimM);
+  dish.position.z = outSign * (hw * (kartRim ? 0.14 : 0.28));
   g.add(dish);
 
-  if (spokes > 0) {
-    for (let i = 0; i < spokes; i++) {
-      const a = (i / spokes) * Math.PI * 2;
-      const sp = new THREE.Mesh(new THREE.BoxGeometry(rIn * 0.78, rIn * 0.16, 0.028), rimM);
-      sp.position.set(Math.cos(a) * rIn * 0.48, Math.sin(a) * rIn * 0.48, outSign * hw * 0.56);
-      sp.rotation.z = a;
-      g.add(sp);
-    }
-  }
-
-  if (beadlock) {
-    const bl = new THREE.Mesh(new THREE.TorusGeometry(rIn * 0.95, 0.017, 8, 28), darkM);
-    bl.position.z = outSign * (hw * 0.84);
-    g.add(bl);
+  if (trabantRim) {
+    // Authentische 13"-Trabant-Stahlfelge: 12 dunkle Oval-Kühlschlitze + gewölbte Chrom-Radkappe
+    const rimFace = new THREE.Mesh(new THREE.CylinderGeometry(rIn * 0.92, rIn * 0.92, 0.018, 32).rotateX(Math.PI / 2), rimM);
+    rimFace.position.z = outSign * (hw * 0.46);
+    g.add(rimFace);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.02, 6).rotateX(Math.PI / 2), chromeM);
-      b.position.set(Math.cos(a) * rIn * 0.95, Math.sin(a) * rIn * 0.95, outSign * (hw * 0.87));
-      g.add(b);
-    }
-  }
-
-  if (hubcap) {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(rIn * 0.56, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.44), chromeM);
-    cap.rotation.x = outSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-    cap.position.z = outSign * (hw * 0.44);
-    g.add(cap);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.015, 0.02), darkM);
-      slot.position.set(Math.cos(a) * rIn * 0.74, Math.sin(a) * rIn * 0.74, outSign * (hw * 0.37));
+      const slot = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.022, 10).rotateX(Math.PI / 2), darkM);
+      slot.scale.set(1.45, 0.72, 1);
+      slot.position.set(Math.cos(a) * rIn * 0.74, Math.sin(a) * rIn * 0.74, outSign * (hw * 0.48));
       slot.rotation.z = a;
       g.add(slot);
     }
+    const capRing = new THREE.Mesh(new THREE.TorusGeometry(rIn * 0.52, 0.008, 8, 28), chromeM);
+    capRing.position.z = outSign * (hw * 0.56);
+    g.add(capRing);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(rIn * 0.54, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46), chromeM);
+    cap.rotation.x = outSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+    cap.position.z = outSign * (hw * 0.48);
+    g.add(cap);
+  } else if (kartRim) {
+    // Tiefbett-Gold-Kartfelge mit 6 CNC-Ausschnitten & zentraler Achsmutter
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(rIn * 0.74, rIn * 0.16, 0.018), rimM);
+      sp.position.set(Math.cos(a) * rIn * 0.46, Math.sin(a) * rIn * 0.46, outSign * hw * 0.24);
+      sp.rotation.z = a;
+      g.add(sp);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.016, 6).rotateX(Math.PI / 2), chromeM);
+      b.position.set(Math.cos(a + 0.52) * rIn * 0.8, Math.sin(a + 0.52) * rIn * 0.8, outSign * hw * 0.68);
+      g.add(b);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(rIn * 0.28, rIn * 0.3, width * 0.36, 16).rotateX(Math.PI / 2), darkM);
+    hub.position.z = outSign * hw * 0.32;
+    g.add(hub);
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(rIn * 0.15, rIn * 0.15, 0.02, 6).rotateX(Math.PI / 2), chromeM);
+    nut.position.z = outSign * hw * 0.52;
+    g.add(nut);
   } else {
-    const centerHub = new THREE.Mesh(new THREE.CylinderGeometry(rIn * 0.25, rIn * 0.28, width * 0.45, 16).rotateX(Math.PI / 2), darkM);
-    centerHub.position.z = outSign * (hw * 0.42);
-    g.add(centerHub);
-    for (let i = 0; i < lugs; i++) {
-      const a = (i / lugs) * Math.PI * 2;
-      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.025, 6).rotateX(Math.PI / 2), chromeM);
-      nut.position.set(Math.cos(a) * rIn * 0.42, Math.sin(a) * rIn * 0.42, outSign * (hw * 0.58));
-      g.add(nut);
+    if (spokes > 0) {
+      for (let i = 0; i < spokes; i++) {
+        const a = (i / spokes) * Math.PI * 2;
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(rIn * 0.78, rIn * 0.16, 0.028), rimM);
+        sp.position.set(Math.cos(a) * rIn * 0.48, Math.sin(a) * rIn * 0.48, outSign * hw * 0.56);
+        sp.rotation.z = a;
+        g.add(sp);
+      }
+    }
+
+    if (beadlock) {
+      const bl = new THREE.Mesh(new THREE.TorusGeometry(rIn * 0.95, 0.019, 10, 32), darkM);
+      bl.position.z = outSign * (hw * 0.84);
+      g.add(bl);
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.022, 6).rotateX(Math.PI / 2), chromeM);
+        b.position.set(Math.cos(a) * rIn * 0.95, Math.sin(a) * rIn * 0.95, outSign * (hw * 0.87));
+        g.add(b);
+      }
+    }
+
+    if (hubcap) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(rIn * 0.56, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.44), chromeM);
+      cap.rotation.x = outSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      cap.position.z = outSign * (hw * 0.44);
+      g.add(cap);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.015, 0.02), darkM);
+        slot.position.set(Math.cos(a) * rIn * 0.74, Math.sin(a) * rIn * 0.74, outSign * (hw * 0.37));
+        slot.rotation.z = a;
+        g.add(slot);
+      }
+    } else {
+      const centerHub = new THREE.Mesh(new THREE.CylinderGeometry(rIn * 0.28, rIn * 0.32, width * 0.48, 18).rotateX(Math.PI / 2), darkM);
+      centerHub.position.z = outSign * (hw * 0.42);
+      g.add(centerHub);
+      const capRing = new THREE.Mesh(new THREE.TorusGeometry(rIn * 0.29, 0.012, 8, 20), chromeM);
+      capRing.position.z = outSign * (hw * 0.65);
+      g.add(capRing);
+      for (let i = 0; i < lugs; i++) {
+        const a = (i / lugs) * Math.PI * 2;
+        const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.025, 6).rotateX(Math.PI / 2), chromeM);
+        nut.position.set(Math.cos(a) * rIn * 0.44, Math.sin(a) * rIn * 0.44, outSign * (hw * 0.56));
+        g.add(nut);
+      }
     }
   }
 
@@ -580,8 +778,10 @@ export function makeSpokedWheel(name, x, y, z, radius = 0.29, tireHalfW = 0.038)
   g.position.set(x, y, z);
 
   const tireM = stdMat(0x16181c, 0.88, 0.04);
-  const chromeM = stdMat(0xe8eef6, 0.09, 0.96);
-  const aluM = stdMat(0xb0b8c4, 0.32, 0.84);
+  const grooveM = stdMat(0x0d0f12, 0.94, 0.02);
+  const chromeM = stdMat(0xe8eef6, 0.08, 0.97);
+  const aluM = stdMat(0xb8c0cc, 0.3, 0.85);
+  const darkAluM = stdMat(0x7c8490, 0.42, 0.75);
 
   const rRim = radius - 0.066;
   const pts = [
@@ -593,25 +793,45 @@ export function makeSpokedWheel(name, x, y, z, radius = 0.29, tireHalfW = 0.038)
     new THREE.Vector2(rRim + 0.025, tireHalfW),
     new THREE.Vector2(rRim, tireHalfW * 0.76)
   ];
-  const tireGeo = new THREE.LatheGeometry(pts, 36);
+  const tireGeo = new THREE.LatheGeometry(pts, 40);
   tireGeo.rotateX(Math.PI / 2);
   g.add(new THREE.Mesh(tireGeo, tireM));
 
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(rRim - 0.004, 0.015, 12, 36), chromeM));
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.082, 24).rotateX(Math.PI / 2), aluM));
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.098, 20).rotateX(Math.PI / 2), aluM));
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.14, 12).rotateX(Math.PI / 2), chromeM));
+  // Heidenau-Längsrillen im Motorradreifen
+  for (const gz of [-tireHalfW * 0.34, tireHalfW * 0.34]) {
+    const gr = new THREE.Mesh(new THREE.TorusGeometry(radius - 0.005, 0.003, 6, 36), grooveM);
+    gr.position.z = gz;
+    g.add(gr);
+  }
 
+  // Chrom-Tiefbettfelge + Ventil
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(rRim - 0.004, 0.0155, 12, 40), chromeM));
+  const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.022, 8), darkAluM);
+  valve.position.set(0, rRim - 0.024, 0);
+  g.add(valve);
+
+  // Verrippte Simson-Aluminium-Bremstrommel (Radnabe)
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.084, 24).rotateX(Math.PI / 2), aluM));
+  for (let ri = -2; ri <= 2; ri++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.069, 0.0035, 6, 24), darkAluM);
+    rib.position.z = ri * 0.013;
+    g.add(rib);
+  }
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.102, 22).rotateX(Math.PI / 2), aluM));
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.145, 12).rotateX(Math.PI / 2), chromeM));
+
+  // 32 exakt von Nabenflansch zu Felgenmitte gespannte Kreuzspeichen
   const UP = new THREE.Vector3(0, 1, 0);
   const rimInnerR = rRim - 0.008;
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
     const side = i % 2 === 0 ? 1 : -1;
-    const p0 = new THREE.Vector3(Math.cos(a) * 0.056, Math.sin(a) * 0.056, side * 0.022);
-    const p1 = new THREE.Vector3(Math.cos(a + side * 0.18) * rimInnerR, Math.sin(a + side * 0.18) * rimInnerR, 0);
+    const cross = ((i >> 1) % 2 === 0 ? 1 : -1) * 0.22;
+    const p0 = new THREE.Vector3(Math.cos(a) * 0.058, Math.sin(a) * 0.058, side * 0.024);
+    const p1 = new THREE.Vector3(Math.cos(a + cross) * rimInnerR, Math.sin(a + cross) * rimInnerR, 0);
     const dir = p1.clone().sub(p0);
     const len = dir.length();
-    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, len, 5), chromeM);
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, len, 5), chromeM);
     sp.position.copy(p0).add(p1).multiplyScalar(0.5);
     sp.quaternion.setFromUnitVectors(UP, dir.normalize());
     g.add(sp);

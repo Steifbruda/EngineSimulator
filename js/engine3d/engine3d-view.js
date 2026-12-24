@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224ai';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224aj';
 import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224ag';
 import { createMaterials, disposeObjectTree } from './materials.js?v=20261224ac';
 import {

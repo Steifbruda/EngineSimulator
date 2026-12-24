@@ -383,7 +383,7 @@ function buildSimsonSchwalbe() {
   panzerGeo.translate(0, 0, -0.17);
   addMesh(body, panzerGeo, paintM);
 
-  // Sitzbank + Gepäckträger + Lenkergriffe (Elfenbein) + Chrom-Auspuff
+  // Sitzbank + Gepäckträger + Lenkergriffe (Elfenbein) + Ochsenaugen-Blinker + Rückspiegel + Chrom-Auspuff
   const seatGeo = new THREE.ExtrudeGeometry(
     new THREE.Shape().moveTo(-0.26, -0.04).lineTo(0.28, -0.04).quadraticCurveTo(0.32, 0.04, 0.25, 0.08).lineTo(-0.22, 0.07).closePath(),
     { depth: 0.22, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.018, bevelSegments: 3 }
@@ -392,6 +392,13 @@ function buildSimsonSchwalbe() {
   addMesh(body, seatGeo, seatM, 0.34, 0.73, 0);
   addTube(body, [[0.62, 0.71, -0.09], [0.85, 0.68, -0.08], [0.85, 0.68, 0.08], [0.62, 0.71, 0.09]], 0.008, chromeM);
   addMesh(body, new THREE.CylinderGeometry(0.014, 0.014, 0.64, 12).rotateX(Math.PI / 2), creamM, -0.35, 0.9, 0);
+  // Ikonische Schwalbe-Ochsenaugen-Blinker an den Lenkerenden + Spiegel
+  const blinkerM = mat(0xf59e0b, 0.25, 0.1);
+  for (const s of [-1, 1]) {
+    addMesh(body, new THREE.CylinderGeometry(0.02, 0.02, 0.04, 12).rotateX(Math.PI / 2), blinkerM, -0.35, 0.9, s * 0.34);
+  }
+  addTube(body, [[-0.36, 0.91, 0.22], [-0.37, 1.05, 0.28]], 0.004, chromeM);
+  addMesh(body, new THREE.CylinderGeometry(0.044, 0.044, 0.012, 16).rotateZ(Math.PI / 2), chromeM, -0.37, 1.07, 0.29);
   addMesh(body, new THREE.TorusGeometry(0.072, 0.009, 8, 20).rotateY(Math.PI / 2), chromeM, -0.6, 0.82, 0);
 
   // Auspuff links (bei KR51/1) bzw. rechts (KR51/2)
@@ -594,9 +601,19 @@ function buildBierkastenMoped() {
   addTube(body, [[-0.56, 0.16, -0.34], [-0.56, 0.16, 0.34]], 0.016, frameM);
   addTube(body, [[0.525, 0.17, -0.38], [0.525, 0.17, 0.38]], 0.02, chromeM);
 
-  // Detaillierter Bierkasten mit Griffmulden + 12 sichtbaren Bierflaschen vorne!
+  // Detaillierter Bierkasten mit Griffmulden, Seitenrippen + 8 sichtbaren Bierflaschen & Pedalen!
+  const crateDarkM = mat(0x14532d, 0.6, 0.06);
   addMesh(body, new THREE.BoxGeometry(0.56, 0.32, 0.42), crateM, 0.06, 0.36, 0);
   addMesh(body, new THREE.BoxGeometry(0.58, 0.035, 0.44), crateM, 0.06, 0.51, 0);
+  addMesh(body, new THREE.BoxGeometry(0.58, 0.035, 0.44), crateM, 0.06, 0.21, 0);
+  for (const s of [-1, 1]) {
+    addMesh(body, new THREE.BoxGeometry(0.14, 0.055, 0.02), crateDarkM, 0.06, 0.44, s * 0.212);
+    for (let r = -2; r <= 2; r++) {
+      addMesh(body, new THREE.BoxGeometry(0.016, 0.28, 0.025), crateDarkM, 0.06 + r * 0.11, 0.36, s * 0.21);
+    }
+    // Fußrasten / Pedale vorne
+    addMesh(body, new THREE.BoxGeometry(0.05, 0.09, 0.035), chromeM, -0.46, 0.23, s * 0.24, 0, 0, -0.35);
+  }
   addMesh(body, new THREE.BoxGeometry(0.32, 0.06, 0.38), seatM, 0.18, 0.55, 0);
   for (let ix = 0; ix < 2; ix++) {
     for (let iz = 0; iz < 4; iz++) {
@@ -689,10 +706,16 @@ function buildMonstertruck() {
   truckGeo.translate(0, 0, -0.88);
   addMesh(body, truckGeo, paintM);
 
-  // Scheiben (Front-, Heck- & Seitenscheiben sauber aus der Kabine hervorgehoben) + Kühlergrill + Rammschutz + Überrollbügel + Stacks!
+  // Scheiben (Front-, Heck- & Seitenscheiben + Rückspiegel + Radlaufverbreiterungen) + Kühlergrill + Stacks!
   const cabGlassM = mat(0x1e293b, 0.08, 0.35, { transparent: true, opacity: 0.78 });
   addMesh(body, new THREE.BoxGeometry(1.18, 0.44, 1.91), cabGlassM, -0.08, 1.97, 0);
   addMesh(body, new THREE.BoxGeometry(1.48, 0.42, 1.56), cabGlassM, -0.14, 1.96, 0, 0, 0, -0.04);
+  for (const s of [-1, 1]) {
+    addMesh(body, new THREE.BoxGeometry(0.08, 0.16, 0.14), chromeM, -0.78, 1.84, s * 1.02);
+    // Schwarze Offroad-Kotflügelverbreiterungen (Fender Flares)
+    addMesh(body, new THREE.BoxGeometry(0.95, 0.14, 0.16), frameM, -1.425, 1.24, s * 0.96);
+    addMesh(body, new THREE.BoxGeometry(0.95, 0.14, 0.16), frameM, 1.425, 1.24, s * 0.96);
+  }
   // Ladefläche (dunkle Innenwanne)
   addMesh(body, new THREE.BoxGeometry(1.42, 0.08, 1.62), frameM, 1.42, 1.67, 0);
   addMesh(body, new THREE.BoxGeometry(0.08, 0.34, 1.56), frameM, -2.18, 1.4, 0);

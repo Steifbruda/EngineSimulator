@@ -200,16 +200,22 @@
         egtC: Math.round(physics.exhaustTempC),
         throttlePct: Math.round(physics.effectiveThrottle * 100)
       };
+      const effectiveSubsystem =
+        code === 'P0524' && physics.damageEnabled && physics.health && physics.health.block < 50
+          ? 'block'
+          : def.subsystem;
       if (existing) {
         if (existing.status !== 'Aktiv') {
           existing.count += 1;
         }
         existing.status = 'Aktiv';
+        existing.subsystem = effectiveSubsystem;
         existing.lastSeen = new Date().toLocaleTimeString('de-DE');
         existing.freezeFrame = freeze;
       } else {
         this.dtcs.set(code, {
           ...def,
+          subsystem: effectiveSubsystem,
           status: 'Aktiv',
           count: 1,
           lastSeen: new Date().toLocaleTimeString('de-DE'),
@@ -570,8 +576,18 @@
         const card = document.createElement('div');
         card.className = `obd-dtc-card ${d.severity}`;
         const f = d.freezeFrame;
-        const subHealth = this.physics.health[d.subsystem] ?? 100;
+        const repairSubsystem =
+          d.code === 'P0524'
+            ? this.physics.damageEnabled && this.physics.health.block < 50
+              ? 'block'
+              : 'cooling'
+            : d.subsystem;
+        const subHealth = this.physics.health[repairSubsystem] ?? 100;
         const needsRepair = this.physics.damageEnabled && subHealth < 98;
+        const repairLabel =
+          d.code === 'P0524' && repairSubsystem === 'block'
+            ? `🔧 Block reparieren (${Math.round(subHealth)}%)`
+            : `🔧 Reparieren (${Math.round(subHealth)}%)`;
         card.innerHTML = `
           <div class="obd-dtc-top">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -580,7 +596,7 @@
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="badge">${d.status} (${d.count}×)</span>
-              ${needsRepair ? `<button class="btn btn-accent btn-sm" data-repair="${d.subsystem}">🔧 Reparieren (${Math.round(subHealth)}%)</button>` : ''}
+              ${needsRepair ? `<button class="btn btn-accent btn-sm" data-repair="${repairSubsystem}">${repairLabel}</button>` : ''}
             </div>
           </div>
           <div style="font-size:11px;color:#cbd5e1;"><strong>Ursache:</strong> ${d.cause}</div>

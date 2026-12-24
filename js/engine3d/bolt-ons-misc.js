@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, basis, lathe, cyl, hex,
   torus, box, roundBox, Assembly, addTag, optName, obstacles, overlapVolume, radiatorCore, fan, clamp
-} from './bolt-on-core.js?v=20261224as';
+} from './bolt-on-core.js?v=20261224at';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -24,11 +24,13 @@ function ewp(asm, at, dir, k) {
 
 function hose(asm, a, b, r, mat, bulge = 0) {
   const d = b.clone().sub(a);
+  const lead = Math.min(0.028, Math.max(0.006, Math.abs(d.x) * 0.22)) * (Math.sign(d.x) || 1);
+  const clampOff = Math.min(0.012, Math.abs(lead) * 0.6) * Math.sign(lead);
   const m1 = a.clone().addScaledVector(d, 0.3).add(V(0, 0, bulge));
   const m2 = a.clone().addScaledVector(d, 0.7).add(V(0, 0, bulge));
-  asm.tube([a, a.clone().add(V(0.035, 0, 0)), m1, m2, b.clone().add(V(-0.03, 0, 0)), b], r, mat, 12);
-  clamp(asm, a.clone().add(V(0.012, 0, 0)), X, r);
-  clamp(asm, b.clone().add(V(-0.012, 0, 0)), X, r);
+  asm.tube([a, a.clone().add(V(lead, 0, 0)), m1, m2, b.clone().add(V(-lead, 0, 0)), b], r, mat, 12);
+  clamp(asm, a.clone().add(V(clampOff, 0, 0)), X, r);
+  clamp(asm, b.clone().add(V(-clampOff, 0, 0)), X, r);
 }
 
 function carRadiator(model, option) {
@@ -277,7 +279,8 @@ function dieselPump(model, option) {
       const target = sorted[i];
       if (target) lines.tube([at.clone().add(V(0, 0, 0.014 * k)), at.clone().add(V(0, 0, 0.06 * k)), target.clone().lerp(at, 0.4).add(V(0, 0, 0.09 * k)), target.clone().add(V(0, 0, 0.03))], 0.0028, 'stahl', 8);
     }
-    addTag(asm, 'P7100', base.clone().add(V(len / 2, -side * 0.0351 * k, 0)), V(0, -side, 0), UP, 0.06 * k);
+    const outSign = Math.sign(base.y - fr.crankY) || side;
+    addTag(asm, 'P7100', base.clone().add(V(len / 2, outSign * 0.0351 * k, 0)), V(0, outSign, 0), UP, 0.06 * k);
     hide.push(/^(common_rail|injection_line)(_\d+)*$/);
     return { meshes: [...asm.meshes(), ...lines.meshes()], hide: (id) => hide.some((re) => re.test(id)) };
   }

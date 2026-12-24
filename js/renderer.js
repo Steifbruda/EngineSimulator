@@ -1034,21 +1034,22 @@
         }
       }
 
-      // 8. Downpipe -> Catalytic Converter -> Muffler -> Tailpipe
+      // 8. Downpipe -> Catalytic Converter -> Muffler -> Tailpipe (or 2T Stinger -> 2T Silencer)
+      const isTwoStroke = Boolean(physics.preset.isTwoStroke);
       const exhEndX = Math.min(w - 18, downpipeStartX + 36);
       const exhMidY = Math.min(h - 42, Math.max(downpipeStartY + 34, crankY - 6));
       const exhEndY = exhMidY + 10;
 
       ctx.strokeStyle = glow > 0.1 ? headerColor : '#64748b';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = isTwoStroke ? 4 : 6;
       ctx.beginPath();
       ctx.moveTo(downpipeStartX, downpipeStartY);
       ctx.lineTo(downpipeStartX + 10, exhMidY);
       ctx.lineTo(exhEndX, exhEndY);
       ctx.stroke();
 
-      // Catalytic Converter honeycomb cutaway (unless catless)
-      if (parts.downpipe !== 'dp_catless') {
+      // Catalytic Converter honeycomb cutaway (4-stroke only, unless catless — fixes #140)
+      if (!isTwoStroke && parts.downpipe !== 'dp_catless') {
         const catW = parts.downpipe === 'dp_stock' ? 14 : 10;
         const catX = downpipeStartX + 3;
         const catY = (downpipeStartY + exhMidY) * 0.5 - 8;
@@ -1070,10 +1071,73 @@
         }
       }
 
-      // Muffler canister cutaway (Endschalldämpfer)
+      // Silencer / Muffler canister cutaway (2-Stroke ESD vs 4-Stroke Muffler — fixes #140)
       const mufX = exhEndX - 24;
       const mufY = exhEndY - 5;
-      if (parts.muffler === 'muf_titanium' || parts.muffler === 'muf_hoodstack') {
+      if (isTwoStroke) {
+        const silId = parts.twoStrokeSilencer || '2t_esd_stock';
+        if (silId === '2t_esd_shorty') {
+          // Shorty Titanium GP-Stinger with rainbow heat-tint & TIG welds
+          const tiGrad = ctx.createLinearGradient(exhEndX - 15, exhEndY, exhEndX + 4, exhEndY);
+          tiGrad.addColorStop(0, '#94a3b8');
+          tiGrad.addColorStop(0.5, '#a855f7');
+          tiGrad.addColorStop(1, '#38bdf8');
+          ctx.strokeStyle = tiGrad;
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(exhEndX - 15, exhEndY);
+          ctx.lineTo(exhEndX + 3, exhEndY);
+          ctx.stroke();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1;
+          for (let wx = exhEndX - 11; wx < exhEndX; wx += 4.5) {
+            ctx.beginPath();
+            ctx.moveTo(wx, exhEndY - 3);
+            ctx.lineTo(wx + 1, exhEndY + 3);
+            ctx.stroke();
+          }
+        } else {
+          const isCarbon = silId === '2t_esd_carbon';
+          const isAlu = silId === '2t_esd_alu';
+          const silW = isCarbon ? 18 : isAlu ? 21 : 23;
+          const silH = isCarbon ? 11 : isAlu ? 12 : 14;
+          const silLeft = exhEndX - silW - 1;
+          const silTop = exhEndY - silH / 2;
+          ctx.fillStyle = isCarbon ? '#111827' : isAlu ? '#64748b' : '#1e293b';
+          ctx.strokeStyle = isCarbon ? '#cbd5e1' : isAlu ? '#e2e8f0' : '#94a3b8';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(silLeft, silTop, silW, silH, 3);
+          ctx.fill();
+          ctx.stroke();
+
+          if (isCarbon) {
+            // Subtle diagonal carbon-fiber weave pattern
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 0.8;
+            for (let cxLine = silLeft + 3; cxLine < silLeft + silW - 2; cxLine += 4) {
+              ctx.beginPath();
+              ctx.moveTo(cxLine, silTop + 1);
+              ctx.lineTo(cxLine + 2.5, silTop + silH - 1);
+              ctx.stroke();
+            }
+          } else if (isAlu) {
+            // Sport band on Alu ESD
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(silLeft + 5, silTop + 1, 3, silH - 2);
+          }
+
+          // Perforated 2T stinger core pipe
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(silLeft + 2, exhEndY);
+          ctx.lineTo(silLeft + silW - 2, exhEndY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      } else if (parts.muffler === 'muf_titanium' || parts.muffler === 'muf_hoodstack') {
         // Pie-cut TIG titanium straight pipe with rainbow heat-tint tip
         const tiGrad = ctx.createLinearGradient(exhEndX - 18, exhEndY, exhEndX + 4, exhEndY);
         tiGrad.addColorStop(0, '#94a3b8');

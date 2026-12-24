@@ -322,9 +322,10 @@ export function planTuning(id, parts, stock) {
   const shownType = kitCooler ? 'fmic_street' : stock.intercooler;
   const wantsCooler = parts.intercooler !== 'none' && (boosted || changed('intercooler'));
   if (showsCooler && !wantsCooler) {
-    if (boosted) addBoltOn('intercooler', 'none', { ctx: { boosted } });
+    const hasStockCooler = kitCooler || stock.turboCharger !== 'tc_none';
+    if (boosted && hasStockCooler) addBoltOn('intercooler', 'none', { ctx: { boosted } });
     else {
-      plan.hide.push('intercooler');
+      if (hasStockCooler) plan.hide.push('intercooler');
       handled.add('intercooler');
     }
   } else if (wantsCooler && (!showsCooler || parts.intercooler !== shownType)) {
@@ -352,11 +353,13 @@ export function planTuning(id, parts, stock) {
     }
   }
 
+  const valleyBlower = id === 'v8-62-supercharged' && blower && !turbo && !CENTRIFUGAL.includes(parts.superCharger);
   if (changed('airFilter') && !handled.has('airFilter')) {
     if (parts.airFilter === 'itb') {
       if (boosted) {
-        // Unter Ladedruck sitzen die Trichter in einem Druckplenum; ohne Umbausatz werden die Drosseln nachgebaut
-        if (!stockItb) useKit('itb');
+        // Unter Ladedruck sitzen die Trichter in einem Druckplenum; ohne Umbausatz werden die Drosseln nachgebaut.
+        // Sitzt ein Kompressor fest im V-Tal (v8-62-supercharged), würde itb.glb mitten durch den Lader schneiden.
+        if (!stockItb && !valleyBlower) useKit('itb');
         addBoltOn('airFilter', 'itb', { builder: 'itbPlenum' });
       } else if (itb || (!openStacks && (stockItb || useKit('itb')))) need('airFilter', true);
       // Vergaser mit offenen Trichtern entsprechen schon Einzeldrosseln
@@ -459,7 +462,7 @@ const FOCUS = {
   turboCharger: [/^turbine_housing/, /^exhaust_manifold/],
   superCharger: [/^supercharger_housing/, /^supercharger_/, /^intake_manifold/],
   carbSystem: [/^carb_(body|main_body)/, /^carb_proc/, /^efi_throttle/, /^carburetor_body/, /^velocity_stack/],
-  airFilter: [/^filter_/, /^velocity_stack/, /^air_filter/],
+  airFilter: [/^filter_/, /^turbo_filter/, /^velocity_stack/, /^air_filter/],
   header: [/^exhaust_manifold/, /^exhaust_stubs/],
   intercooler: [/^intercooler/],
   wastegate: [/^wastegate_/, /^bov_/],

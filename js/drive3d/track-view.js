@@ -1,9 +1,9 @@
 // Sichtbare Teststrecke zur Mittellinie aus track.js + nachgeladene 3D-Rennstrecken-Assets
 import * as THREE from '../vendor/three/three.module.min.js';
-import { loadGlb } from '../engine3d/engine-models.js?v=20261224as';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224as';
-import { QUARTER_MILE_M } from './track.js?v=20261224as';
-import { TRACK_PROPS, buildInstancedPropGroup, buildTrackLayout } from './track-props.js?v=20261224as';
+import { loadGlb } from '../engine3d/engine-models.js?v=20261224at';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224at';
+import { QUARTER_MILE_M } from './track.js?v=20261224at';
+import { TRACK_PROPS, buildInstancedPropGroup, buildTrackLayout } from './track-props.js?v=20261224at';
 
 function canvasTexture(width, height, draw) {
   const c = document.createElement('canvas');

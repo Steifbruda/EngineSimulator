@@ -9,6 +9,10 @@
       this.physics = physics;
       this.callbacks = callbacks || {};
       this.draft = this._clonePreset(physics.preset);
+      this._summaryCacheSig = null;
+      this._summaryCachePs = null;
+      this._summaryDebounceTimer = null;
+      this._pendingSummarySig = null;
 
       this._bindElements();
       this._setupInlineNumberEditors();
@@ -47,6 +51,7 @@
           if (clamped < Number(rangeEl.min)) rangeEl.min = clamped;
           cfg.apply(clamped);
           this.syncUI();
+          inp.value = cfg.get();
         };
 
         inp.addEventListener('focus', () => inp.select());
@@ -152,22 +157,19 @@
       attach(this.valIdle, this.rngIdle, {
         unit: 'U/min',
         step: 10,
-        hardMin: 100,
+        hardMin: 400,
         hardMax: 10000,
         get: () => this.draft.idleRpm,
-        apply: (v) => { this.draft.idleRpm = Math.round(v); }
+        apply: (v) => { this._setIdleRpm(v); }
       });
 
       attach(this.valRedline, this.rngRedline, {
         unit: 'U/min',
         step: 50,
-        hardMin: 500,
+        hardMin: 1200,
         hardMax: 30000,
         get: () => this.draft.redlineRpm,
-        apply: (v) => {
-          this.draft.redlineRpm = Math.round(v);
-          this.draft.maxRpm = Math.round(v) + 600;
-        }
+        apply: (v) => { this._setRedlineRpm(v); }
       });
 
       attach(this.valTorque, this.rngTorque, {
@@ -491,11 +493,8 @@
         });
       };
 
-      bindSimpleRange(this.rngIdle, (v) => { this.draft.idleRpm = v; });
-      bindSimpleRange(this.rngRedline, (v) => {
-        this.draft.redlineRpm = v;
-        this.draft.maxRpm = v + 600;
-      });
+      bindSimpleRange(this.rngIdle, (v) => { this._setIdleRpm(v); });
+      bindSimpleRange(this.rngRedline, (v) => { this._setRedlineRpm(v); });
       bindSimpleRange(this.rngTorque, (v) => { this.draft.peakTorqueNm = v; });
       bindSimpleRange(this.rngTorquePeak, (v) => { this.draft.torquePeakRpm = v; });
       bindSimpleRange(this.rngCam, (v) => { this.draft.camOverlap = v / 100; });
@@ -556,6 +555,22 @@
       });
     }
 
+    _setIdleRpm(v) {
+      const d = this.draft;
+      d.redlineRpm = Math.max(1200, Math.round(d.redlineRpm || 1200));
+      d.maxRpm = Math.max(d.redlineRpm + 500, d.maxRpm || d.redlineRpm + 600);
+      const maxIdle = Math.max(400, d.redlineRpm - 400);
+      d.idleRpm = Math.max(400, Math.min(maxIdle, Math.round(v)));
+    }
+
+    _setRedlineRpm(v) {
+      const d = this.draft;
+      d.redlineRpm = Math.max(1200, Math.round(v));
+      d.maxRpm = d.redlineRpm + 600;
+      const maxIdle = Math.max(400, d.redlineRpm - 400);
+      d.idleRpm = Math.max(400, Math.min(maxIdle, Math.round(d.idleRpm || 400)));
+    }
+
     loadFromPreset(preset) {
       this.draft = this._clonePreset(preset);
       this.draft._uiArch = preset.category === 'W-Motor' ? 'w' : preset.type;
@@ -563,8 +578,10 @@
       if (!this.draft.bankIndices) {
         this.draft.bankIndices = new Array(this.draft.cylinders).fill(0);
       }
+      this._setRedlineRpm(this.draft.redlineRpm || 7000);
+      this._setIdleRpm(this.draft.idleRpm || 850);
       this.selCrankPattern.value = 'custom';
-      this.syncUI();
+      this.syncUI(true);
     }
 
     _scaleGeometryToDisplacement(targetCc) {
@@ -708,9 +725,9 @@
           : num(parsed.bankAngleDeg, defaultBankAngle, 5, 180);
       const rodLengthMm = num(parsed.rodLengthMm, Math.round(stroke * 1.65), Math.max(15, stroke * 0.6), 1000);
       const compressionRatio = num(parsed.compressionRatio, 10.5, 3.0, 40.0);
-      const idleRpm = Math.round(num(parsed.idleRpm, 850, 100, 10000));
-      const redlineRpm = Math.round(Math.max(idleRpm + 300, num(parsed.redlineRpm, 7000, 500, 30000)));
-      const maxRpm = Math.round(Math.max(redlineRpm + 400, num(parsed.maxRpm, redlineRpm + 500, 900, 32000)));
+      const redlineRpm = Math.round(num(parsed.redlineRpm, 7000, 1200, 30000));
+      const idleRpm = Math.round(Math.min(redlineRpm - 400, num(parsed.idleRpm, 850, 400, 10000)));
+      const maxRpm = Math.round(Math.max(redlineRpm + 400, num(parsed.maxRpm, redlineRpm + 500, 1600, 32000)));
       const flywheelInertia = num(parsed.flywheelInertia, 0.2, 0.005, 15.0);
       const defaultTorque = Math.max(10, Math.round(((Math.PI / 4) * bore * bore * stroke * cyls) / 10000));
       const peakTorqueNm = num(parsed.peakTorqueNm, defaultTorque, 1, 25000);
@@ -827,7 +844,7 @@
       if (idx !== -1) EngineSim.PRESETS.splice(idx, 1);
     }
 
-    syncUI() {
+    syncUI(immediateSummary = false) {
       const d = this.draft;
       if (document.activeElement !== this.inpName) this.inpName.value = d.name;
       this.selType.value = d._uiArch || d.type;
@@ -835,7 +852,7 @@
       this.selCycle.value = d.isTwoStroke ? '2' : '4';
       this.selCycle.disabled = d.type === 'rotary';
 
-      this.rngCylinders.max = Math.max(Number(this.rngCylinders.max), d.type === 'rotary' ? 6 : 16, d.cylinders);
+      this.rngCylinders.max = String(d.type === 'rotary' ? Math.max(6, d.cylinders) : Math.max(16, d.cylinders));
       this.rngCylinders.min = d.type === 'v' || d.type === 'boxer' ? 2 : d.type === 'radial' ? 3 : 1;
       this.rngCylinders.value = d.cylinders;
 
@@ -887,7 +904,7 @@
 
       this._renderFiringGrid();
       this._renderCrankDiagram();
-      this._renderSummary(dispL, dispCc);
+      this._renderSummary(dispL, dispCc, immediateSummary);
       if (this.callbacks && typeof this.callbacks.onDraftChanged === 'function') {
         this.callbacks.onDraftChanged(this._clonePreset(this.draft));
       }
@@ -994,17 +1011,56 @@
       ctx.restore();
     }
 
-    _renderSummary(dispL, dispCc) {
+    _getSummaryPhysicsSig(d) {
+      return [
+        d.id || '',
+        d.type,
+        Boolean(d.isTwoStroke),
+        d.cylinders,
+        Number(d.boreMm) || 0,
+        Number(d.strokeMm) || 0,
+        Number(d.rodLengthMm) || 0,
+        Number(d.compressionRatio) || 0,
+        Number(d.flywheelInertia) || 0,
+        Number(d.idleRpm) || 0,
+        Number(d.redlineRpm) || 0,
+        Number(d.peakTorqueNm) || 0,
+        Number(d.torquePeakRpm) || 0,
+        Number(d.camOverlap) || 0,
+        d.fuelType,
+        d.aspiration || 'na',
+        Number(d.maxBoostBar) || 0,
+        d.customRotaryLiters != null ? Number(d.customRotaryLiters) : '',
+        d.soundProfile ? Number(d.soundProfile.exhaustOpenness) || 0 : 0
+      ].join('|');
+    }
+
+    _computeSummaryPeakPs() {
       const d = this.draft;
-      // Estimate peak PS accurately via headless EnginePhysics Dyno sweep (fixes #11!)
+      // Estimate peak PS accurately via headless EnginePhysics Dyno sweep (fixes #11 & #139!)
       let estPs = 0;
       if (EngineSim.EnginePhysics) {
         try {
           const built = this.buildPresetCopy();
-          // Preserve stock reference when previewing an existing non-custom preset template
-          const orig = EngineSim.PRESETS.find((x) => x.id === this.draft.id);
-          if (orig && !orig.isCustom && Math.abs((orig.compressionRatio || 10) - (this.draft.compressionRatio || 10)) < 0.05) {
+          // Preserve stock reference & ID when previewing an unmodified non-custom preset template
+          const orig = EngineSim.PRESETS.find((x) => x.id === d.id);
+          const isUnmodifiedStock = Boolean(
+            orig &&
+              !orig.isCustom &&
+              orig.type === d.type &&
+              orig.cylinders === d.cylinders &&
+              Boolean(orig.isTwoStroke) === Boolean(d.isTwoStroke) &&
+              orig.fuelType === d.fuelType &&
+              Math.abs((orig.compressionRatio || 10) - (d.compressionRatio || 10)) < 0.05 &&
+              Math.abs((orig.boreMm || 0) - (d.boreMm || 0)) < 0.1 &&
+              Math.abs((orig.strokeMm || 0) - (d.strokeMm || 0)) < 0.1 &&
+              orig.redlineRpm === d.redlineRpm &&
+              orig.peakTorqueNm === d.peakTorqueNm &&
+              orig.torquePeakRpm === d.torquePeakRpm
+          );
+          if (isUnmodifiedStock) {
             built.isCustom = false;
+            built.id = orig.id;
           }
           const tmpPhys = new EngineSim.EnginePhysics(built);
           tmpPhys.damageEnabled = false;
@@ -1029,6 +1085,11 @@
       } else {
         estPs = Math.round((d.peakTorqueNm * 0.86 * d.redlineRpm) / 7023.5);
       }
+      return estPs;
+    }
+
+    _writeSummaryRows(dispL, dispCc, estPs) {
+      const d = this.draft;
       const pistonSpeed = (2 * (d.strokeMm / 1000) * (d.redlineRpm / 60)).toFixed(1);
       const ratio = d.strokeMm / Math.max(1, d.boreMm);
       const charTxt = ratio < 0.94 ? 'Kurzhuber' : ratio > 1.06 ? 'Langhuber' : 'Quadratisch';
@@ -1059,6 +1120,51 @@
       this.summaryGrid.innerHTML = rows
         .map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`)
         .join('');
+    }
+
+    _renderSummary(dispL, dispCc, immediate = false) {
+      const d = this.draft;
+      const sig = this._getSummaryPhysicsSig(d);
+      if (sig === this._summaryCacheSig && this._summaryCachePs !== null) {
+        if (this._summaryDebounceTimer) {
+          clearTimeout(this._summaryDebounceTimer);
+          this._summaryDebounceTimer = null;
+          this._pendingSummarySig = null;
+        }
+        this._writeSummaryRows(dispL, dispCc, this._summaryCachePs);
+        return;
+      }
+
+      if (immediate || this._summaryCacheSig === null) {
+        if (this._summaryDebounceTimer) {
+          clearTimeout(this._summaryDebounceTimer);
+          this._summaryDebounceTimer = null;
+          this._pendingSummarySig = null;
+        }
+        const estPs = this._computeSummaryPeakPs();
+        this._summaryCacheSig = sig;
+        this._summaryCachePs = estPs;
+        this._writeSummaryRows(dispL, dispCc, estPs);
+        return;
+      }
+
+      const quickPs = Math.round((d.peakTorqueNm * 0.86 * d.redlineRpm) / 7023.5);
+      this._writeSummaryRows(dispL, dispCc, quickPs);
+
+      if (this._pendingSummarySig === sig && this._summaryDebounceTimer) return;
+      if (this._summaryDebounceTimer) clearTimeout(this._summaryDebounceTimer);
+      this._pendingSummarySig = sig;
+      this._summaryDebounceTimer = setTimeout(() => {
+        this._summaryDebounceTimer = null;
+        this._pendingSummarySig = null;
+        const curDispL = EngineSim.getPresetDisplacementLiters(this.draft);
+        const curDispCc = Math.round(curDispL * 1000);
+        const curSig = this._getSummaryPhysicsSig(this.draft);
+        const estPs = this._computeSummaryPeakPs();
+        this._summaryCacheSig = curSig;
+        this._summaryCachePs = estPs;
+        this._writeSummaryRows(curDispL, curDispCc, estPs);
+      }, 100);
     }
   }
 

@@ -61,6 +61,7 @@
       this.dynoHistory = [];
       this._calibratingBase = false;
       this._idleIntegral = 0;
+      this.vehicleMassOverrideKg = 0;
       this.loadPreset(preset, _skipCalib);
     }
 
@@ -461,6 +462,7 @@
         twoStrokePipeBadge: tsPipe ? tsPipe.badge : 'Serie',
         rotaryPortId: rPort ? rPort.id : 'rport_stock',
         dieselPumpBadge: dPump ? dPump.badge : '1800 bar',
+        dieselSmokeBonus: isDiesel && dPump && dPump.smokeBonus ? dPump.smokeBonus : 0.0,
         iatPenaltyC: hasTurbo || hasSuper ? ic.iatPenaltyC : 4,
         intercoolerDropBar: hasTurbo || hasSuper ? ic.pressureDropBar : 0,
         screamerPipe: wg.screamer,
@@ -469,6 +471,10 @@
         itbInstalled: air.id === 'itb' || (isCarbureted && carb && (carb.perCylinder || carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer')),
         itbRasp: air.itbRasp + (isCarbureted && carb && (carb.perCylinder || carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer') ? 0.35 : 0),
         intakeGain: air.intakeGain * (isCarbureted ? 1.15 : 1.0),
+        throttleFlowScale:
+          (!EngineSim.isSlotCompatible || EngineSim.isSlotCompatible('throttleBody', p, this.parts)) && tb && tb.flowScale
+            ? tb.flowScale
+            : 1.0,
         throttleResponseScale:
           tb.responseScale *
           (isCarbureted && activeCarb ? activeCarb.responseScale || 1.0 : 1.0) *
@@ -654,6 +660,7 @@
       const maxG = this.getMaxGear();
       const target = Math.max(0, Math.min(maxG, newGear));
       if (target === this.gear && !this.shiftState.active) return;
+      if (this.shiftState.active && target === this.shiftState.toGear) return;
 
       // Instant shift to Neutral
       if (target === 0) {
@@ -883,7 +890,9 @@
       const downpipeSupported = EngineSim.isSlotCompatible ? EngineSim.isSlotCompatible('downpipe', this.preset, this.parts) : true;
       const catPenalty = downpipeSupported && this.damageEnabled && this.health.catalyst < 60 ? 0.62 + 0.38 * (this.health.catalyst / 60) : 1.0;
       const vtPenalty = this.damageEnabled && this.health.valvetrain < 70 ? 0.72 + 0.28 * (this.health.valvetrain / 70) : 1.0;
-      return Math.max(0.25, Math.min(1.48, ve * this.hw.veMultiplier * auxVeScale * vvlMult * catPenalty * vtPenalty));
+      const rpmFracTb = Math.min(1.0, Math.max(0, rpm / Math.max(1000, redline)));
+      const tbFlowMult = 1 + ((this.hw.throttleFlowScale || 1.0) - 1.0) * (0.3 + 0.7 * rpmFracTb);
+      return Math.max(0.25, Math.min(1.48, ve * this.hw.veMultiplier * auxVeScale * vvlMult * tbFlowMult * catPenalty * vtPenalty));
     }
 
     step(dt) {
@@ -959,7 +968,9 @@
           // Pre-synchronize engine speed smoothly toward the target gear during upshift (prevents clutch-slam wheelspin)
           const nextRatio = trans.ratios[this.shiftState.toGear];
           if (nextRatio > 0 && this.vehicleSpeedMs > 1.5 && this.vehicle && this.vehicle.wheelRadius > 0) {
-            const dispLShift = (Math.PI * Math.pow(p.boreMm * hw.boreScale / 2, 2) * (p.strokeMm * hw.strokeScale) * p.cylinders) / 1e6;
+            const dispLShift = EngineSim.getPresetDisplacementLiters
+              ? EngineSim.getPresetDisplacementLiters(p)
+              : (Math.PI * Math.pow(p.boreMm / 2, 2) * p.strokeMm * p.cylinders) / 1e6;
             const extra2t = p.isTwoStroke && dispLShift <= 0.12 ? 1.55 : p.isTwoStroke && dispLShift <= 0.32 ? 1.28 : 1.0;
             const targetNextOmega = (this.vehicleSpeedMs / this.vehicle.wheelRadius) * nextRatio * hw.finalDriveRatio * extra2t;
             const minSyncOmega = (p.idleRpm * Math.PI) / 30;
@@ -1199,6 +1210,8 @@
       if (hw.hasTurbo || hw.hasSuper) {
         let turboContribution = 0;
         let superContribution = 0;
+        const turboDestroyed = this.damageEnabled && this.health.turbo < 15;
+        const noBoostTarget = this.targetBoostBar <= 0.001;
 
         if (hw.hasTurbo) {
           const isDieselFuel = family === 'diesel';
@@ -1211,22 +1224,30 @@
             ((this.rpm / Math.max(2500, redline)) * (0.28 + 1.05 * this.effectiveThrottle)) + coalFlow
           ) * (this.ignitionOn ? 1 : 0);
 
+          const alsSpoolHold = !turboDestroyed && hardBoostCap > 0.001 && !isDieselFuel && alsActive;
           const threshold = hw.spoolThreshold || 0.13;
-          const targetSpool = Math.max(0, Math.min(1.05, (exhaustEnergy - threshold) / 0.55));
+          const targetSpool =
+            turboDestroyed || (noBoostTarget && !alsSpoolHold)
+              ? 0
+              : Math.max(0, Math.min(1.05, (exhaustEnergy - threshold) / 0.55));
           const rate = (targetSpool > this.turboSpool ? 2.4 : 3.8) * hw.spoolRate;
           this.turboSpool += (targetSpool - this.turboSpool) * Math.min(1, dt * rate);
-          turboContribution = this.turboSpool * Math.max(0.2, this.targetBoostBar);
+          if (targetSpool === 0 && this.turboSpool < 0.001) this.turboSpool = 0;
+          turboContribution = turboDestroyed ? 0 : this.turboSpool * Math.max(0, this.targetBoostBar);
         }
 
         if (hw.hasSuper) {
-          const scFrac = (this.rpm / Math.max(2000, redline)) * (this.ignitionOn ? 1 : 0);
+          const scFrac =
+            turboDestroyed || noBoostTarget
+              ? 0
+              : (this.rpm / Math.max(2000, redline)) * (this.ignitionOn ? 1 : 0);
           const scTarget = Math.max(0, this.targetBoostBar);
           superContribution = scFrac * scTarget * (0.45 + 0.55 * this.effectiveThrottle);
           if (!hw.hasTurbo) this.turboSpool = scFrac;
         }
 
         const rawBoost = hw.hasTurbo && hw.hasSuper ? Math.max(turboContribution, superContribution) : turboContribution + superContribution;
-        this.boostBar = Math.min(this.targetBoostBar + 0.08, rawBoost);
+        this.boostBar = turboDestroyed || noBoostTarget ? 0 : Math.min(this.targetBoostBar + 0.08, rawBoost);
         this.wastegateOpen = this.boostBar >= this.targetBoostBar - 0.03 && this.targetBoostBar > 0.2 ? Math.min(1, (this.boostBar - this.targetBoostBar + 0.08) * 6) : 0;
         this.turboRpm = Math.round(this.turboSpool * 165000);
       } else {
@@ -1318,9 +1339,14 @@
         const maxCarbAfr = Math.max(12.0, (hw.stoichAfr || 14.7) * 1.5);
         targetAfr = Math.max(minCarbAfr, Math.min(maxCarbAfr, targetAfr));
 
-        // Mechanical centrifuge distributor ignition curve
-        const rpmFracM = Math.min(1, this.rpm / Math.max(2000, redline));
-        ecuTiming = Math.round(c.mechAdvanceDeg + rpmFracM * 18 - Math.max(0, this.boostBar * 5.5));
+        if (!p.isTwoStroke) {
+          // Mechanical centrifuge distributor ignition curve (4-stroke carbureted only)
+          const rpmFracM = Math.min(1, this.rpm / Math.max(2000, redline));
+          ecuTiming = Math.round(c.mechAdvanceDeg + rpmFracM * 18 - Math.max(0, this.boostBar * 5.5));
+        } else if (this.boostBar > 0) {
+          // 2-strokes keep their 8x8 CDI ignition map (ecu.ignMap), applying boost retard if forced-induction
+          ecuTiming -= Math.max(0, this.boostBar * 4.5);
+        }
       }
 
       // Diesel Rolling Coal low-end / heavy overfueling drop in Target AFR
@@ -1409,8 +1435,9 @@
           ecu.diesel && ecu.diesel.rollingCoal
             ? ecu.diesel.smokeIntensity * (0.22 + 0.85 * this.effectiveThrottle) * (0.9 + spoolHaze)
             : 0;
+        const pumpSmoke = (hw.dieselSmokeBonus || 0) * Math.max(0, (this.effectiveThrottle - 0.15) / 0.85);
         const popcornBurst = this.limiterCutActive && dieselPopcorn ? 0.95 : 0;
-        targetSmoke = Math.min(1.0, (richnessSoot * 0.82 * railFactor) + coalSwitch + popcornBurst);
+        targetSmoke = Math.min(1.0, (richnessSoot * 0.82 * railFactor) + coalSwitch + pumpSmoke + popcornBurst);
       } else if (family === 'twostroke') {
         this.smokeTint = 'blue';
         const oilMix = ecu.twostroke ? ecu.twostroke.oilSmokeIntensity : 0.36;
@@ -1441,7 +1468,12 @@
       const dieselRailScale = isDiesel ? Math.max(1.15, (auxVal || 1800) / 1100) : 1.0;
       const pressureScale = Math.sqrt((hw.fuelRegPressure + (hw.fuelRegRising ? this.boostBar : 0)) / 3.0) * dieselRailScale;
       const effInjectorCc = hw.injectorCc * pressureScale;
-      const pumpMaxCcMin = ((hw.fuelPumpLph * 1000) / 60) * dieselRailScale;
+      const hasFuelPumpSlot = EngineSim.isSlotCompatible
+        ? EngineSim.isSlotCompatible('fuelPump', p, this.parts)
+        : true;
+      const pumpMaxCcMin = hasFuelPumpSlot
+        ? ((hw.fuelPumpLph * 1000) / 60) * dieselRailScale
+        : Infinity;
       const fuelHealthCap = this.damageEnabled ? Math.max(0.32, this.health.fuelSystem / 100) : 1.0;
       const maxTotalFuelCcMin = (hw.isCarbureted ? pumpMaxCcMin : Math.min(effInjectorCc * p.cylinders, pumpMaxCcMin)) * fuelHealthCap;
 
@@ -1537,7 +1569,7 @@
 
       // Cap stacked calibration gain at 1.48 so Stage 4 (1.38) & Stage 4+/Pulling (1.46) beat Stage 3 (1.26) (fixes #32!)
       const stageGain = Math.min(1.48, ecu.calibrationGain || 1.0);
-      const fuelEnergy = Math.min(1.12, hw.fuelEnergyScale || 1.0);
+      const fuelEnergy = Math.min(1.18, hw.fuelEnergyScale || 1.0);
       const turboHealthMult =
         this.damageEnabled && (hw.hasTurbo || hw.hasSuper)
           ? this.health.turbo < 15
@@ -1860,8 +1892,11 @@
       } else if (p.id !== 'i4-sport') {
         // Custom builder engines scale tire grip & aero smoothly with engine torque
         tireMu = Math.max(1.02, Math.min(1.40, 1.02 + Math.max(0, p.peakTorqueNm - 280) / 1400));
-        downforceK = 0.16 + Math.max(0, p.peakTorqueNm - 300) / 2000;
+        downforceK = Math.min(0.85, 0.16 + Math.max(0, p.peakTorqueNm - 300) / 2000);
         drivetrain = p.peakTorqueNm >= 700 ? 'awd' : 'rwd';
+      }
+      if (this.driveMode && this.vehicleMassOverrideKg > 0) {
+        vehicleMass = this.vehicleMassOverrideKg;
       }
       // Realistic flywheel inertia scaling for small-displacement & 2-stroke engines
       // (a 50cc/125cc 2-stroke crank weighs a fraction of a car flywheel!)
@@ -1942,27 +1977,36 @@
         const steadyShaftTorque = Math.max(0, meanCombustionTorque - frictionTorque);
 
         const stallRpm = trans.converterStallRpm > 0 ? trans.converterStallRpm + hw.clutchStallBonus : 0;
+        const clutchHealthMult =
+          this.damageEnabled && this.health.clutch < 60
+            ? 0.18 + 0.82 * (Math.max(0, this.health.clutch) / 60)
+            : 1.0;
+        const targetOmegaEq = wheelOmega * totalRatio;
+        let tcTorqueMult = 1.0;
         let rawWheelForce = 0;
         if (stallRpm > 0 && this.vehicleSpeedMs < 14 && this.rpm < stallRpm * 1.12) {
           // Fluid torque converter slip & torque multiplication at launch
           const slipRatio = Math.max(0, 1 - (wheelOmega * totalRatio) / Math.max(1, this.omega));
           const stallProgress = Math.max(0.06, Math.pow(Math.min(1.2, this.rpm / stallRpm), 2.1));
           const mult = 1.0 + 0.72 * slipRatio;
-          const targetOmegaEq = wheelOmega * totalRatio;
+          tcTorqueMult = mult;
           const kConv = 0.14 * stallProgress * (reducedInertia / Math.max(0.0005, dt));
-          const maxConvTorque = Math.max(320, p.peakTorqueNm * 1.25);
+          const maxConvTorque = Math.max(320, p.peakTorqueNm * 1.25) * clutchHealthMult;
           clutchTorque = Math.max(-250, Math.min(maxConvTorque, (this.omega - targetOmegaEq) * kConv));
           rawWheelForce = (clutchTorque * mult * totalRatio) / wheelRadius;
         } else {
           // Direct friction clutch coupling with low-RPM anti-stall launch feathering
-          const targetOmegaEq = wheelOmega * totalRatio;
           const deltaOmega = this.omega - targetOmegaEq;
           let effClutch = this.clutchEngagement;
           if (deltaOmega > 0 && this.rpm < p.idleRpm * 1.25) {
             const stallMargin = (this.rpm - p.idleRpm * 0.75) / Math.max(200, p.idleRpm * 0.5);
             effClutch = Math.min(effClutch, Math.max(0.02, Math.min(1.0, stallMargin)));
           }
-          const maxTorqueCap = (bmepDispL <= 0.35 ? 25 + p.peakTorqueNm * 1.65 : 140 + p.peakTorqueNm * 1.25) * hw.clutchBiteSpeed * effClutch;
+          const maxTorqueCap =
+            (bmepDispL <= 0.35 ? 25 + p.peakTorqueNm * 1.65 : 140 + p.peakTorqueNm * 1.25) *
+            hw.clutchBiteSpeed *
+            effClutch *
+            clutchHealthMult;
           const kClutch = 0.36 * effClutch * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-maxTorqueCap, Math.min(maxTorqueCap, deltaOmega * kClutch));
 
@@ -1975,6 +2019,8 @@
           rawWheelForce = (wheelTorque * totalRatio) / wheelRadius;
         }
 
+        const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
+
         // Electronic Traction Control (TC): trims excess wheel torque cleanly to available grip
         if (this.tractionControl && this.driveMode && effMaxTractionN > 0) {
           const latScale = Math.max(0.45, Math.min(1.0, this.tcLateralScale || 1.0));
@@ -1982,17 +2028,22 @@
           if (rawWheelForce > tcLimitN) {
             this._tcActiveInStep = true;
             rawWheelForce = tcLimitN;
-            const maxEngineTq = (tcLimitN * wheelRadius) / Math.max(0.01, totalRatio);
+            const maxEngineTq = (tcLimitN * wheelRadius) / Math.max(0.01, totalRatio * tcTorqueMult);
             if (clutchTorque > maxEngineTq) clutchTorque = maxEngineTq;
-            if (combustionTorque > frictionTorque + maxEngineTq * 1.04) {
-              combustionTorque = frictionTorque + maxEngineTq * 1.04;
+            const wheelAccelMs2 = Math.max(0, (tcLimitN - aeroDrag) / vehicleMass);
+            const engineSyncTq = engineInertia * (wheelAccelMs2 / wheelRadius) * totalRatio;
+            const maxCombTq =
+              this.omega > targetOmegaEq + 3
+                ? frictionTorque + maxEngineTq * 0.96
+                : frictionTorque + maxEngineTq + engineSyncTq;
+            if (combustionTorque > maxCombTq) {
+              combustionTorque = maxCombTq;
             }
           }
         }
 
         this._rawWheelForceSum += Math.max(0, rawWheelForce);
         const wheelForce = Math.max(-effMaxTractionN, Math.min(effMaxTractionN, rawWheelForce));
-        const aeroDrag = aeroCdA * this.vehicleSpeedMs * this.vehicleSpeedMs + rollingResN + brakeForceN;
         this.vehicleSpeedMs = Math.max(0, this.vehicleSpeedMs + ((wheelForce - aeroDrag) / vehicleMass) * dt);
       } else {
         // Coasting in Neutral or during Clutch/Shift decoupling

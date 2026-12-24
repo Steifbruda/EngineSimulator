@@ -5,7 +5,7 @@ import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
   lathe, cyl, hex, torus, box, roundBox, Assembly, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261224as';
+} from './bolt-on-core.js?v=20261224at';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
@@ -174,12 +174,22 @@ function retroTurbo(model, option, ctx) {
   const rCi = Math.max(0.012, (cb.max.y - cb.min.y) * 0.24 * s);
   const filterUnit = ctx.units && ctx.filterUnit && ctx.units[ctx.filterUnit];
   if (filterUnit) {
-    meshes.push(...placeUnit(filterUnit, { position: pCi.clone().add(V(-0.012, 0, 0)), quaternion: Q_FROM_Z(V(-1, 0, 0)), scale: (rCi * 1.15) / 0.062 }, { label: '', explode: [-0.1, 0, 0] }));
+    const fMeshes = placeUnit(filterUnit, { position: pCi.clone().add(V(-0.012, 0, 0)), quaternion: Q_FROM_Z(V(-1, 0, 0)), scale: (rCi * 1.15) / 0.062 }, { label: '', explode: [-0.1, 0, 0] });
+    for (const o of fMeshes) {
+      o.userData.isTurboFilter = true;
+      if (/^filter_/.test(o.userData.partId)) {
+        o.userData.partId = `turbo_${o.userData.partId}`;
+        o.name = o.userData.partId;
+      }
+    }
+    meshes.push(...fMeshes);
   } else {
     const f = new Assembly(model, 'turbo_filter', 'Offener Pilzfilter am Verdichter', 'intake', 'Ansaugung', V(-0.1, 0, 0));
     f.add(cyl(rCi * 1.1, rCi * 1.1, 0.012, 24), 'alu', frame(pCi, V(-1, 0, 0)));
     f.add(lathe([[rCi * 1.35, 0], [rCi * 1.6, rCi * 0.6], [rCi * 1.3, rCi * 2.2], [0, rCi * 2.3]], 28), 'filter_rot', frame(pCi.clone().add(V(-0.012, 0, 0)), V(-1, 0, 0)));
-    meshes.push(...f.meshes());
+    const fMeshes = f.meshes();
+    for (const o of fMeshes) o.userData.isTurboFilter = true;
+    meshes.push(...fMeshes);
   }
 
   // Ladeluftrohr vom Verdichter zur Ansaugung (Name wie bei den Umbausätzen, damit Schubumluft/LLK es finden)
@@ -264,7 +274,7 @@ function intercooler(model, option, ctx) {
   const coldP = ti ? ti.p : null;
 
   if (option === 'none') {
-    if (!coolers.length) return null;
+    if (!coolers.length) return { meshes: [], hide: null };
     hide.push(/^intercooler_[a-z_]+(_\d+)?$/);
     if (hotP && coldP) {
       hidePipes();
@@ -283,11 +293,13 @@ function intercooler(model, option, ctx) {
     // Kern nahe an der Drosselklappe, Durchströmung in Rohrrichtung
     const flow = end.clone().sub(start);
     const dist = flow.length();
-    flow.normalize();
+    if (dist < 1e-6) flow.set(1, 0, 0);
+    else flow.divideScalar(dist);
     const core = end.clone().addScaledVector(flow, -Math.min(0.16, dist * 0.45)).add(V(0, 0, 0.04));
     const cw = 0.16 * Math.min(1.2, k);
     const ch = 0.1 * Math.min(1.2, k);
-    const side = new THREE.Vector3().crossVectors(UP, flow).normalize();
+    const refAxis = Math.abs(flow.dot(UP)) > 0.95 ? X : UP;
+    const side = new THREE.Vector3().crossVectors(refAxis, flow).normalize();
     const m = basis(core, flow, side);
     asm.add(box(cw, ch, 0.09 * Math.min(1.2, k)), 'aluguss', m);
     for (let i = 0; i < 9; i++) asm.add(box(cw * 0.86, 0.002, 0.095 * Math.min(1.2, k)), 'kern', basis(core.clone().addScaledVector(side, -ch / 2 + 0.008 + (i * (ch - 0.016)) / 8), flow, side));
@@ -436,7 +448,9 @@ function carbSystem(model, option, ctx) {
     const intake = find(model, /^(intake_runner|intake_rubber|induction_elbow)(_\d+)?$/);
     const cb = boxOf(ownCarb);
     const anchor = intake.length ? nearestOn(ownCarb, centerOf(boxOf(intake))).p : centerOf(cb);
-    const group = [...ownCarb, ...find(model, /^(air_filter|air_filter_base|air_filter_cap|filter_[a-z_]+)(_\d+)*$/)];
+    const isTurboFilter = (p) => Boolean(p.obj.userData.isTurboFilter);
+    const turboFilterIds = new Set(model.parts.filter(isTurboFilter).map((p) => p.obj.userData.partId));
+    const group = [...ownCarb, ...find(model, /^(air_filter|air_filter_base|air_filter_cap|filter_[a-z_]+)(_\d+)*$/).filter((p) => !isTurboFilter(p))];
     const clones = scaledClones(group, anchor, s, { suffix: '_tune' });
     for (const o of clones) if (/^(carb_body|carburetor_body)/.test(o.userData.partId)) o.userData.label = label;
     if (option === 'carb_tmr41') refinish(clones, /^carb_(body|float_bowl|slide_cap)/, 0x1f2329, 0.6, 0.35);
@@ -457,7 +471,9 @@ function carbSystem(model, option, ctx) {
       hide = /^(carb_[a-z_]+|carburetor_body)(_\d+)*$/;
       if (has(model, /^carb_air_scoop$/)) hide = (id) => /^(carb_[a-z_]+|carburetor_body)(_\d+)*$/.test(id) && id !== 'carb_air_scoop';
     }
-    const scoopKeep = typeof hide === 'function' ? hide : (id) => hide.test(id) && id !== 'carb_air_scoop';
+    const scoopKeep = typeof hide === 'function'
+      ? (id) => !turboFilterIds.has(id) && hide(id)
+      : (id) => !turboFilterIds.has(id) && hide.test(id) && id !== 'carb_air_scoop';
     return { meshes: [...clones.filter((o) => o.userData.partId !== 'carb_air_scoop_tune'), ...extra], hide: scoopKeep };
   }
   // Vergaser an jeder Drosselklappe (Blow-Through bei Aufladung)
@@ -526,7 +542,8 @@ function itbRetro(model) {
     return { meshes: asm.meshes(), hide: /^(air_filter|air_filter_cap|air_filter_base)(_\d+)?$/, mouths };
   }
   const manifold = find(model, /^(intake_manifold|intake_runner)(_\d+)?$/);
-  const ref = manifold.length ? boxOf(manifold) : boxOf(find(model, /^throttle_body(_\d+)?$/));
+  const blower = find(model, /^supercharger_housing(_\d+)?$/);
+  const ref = manifold.length ? boxOf(manifold) : blower.length ? boxOf(blower) : boxOf(find(model, /^throttle_body(_\d+)?$/));
   if (ref.isEmpty()) return null;
   const side = Math.sign(centerOf(ref).y - fr.crankY) || -1;
   const out = V(0, side, 0);
@@ -623,18 +640,22 @@ function twoStrokeCarb(model, option, ctx) {
   const meshes = [];
   const bodies = bySuffix(model.parts, 'carb_body');
   if (!bodies.length) return null;
+  const turboFilterIds = new Set(model.parts.filter((p) => p.obj.userData.isTurboFilter).map((p) => p.obj.userData.partId));
   for (const [suffix] of bodies) {
     const re = suffix
       ? new RegExp(`^(?:(?:carb_[a-z_]+?|air_filter|air_filter_base|air_filter_cap)${suffix}(?:_\\d+)?|filter_[a-z_]+?(?:_\\d+)?${suffix})$`)
       : /^(carb_[a-z_]+|air_filter|air_filter_base|air_filter_cap|filter_[a-z_]+)(_\d+)*$/;
-    const group = find(model, re);
+    const group = find(model, re).filter((p) => !p.obj.userData.isTurboFilter);
     const rubber = find(model, new RegExp(`^intake_rubber${suffix}$`));
     const anchor = rubber.length ? nearestOn(group, centerOf(boxOf(rubber))).p : centerOf(boxOf(group));
     const clones = scaledClones(group, anchor, s, { suffix: '_tune' });
     for (const o of clones) if (/^carb_body/.test(o.userData.partId)) o.userData.label = label;
     meshes.push(...clones);
   }
-  return { meshes, hide: /^(carb_[a-z_]+|air_filter|air_filter_base|air_filter_cap|filter_[a-z_]+)(_\d+)*$/ };
+  return {
+    meshes,
+    hide: (id) => !turboFilterIds.has(id) && /^(carb_[a-z_]+|air_filter|air_filter_base|air_filter_cap|filter_[a-z_]+)(_\d+)*$/.test(id)
+  };
 }
 
 function rotaryValve(model) {

@@ -4,9 +4,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261224as';
-import { buildBoltOn } from './bolt-ons.js?v=20261224as';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261224as';
+import { disposeObjectTree } from './materials.js?v=20261224at';
+import { buildBoltOn } from './bolt-ons.js?v=20261224at';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261224at';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -385,15 +385,26 @@ export class EngineModel {
     this._removeTuning();
     this.stock = this.parts;
     this.parts = [...this.stock];
+    const BOOST_KIT = /^(turbo-|twincharged|sc-)/;
+    const BOOST_INTAKE = /^(air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/;
+    let hasBoostKit = false;
     for (const kit of kits) {
       let kitRoot = null;
       kit.traverse((o) => {
         if (o.userData.kit) kitRoot = o;
       });
+      const kitName = kitRoot.userData.kit;
       const nodes = [...kitRoot.children];
+      const keepBoostIntake =
+        kitName === 'itb' &&
+        (hasBoostKit || this.parts.some((p) => /^(compressor_housing|supercharger_housing)(_\d+)?$/.test(p.obj.userData.partId)));
       // Ventiltrieb sitzt im Zylinderkopf und wird von keinem Satz ersetzt; Einspritzdüsen entfallen nur beim Vergaser.
       // Die Sätze nennen diese Teile teils fälschlich in ihrer Ausbauliste, das Modell stünde sonst ohne Ventile da.
-      const keep = (partId) => VALVETRAIN.test(partId) || (/^fuel_injector(_\d+)?$/.test(partId) && !/^carb/.test(kitRoot.userData.kit));
+      // Beim ITB-Satz aufgeladen bleiben Luftfilter und Ansaugschlauch am Verdichtereintritt erhalten.
+      const keep = (partId) =>
+        VALVETRAIN.test(partId) ||
+        (/^fuel_injector(_\d+)?$/.test(partId) && !/^carb/.test(kitName)) ||
+        (keepBoostIntake && BOOST_INTAKE.test(partId));
       const replaced = new Set((kitRoot.userData.hide || []).filter((partId) => !keep(partId)));
       for (const o of nodes) if (o.isMesh) replaced.add(o.userData.partId);
       this._take((partId) => replaced.has(partId));
@@ -401,6 +412,7 @@ export class EngineModel {
         if (o.isMesh) this._add(o);
         else if (o.userData.unit) this._mount(o, units, plan);
       }
+      if (BOOST_KIT.test(kitName)) hasBoostKit = true;
     }
     if (filter) this._replaceFilters(filter);
     for (const slot of plan.hide || []) this._take((partId) => HIDDEN[slot].test(partId));

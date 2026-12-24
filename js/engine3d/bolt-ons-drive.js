@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, find, has, engineFrame, frame, lathe, cyl, hex, torus, box, sphere,
   Assembly, addTag, optName, optData
-} from './bolt-on-core.js?v=20261224as';
+} from './bolt-on-core.js?v=20261224at';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -101,7 +101,9 @@ function carGearbox(model, opt) {
     asm.add(box(len * 0.6, 0.03 * kk, Rc * 1.3), 'aluguss', frame(at(xb + len * 0.38, 0, -Rc - 0.012 * kk), UP, X));
     for (const s of [-1, 1]) asm.tube([at(xb + len * 0.2, s * Rc * 0.7, -Rc * 0.5), at(xb + len * 0.1, s * Rc * 1.2, -Rc * 0.2), at(-0.02, s * R * 1.15, -R * 0.3)], 0.005, 'geflecht');
     if (g.kind === 'truck') {
-      asm.add(lathe([[Rc * 0.9, 0], [Rc * 0.9, len * 0.22], [Rt, len * 0.28]], 32), g.mat, frame(at(xe - len * 0.05), X));
+      const splitStart = xe - len * 0.28;
+      const splitLen = Math.min(len * 0.26, xe - 0.008 - splitStart);
+      asm.add(lathe([[Rc * 0.9, 0], [Rc * 0.9, splitLen * 0.78], [Rt, splitLen]], 32), g.mat, frame(at(splitStart), X));
       asm.add(box(0.05 * kk, 0.04 * kk, 0.05 * kk), 'dunkel', frame(at(xb + len * 0.7, Rc + 0.01, 0), V(0, 1, 0)));
     }
   } else if (g.kind === 'drag') {
@@ -219,6 +221,8 @@ function torqueConverter(model) {
   const fr = engineFrame(model);
   const fly = find(model, /^(flywheel|magneto_rotor)$/);
   const clutchParts = find(model, /^(pressure_plate|clutch_disc|clutch_basket|clutch_drum|clutch_shoes|clutch_plate(_\d+)?)$/);
+  const nose = find(model, /^nose_case$/);
+  const hub = find(model, /^propeller_hub$/);
   let c;
   let R;
   let x0;
@@ -234,6 +238,13 @@ function torqueConverter(model) {
     R = Math.max(sizeOf(cb).y, sizeOf(cb).z) / 2;
     x0 = cb.min.x;
     if (c.x < centerOf(fr.core).x) dirSign = -1;
+  } else if (nose.length || hub.length) {
+    const nb = nose.length ? boxOf(nose) : null;
+    const hb = hub.length ? boxOf(hub) : null;
+    c = centerOf(nb || hb);
+    R = hb ? Math.max(sizeOf(hb).y, sizeOf(hb).z) * 0.62 : Math.max(sizeOf(nb).y, sizeOf(nb).z) * 0.45;
+    x0 = nb && hb ? (nb.min.x + hb.max.x) / 2 : nb ? nb.min.x - 0.004 : hb.max.x;
+    dirSign = -1;
   } else {
     c = V(fr.core.max.x, fr.crankY, fr.crankZ);
     R = 0.12 * fr.k;

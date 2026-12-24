@@ -2,18 +2,18 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224as';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224as';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224as';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224as';
-import { CarModel } from './car-model.js?v=20261224as';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224as';
-import { Effects } from './effects.js?v=20261224as';
-import { RunTimer } from './run-timer.js?v=20261224as';
-import { Track } from './track.js?v=20261224as';
-import { TrackView } from './track-view.js?v=20261224as';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224as';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224as';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224at';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224at';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224at';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224at';
+import { CarModel } from './car-model.js?v=20261224at';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224at';
+import { Effects } from './effects.js?v=20261224at';
+import { RunTimer } from './run-timer.js?v=20261224at';
+import { Track } from './track.js?v=20261224at';
+import { TrackView } from './track-view.js?v=20261224at';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224at';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224at';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -119,6 +119,8 @@ export class Drive3DView {
       ? vehicleForPreset(this.lastPreset)
       : getVehicleById(this.selectedVehicleId);
     if (this.activeVehicleSpec && spec.id === this.activeVehicleSpec.id && this.car) {
+      ++this.carLoadToken;
+      if (this.onStatus) this.onStatus('');
       this.onVehicleChange(spec, this.car);
       return;
     }
@@ -190,8 +192,11 @@ export class Drive3DView {
     if (p.id === this.lastPresetId) return;
     this.lastPresetId = p.id;
     const spec = vehicleForPreset(p);
-    if (!this.activeVehicleSpec || spec.id !== this.activeVehicleSpec.id) {
+    if (!this.activeVehicleSpec || spec.id !== this.activeVehicleSpec.id || !this.car) {
       this._loadVehicleSpec(spec);
+    } else {
+      ++this.carLoadToken;
+      if (this.onStatus) this.onStatus('');
     }
   }
 
@@ -251,10 +256,17 @@ export class Drive3DView {
     this.engine = null;
   }
 
+  _massOverrideKg() {
+    return this.selectedVehicleId !== 'auto' && this.activeVehicleSpec && this.activeVehicleSpec.fallbackMassKg > 0
+      ? this.activeVehicleSpec.fallbackMassKg
+      : 0;
+  }
+
   // Eingaben vor physics.step() übergeben; liefert die Gaspedalstellung
   applyInput(physics) {
     physics.driveMode = true;
     physics.tractionControl = this.espEnabled;
+    physics.vehicleMassOverrideKg = this._massOverrideKg();
     return applyDriveInput(physics, this.controls.state);
   }
 
@@ -321,9 +333,8 @@ export class Drive3DView {
     const bump = surface === 'asphalt' ? 0 : Math.sin(d.x * 2.1 + d.z * 1.7) * Math.min(1, speed / 12) * (surface === 'curb' ? 0.012 : 0.022);
     const carWheelbase = this.car && this.car.wheelbase > 0 ? this.car.wheelbase : undefined;
     const carWheelRadius = this.car && this.car.wheelRadius > 0 ? this.car.wheelRadius : undefined;
-    const carMassKg = this.selectedVehicleId !== 'auto' && this.activeVehicleSpec && this.activeVehicleSpec.fallbackMassKg > 0
-      ? this.activeVehicleSpec.fallbackMassKg
-      : undefined;
+    const carMassKg = this._massOverrideKg() || undefined;
+    physics.vehicleMassOverrideKg = carMassKg || 0;
     d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump, wheelbase: carWheelbase, wheelRadius: carWheelRadius, massKg: carMassKg, esp: this.espEnabled });
     this.track.constrain(d, physics);
     this.place = this.track.locate(d.x, d.z);
@@ -394,18 +405,18 @@ export class Drive3DView {
     this.car.object.updateMatrixWorld();
     const frontLock = physics.brakePedal > 0.9 && speed > 8 && Math.abs(d.lateralAccel) > 7;
     const wheelSpots = [];
-    this.car.getWheelWorldPositions('rear').forEach((p, idx) => wheelSpots.push([`r${idx}`, p]));
-    if (frontLock) {
-      this.car.getWheelWorldPositions('front').forEach((p, idx) => wheelSpots.push([`f${idx}`, p]));
-    }
+    this.car.getWheelWorldPositions('rear').forEach((p, idx) => wheelSpots.push([`r${idx}`, p, true]));
+    this.car.getWheelWorldPositions('front').forEach((p, idx) => wheelSpots.push([`f${idx}`, p, frontLock]));
 
-    for (const [key, p] of wheelSpots) {
-      if (d.tireSmoke > 0.05) {
+    for (const [key, p, canMark] of wheelSpots) {
+      if (canMark && d.tireSmoke > 0.05) {
         this.effects.mark(key, p.x, p.z, d.heading);
         p.y = 0.12;
         if (chance(50 * d.tireSmoke)) this.effects.puff(p, drift().addScaledVector(forward, speed * 0.12 - d.slip * 2.5), { size: 0.55, grow: 3.4, alpha: 0.32 * d.tireSmoke + 0.1, tone: 0.86, life: 1.7 });
-      } else this.effects.liftMark(key);
-      if (surface === 'grass' && speed > 5 && chance(18)) this.effects.puff(p.setY(0.1), drift(), { size: 0.4, grow: 2, alpha: 0.22, tone: 0.42, life: 0.9 });
+      } else {
+        this.effects.liftMark(key);
+      }
+      if (canMark && surface === 'grass' && speed > 5 && chance(18)) this.effects.puff(p.setY(0.1), drift(), { size: 0.4, grow: 2, alpha: 0.22, tone: 0.42, life: 0.9 });
     }
 
     // Ruß des Diesels bzw. blauer Dunst an den tatsächlichen Endrohren
@@ -483,6 +494,7 @@ export class Drive3DView {
       physics.tcLateralScale = 1.0;
       physics.driveGripScale = 1.0;
       physics.extraDragN = 0;
+      physics.vehicleMassOverrideKg = 0;
       physics.brakePedal = 0;
       physics.clutchPedal = 0;
       physics.ecu.launchControl.activeHold = false;

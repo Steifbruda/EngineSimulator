@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224as';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224as';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224as';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224at';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224at';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224at';
 import {
   createPiston,
   createConrod,
@@ -11,7 +11,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261224as';
+} from './parts-core.js?v=20261224at';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
@@ -225,6 +225,7 @@ export class Engine3DView {
     this.model = model;
     this.engineSignature = signature.split('|').slice(0, 7).join('|');
     this.tuningKey = '';
+    this.crankDeg = this.lastCrankDeg;
     this.scene.environment = this.envTarget.texture;
     this.scene.environmentIntensity = 0.5;
     model.setTransparent(this.transparent);
@@ -327,6 +328,8 @@ export class Engine3DView {
     if (this.model) this.model.dispose();
     this.model = null;
     this.tuningKey = '';
+    this.crankDeg = physics ? physics.crankAngleDeg || 0 : 0;
+    this.lastCrankDeg = this.crankDeg;
     this.onLoadStatus('');
     this.scene.environment = null;
     this.home = null;
@@ -403,7 +406,6 @@ export class Engine3DView {
     const spacing = boreR * 2.38;
 
     const crankGroup = new THREE.Group();
-    tagGroup(crankGroup, 'crankshaft', 'Kurbelwelle & Gegengewichte', 'block', `Hub ${p.strokeMm} mm`);
     this.root.add(crankGroup);
     this.anim.crankGroup = crankGroup;
 
@@ -492,7 +494,7 @@ export class Engine3DView {
       const linerGeo = new THREE.CylinderGeometry(boreR, boreR, crankR * 2.1 + pistonH * 0.9, 20, 1, true);
       const liner = new THREE.Mesh(linerGeo, mats.liner);
       liner.position.y = rodLen + pistonH * 0.35;
-      bankPivot.add(liner);
+      bankPivot.add(tagGroup(liner, 'block', 'Zylinderlaufbuchse', 'block'));
 
       // Piston
       const piston = createPiston(boreR, pistonH, isDiesel, mats);
@@ -559,6 +561,8 @@ export class Engine3DView {
       });
     }
 
+    tagGroup(crankGroup, 'crankshaft', 'Kurbelwelle & Gegengewichte', 'block', `Hub ${p.strokeMm} mm`);
+
     // Cylinder head + copper gasket + valve cover + rotating camshafts & timing belt (Issue #31)
     const headMesh = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 3.5 : 2.35), boreR * 0.85, blockLen), mats.head);
     headMesh.position.y = headY + boreR * 0.42;
@@ -566,7 +570,7 @@ export class Engine3DView {
 
     const gasket = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 3.52 : 2.38), 0.04, blockLen + 0.02), mats.gasket);
     gasket.position.y = headY;
-    headGroup.add(gasket);
+    headGroup.add(tagGroup(gasket, 'head', 'Zylinderkopfdichtung', 'block'));
 
     // Overhead camshafts (rotate at 1/2 crankshaft speed on 4-stroke)
     if (!isTwoStroke) {
@@ -659,7 +663,6 @@ export class Engine3DView {
     const spacing = width * 1.28;
 
     const housingGroup = new THREE.Group();
-    tagGroup(housingGroup, 'rotary_housing', 'Trochoid-Gehäuse & Seitenteile', 'block');
     this.root.add(housingGroup);
 
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, rotorCount * spacing + 1.2, 16), mats.journal);
@@ -684,6 +687,7 @@ export class Engine3DView {
       this.root.add(rotor);
       this.anim.rotors.push({ mesh: rotor, e, z, offsetRad: (i * 2 * Math.PI) / rotorCount });
     }
+    tagGroup(housingGroup, 'rotary_housing', 'Trochoid-Gehäuse & Seitenteile', 'block');
 
     if (hw.hasTurbo) {
       const turbo = createTurboAssembly(R * 0.55, hw.turboVisualKind === 'twin', mats);
@@ -732,7 +736,7 @@ export class Engine3DView {
 
       const liner = new THREE.Mesh(new THREE.CylinderGeometry(boreR, boreR, crankR * 2.0 + pistonH, 16, 1, true), mats.liner);
       liner.position.y = rodLen + pistonH * 0.3;
-      piv.add(liner);
+      piv.add(tagGroup(liner, 'block', 'Zylinderlaufbuchse', 'block'));
 
       const piston = createPiston(boreR, pistonH, isDiesel, mats);
       const conrod = createConrod(rodLen, boreR, mats);
@@ -772,6 +776,7 @@ export class Engine3DView {
       return;
     }
 
+    this._advanceCrank(physics);
     const a = this.anim;
     const crankRad = (physics.crankAngleDeg * Math.PI) / 180;
     const ts = physics.timeScale || 1.0;
@@ -829,7 +834,7 @@ export class Engine3DView {
 
     // Animate radial propeller
     if (a.propeller) {
-      a.propeller.rotation.z = -crankRad * 0.65;
+      a.propeller.rotation.z = -((this.crankDeg * Math.PI) / 180) * 0.65;
     }
 
     // Dynamic exhaust header heat glow
@@ -861,12 +866,22 @@ export class Engine3DView {
     this.renderer.clippingPlanes = enabled ? [this.clipPlane] : [];
   }
 
-  _renderModel(physics) {
+  _advanceCrank(physics) {
     // Fortlaufender Kurbelwinkel: die Simulation springt nach jedem Arbeitsspiel auf 0 zurück,
-    // Teile mit anderer Übersetzung (Nockenwelle, Primärtrieb, Läufer) sollen dabei nicht zucken.
-    const cycle = physics.getCycleDegrees();
-    this.crankDeg += (((physics.crankAngleDeg - this.lastCrankDeg) % cycle) + cycle) % cycle;
-    this.lastCrankDeg = physics.crankAngleDeg;
+    // Teile mit anderer Übersetzung (Nockenwelle, Primärtrieb, Läufer, Propeller) sollen dabei nicht zucken.
+    const cycle =
+      typeof physics.getCycleDegrees === 'function'
+        ? physics.getCycleDegrees()
+        : physics.preset && (physics.preset.type === 'rotary' || physics.preset.isTwoStroke)
+          ? 360
+          : 720;
+    const cur = (physics && physics.crankAngleDeg) || 0;
+    this.crankDeg += (((cur - this.lastCrankDeg) % cycle) + cycle) % cycle;
+    this.lastCrankDeg = cur;
+  }
+
+  _renderModel(physics) {
+    this._advanceCrank(physics);
     this.turboSpinAngle += (physics.turboSpool || 0) * 0.65 * (physics.timeScale || 1);
     this.model.pose(this.crankDeg, {
       explode: this.explode * 0.7,

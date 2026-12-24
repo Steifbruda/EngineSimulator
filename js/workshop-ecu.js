@@ -173,6 +173,7 @@
           const [r, c] = key.split(',').map(Number);
           map[r][c] = clamped;
         });
+        this._syncBoostTuningFromMap();
         this.renderEcuTable();
       });
 
@@ -226,8 +227,15 @@
                 throw new Error(`Kennfeld "${mapKey}" ist ungültig (erwartet 8×8 Zahlen).`);
               }
             }
-            // Validate every imported key strictly against the live ECU schema (fixes #16!)
+            // Validate every imported key strictly against the live ECU schema (fixes #16 & #136!)
             for (const [k, v] of Object.entries(parsed.ecu)) {
+              if (k === 'idleRpm') {
+                if (typeof v !== 'number' || !Number.isFinite(v)) {
+                  throw new Error('Feld "idleRpm" muss eine endliche Zahl sein.');
+                }
+                nextEcu.idleRpm = Math.round(Math.max(350, Math.min(4000, v)));
+                continue;
+              }
               if (!(k in refEcu)) continue; // Ignore unknown keys safely
               const refVal = refEcu[k];
               if (['afrMap', 'ignMap', 'boostMap', 'auxMap', 'pedalMap'].includes(k)) {
@@ -519,33 +527,19 @@
         });
       }
 
-      const updateCarbUiBadge = () => {
-        const c = this.physics.ecu.carb;
-        if (!c || !this.carbStatusBadge) return;
-        const ratio = c.mainJet / Math.max(1, this.physics.getIdealJets().main);
-        if (c.chokePct >= 50) {
-          this.carbStatusBadge.textContent = `Choke ${c.chokePct}% (Fett/Kaltstart)`;
-          this.carbStatusBadge.style.color = '#fbbf24';
-        } else if (ratio < 0.86) {
-          this.carbStatusBadge.textContent = 'Hauptdüse Mager ⚠';
-          this.carbStatusBadge.style.color = '#f87171';
-        } else if (ratio > 1.15) {
-          this.carbStatusBadge.textContent = 'Abstimmung Fett';
-          this.carbStatusBadge.style.color = '#38bdf8';
-        } else {
-          this.carbStatusBadge.textContent = 'Bedüsung: Optimal ✓';
-          this.carbStatusBadge.style.color = '#4ade80';
-        }
-      };
-
       const bindCarbRange = (el, key, fmtFn, recompute = false) => {
         if (!el) return;
         el.addEventListener('input', () => {
           const val = Number(el.value);
           this.physics.ecu.carb[key] = val;
-          if (recompute) this.physics.recomputeHardwareStats();
+          if (recompute) {
+            this.physics.recomputeHardwareStats();
+            if (this.carbMainJet) {
+              this.carbMainJet.max = String(this._getCarbMainJetMax());
+            }
+          }
           fmtFn(val);
-          updateCarbUiBadge();
+          this._updateCarbStatusBadge();
           if (this.carbPresetSelect) this.carbPresetSelect.value = '';
           this._syncWorkshopCarbUI();
           if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
@@ -624,6 +618,31 @@
       this.renderWorkshop();
     }
 
+    _getCarbMainJetMax() {
+      const ideal = this.physics.getIdealJets();
+      const cur = (this.physics.ecu && this.physics.ecu.carb && this.physics.ecu.carb.mainJet) || 0;
+      return Math.max(240, Math.ceil((ideal.main * 1.65) / 5) * 5, cur);
+    }
+
+    _updateCarbStatusBadge() {
+      const c = this.physics && this.physics.ecu ? this.physics.ecu.carb : null;
+      if (!c || !this.carbStatusBadge) return;
+      const ratio = c.mainJet / Math.max(1, this.physics.getIdealJets().main);
+      if (c.chokePct >= 50) {
+        this.carbStatusBadge.textContent = `Choke ${c.chokePct}% (Fett)`;
+        this.carbStatusBadge.style.color = '#fbbf24';
+      } else if (ratio < 0.86) {
+        this.carbStatusBadge.textContent = 'Hauptdüse Mager ⚠';
+        this.carbStatusBadge.style.color = '#f87171';
+      } else if (ratio > 1.15) {
+        this.carbStatusBadge.textContent = 'Abstimmung Fett';
+        this.carbStatusBadge.style.color = '#fbbf24';
+      } else {
+        this.carbStatusBadge.textContent = 'Bedüsung: Optimal ✓';
+        this.carbStatusBadge.style.color = '#34d399';
+      }
+    }
+
     _syncWorkshopCarbUI() {
       const c = this.physics && this.physics.ecu ? this.physics.ecu.carb : null;
       const block = document.getElementById('slotBlock_carbJetting');
@@ -633,6 +652,7 @@
         pill.textContent = `HD #${c.mainJet} • LD #${c.pilotJet} • ${c.venturiMm} mm`;
       }
       const idealMain = this.physics.getIdealJets().main;
+      const mainJetMax = this._getCarbMainJetMax();
       block.querySelectorAll('.part-card[data-kit-main]').forEach((card) => {
         const kitMain = Number(card.dataset.kitMain);
         const isMatch = Math.abs(c.mainJet - Math.round((kitMain * idealMain) / 138)) <= 4;
@@ -651,6 +671,9 @@
       };
       block.querySelectorAll('input[data-carb-key]').forEach((inp) => {
         const k = inp.dataset.carbKey;
+        if (k === 'mainJet') {
+          inp.max = String(mainJetMax);
+        }
         if (k in c) {
           if (document.activeElement !== inp) inp.value = c[k];
           const lbl = inp.parentElement && inp.parentElement.querySelector('.slider-header span');
@@ -829,8 +852,9 @@
         // Live manual jet sliders right inside Workshop
         const sliderBox = document.createElement('div');
         sliderBox.className = 'strategy-card ecu-carb-card';
+        const mainJetMax = this._getCarbMainJetMax();
         const sliders = [
-          { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 30, max: 240, step: 1, fmt: (v) => `#${v}` },
+          { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 30, max: mainJetMax, step: 1, fmt: (v) => `#${v}` },
           { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 15, max: 85, step: 0.5, fmt: (v) => `#${v}` },
           { key: 'needleClip', label: 'Nadelclip-Position', min: 1, max: 5, step: 1, fmt: (v) => `Pos ${v}` },
           { key: 'mixtureTurns', label: 'Gemischschraube', min: 0.5, max: 3.5, step: 0.1, fmt: (v) => `${v.toFixed(1)} Umdr.` },
@@ -1098,7 +1122,31 @@
         return Math.round(Math.max(-10, Math.min(45, val)));
       }
       if (this.activeMapTab === 'pedal') return Math.round(Math.max(0, Math.min(100, val)));
-      return Number(Math.max(0, Math.min(3.5, val)).toFixed(2));
+      const maxBoostCap = Math.max(
+        3.5,
+        (this.physics.hw?.hardwareMaxBoostBar || 3.5) + (this.physics.ecu?.overboostAllow || 0) + 0.5
+      );
+      return Number(Math.max(0, Math.min(maxBoostCap, val)).toFixed(2));
+    }
+
+    _syncBoostTuningFromMap() {
+      if (this.activeMapTab !== 'boost') return;
+      const hw = this.physics.hw;
+      const ecu = this.physics.ecu;
+      if (!ecu || !Array.isArray(ecu.boostMap)) return;
+      if (hw && !hw.hasTurbo && !hw.hasSuper) return;
+      let peak = 0;
+      for (let r = 0; r < ecu.boostMap.length; r++) {
+        for (let c = 0; c < ecu.boostMap[r].length; c++) {
+          const v = Number(ecu.boostMap[r][c]);
+          if (Number.isFinite(v) && v > peak) peak = v;
+        }
+      }
+      if (peak > this.physics.tuning.maxBoostBar) {
+        const allowCap = (hw?.hardwareMaxBoostBar || 3.5) + (ecu?.overboostAllow || 0);
+        this.physics.tuning.maxBoostBar = Number(Math.min(peak, allowCap).toFixed(2));
+        this.callbacks.onSyncQuickTuning?.();
+      }
     }
 
     _cellColor(val) {
@@ -1293,6 +1341,7 @@
             try { td.releasePointerCapture(e.pointerId); } catch (_err) {}
           }
           e.preventDefault();
+          if (td.focus) td.focus({ preventScroll: true });
           const r = Number(td.dataset.r);
           const c = Number(td.dataset.c);
           const key = `${r},${c}`;
@@ -1407,6 +1456,7 @@
         const [r, c] = key.split(',').map(Number);
         map[r][c] = this._clampMapValue(map[r][c] + step);
       });
+      this._syncBoostTuningFromMap();
       this.renderEcuTable();
     }
 
@@ -1417,6 +1467,7 @@
       for (let c = 0; c < 8; c++) {
         map[r][c] = this._clampMapValue(map[r][c] + dir * step);
       }
+      this._syncBoostTuningFromMap();
       this.renderEcuTable();
     }
 
@@ -1434,6 +1485,7 @@
           map[r][c] = this._clampMapValue(sum / count);
         }
       }
+      this._syncBoostTuningFromMap();
       this.renderEcuTable();
     }
 
@@ -1442,6 +1494,7 @@
       const ecu = p.ecu;
       const hw = p.hw;
       const family = p.getEngineFamily();
+      const prevCarb = ecu.carb ? JSON.parse(JSON.stringify(ecu.carb)) : null;
       const fresh = EngineSim.createDefaultEcu(p.preset);
       const maxB = hw.hardwareMaxBoostBar || 0;
       const maxLimitCap = Math.max(hw.safeRpmLimit + 1400, p.preset.maxRpm + 1000);
@@ -1912,12 +1965,29 @@
               ecu.pedalMap[r][c] = Math.round(ecu.pedalRowsPct[r] * 0.55);
             }
           }
-          setBoostTarget(0.0, 0.25, 1.0);
+          setBoostTarget(maxB > 0 ? Math.min(1, 0.25 / maxB) : 0, 0, 1.0);
           ecu.calibrationGain = 0.58;
           ecu.launchControl.enabled = false;
           ecu.overrun.enabled = false;
           ecu.overrun.crackleIntensity = 0;
           ecu.antilag.mode = 'off';
+        }
+      }
+
+      // Preserve upgraded/tuned mechanical carburetor setup when applying ECU maps (fixes #136)
+      if (family === 'twostroke' || hw.isCarbureted) {
+        if (prevCarb) {
+          ecu.carb = Object.assign({}, fresh.carb, prevCarb);
+        } else {
+          const slotId = family === 'twostroke' ? 'twoStrokeCarb' : 'carbSystem';
+          const cOpt = EngineSim.findPartOption ? EngineSim.findPartOption(slotId, p.parts[slotId]) : null;
+          if (cOpt && cOpt.isCarb) {
+            ecu.carb = Object.assign({}, fresh.carb, {
+              venturiMm: cOpt.venturiMm || fresh.carb.venturiMm,
+              mainJet: cOpt.mainJet || fresh.carb.mainJet,
+              pilotJet: cOpt.pilotJet || fresh.carb.pilotJet
+            });
+          }
         }
       }
 
@@ -1948,7 +2018,7 @@
       if (this.ecuIdleRpm) {
         const curIdle = ecu.idleRpm !== undefined ? ecu.idleRpm : this.physics.preset.idleRpm;
         this.ecuIdleRpm.min = 400;
-        this.ecuIdleRpm.max = Math.max(3500, this.physics.preset.idleRpm + 800);
+        this.ecuIdleRpm.max = Math.max(3500, this.physics.preset.idleRpm + 800, curIdle);
         this.ecuIdleRpm.value = curIdle;
         if (this.ecuIdleRpmVal) this.ecuIdleRpmVal.textContent = `${curIdle} U/min`;
       }
@@ -2019,7 +2089,11 @@
         this.ecuCarbPanel.style.display = hw.isCarbureted ? '' : 'none';
         if (hw.isCarbureted && ecu.carb) {
           const c = ecu.carb;
-          if (this.carbMainJet) { this.carbMainJet.value = c.mainJet; this.carbMainJetVal.textContent = `#${c.mainJet}`; }
+          if (this.carbMainJet) {
+            this.carbMainJet.max = String(this._getCarbMainJetMax());
+            this.carbMainJet.value = c.mainJet;
+            this.carbMainJetVal.textContent = `#${c.mainJet}`;
+          }
           if (this.carbPilotJet) { this.carbPilotJet.value = c.pilotJet; this.carbPilotJetVal.textContent = `#${c.pilotJet}`; }
           if (this.carbNeedle) {
             const names = { 1: 'Pos 1 (Mager)', 2: 'Pos 2', 3: 'Pos 3 (Mitte)', 4: 'Pos 4', 5: 'Pos 5 (Fett)' };
@@ -2035,17 +2109,7 @@
             this.carbChokeVal.textContent = c.chokePct === 0 ? '0 % (Aus)' : c.chokePct === 100 ? '100 % (Voll)' : `${c.chokePct} %`;
           }
           if (this.carbTiming) { this.carbTiming.value = c.mechAdvanceDeg; this.carbTimingVal.textContent = `${c.mechAdvanceDeg}° v.OT`; }
-          if (this.carbStatusBadge) {
-            const ratio = c.mainJet / Math.max(1, this.physics.getIdealJets().main);
-            this.carbStatusBadge.textContent =
-              c.chokePct >= 50
-                ? `Choke ${c.chokePct}% (Fett)`
-                : ratio < 0.86
-                ? 'Hauptdüse Mager ⚠'
-                : ratio > 1.15
-                ? 'Abstimmung Fett'
-                : 'Bedüsung: Optimal ✓';
-          }
+          this._updateCarbStatusBadge();
         }
       }
 
@@ -2144,7 +2208,7 @@
         }
         if (this.ecuLiveEgt) {
           this.ecuLiveEgt.textContent = `${Math.round(p.exhaustTempC)} °C`;
-          this.ecuLiveEgt.style.color = p.exhaustTempC > 880 ? '#f97316' : '#e2e8f0';
+          this.ecuLiveEgt.style.color = p.exhaustTempC > 880 ? '#f97316' : '';
         }
         if (this.ecuLiveIdcLabel) {
           this.ecuLiveIdcLabel.textContent = p.hw.isCarbureted ? 'Hauptdüse' : 'Düsen (IDC)';
@@ -2152,8 +2216,8 @@
         this.ecuLiveIdc.textContent = p.hw.isCarbureted && ecu.carb ? `#${ecu.carb.mainJet} HD` : `${Math.round(p.injectorDutyPct)} %`;
         this.ecuLiveIat.textContent = `${Math.round(p.iatTempC)} °C`;
         this.ecuLiveKnock.textContent = family === 'diesel' ? 'Selbstz.' : `${p.knockCount}`;
-        this.ecuLiveKnock.style.color = family === 'diesel' ? '#94a3b8' : (p.knockLevel > 0.2 || p.knockCount > 0 ? '#ef4444' : '#22c55e');
-        this.ecuLiveIdc.style.color = !p.hw.isCarbureted && p.injectorDutyPct > 92 ? '#ef4444' : '#38bdf8';
+        this.ecuLiveKnock.style.color = family === 'diesel' ? 'var(--text-muted)' : (p.knockLevel > 0.2 || p.knockCount > 0 ? '#ef4444' : '#22c55e');
+        this.ecuLiveIdc.style.color = !p.hw.isCarbureted && p.injectorDutyPct > 92 ? '#ef4444' : 'var(--accent-blue)';
       }
 
       // Highlight live tracer cell in 8x8 heatmap

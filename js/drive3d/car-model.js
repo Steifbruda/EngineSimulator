@@ -1,7 +1,7 @@
 // Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224as';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224at';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -56,6 +56,7 @@ export class CarModel {
     this.hoodAxis = AXIS_Y;
     this.hoodOpenRad = -HOOD_OPEN;
     this.steerAxis = AXIS_Z.clone();
+    this.steerRatio = STEERING_RATIO;
     this.engineBay = new THREE.Box3(new THREE.Vector3(-1.94, 0.15, -0.5), new THREE.Vector3(-0.72, 0.8, 0.5));
 
     const meshes = [];
@@ -105,6 +106,7 @@ export class CarModel {
     this.hoodAxis = AXIS_Z;
     this.hoodOpenRad = typeof meta.hoodOpenRad === 'number' ? meta.hoodOpenRad : -0.82;
     this.steerAxis = new THREE.Vector3(...(meta.steerAxis || [0.92, 0.39, 0])).normalize();
+    this.steerRatio = meta.steerRatio > 0 ? meta.steerRatio : STEERING_RATIO;
     this.engineBay = meta.engineBay
       ? new THREE.Box3(new THREE.Vector3(...meta.engineBay.min), new THREE.Vector3(...meta.engineBay.max))
       : new THREE.Box3(new THREE.Vector3(-1.85, 0.2, -0.42), new THREE.Vector3(-0.85, 0.85, 0.42));
@@ -187,6 +189,10 @@ export class CarModel {
     for (const [partName, [lightKey, color, base]] of Object.entries(V1_LIGHT_CONFIG)) {
       const obj = this.parts.get(partName);
       if (!obj) continue;
+      let hasExplicitEmitters = false;
+      obj.traverse((child) => {
+        if (child.isMesh && child.userData && child.userData.lightEmitter) hasExplicitEmitters = true;
+      });
       const list = [];
       const setup = (m) => {
         const c = m.clone();
@@ -197,6 +203,7 @@ export class CarModel {
       };
       obj.traverse((child) => {
         if (!child.isMesh || !child.material) return;
+        if (hasExplicitEmitters && !(child.userData && child.userData.lightEmitter)) return;
         child.material = Array.isArray(child.material) ? child.material.map(setup) : setup(child.material);
       });
       if (list.length > 0) this.lights[lightKey] = { list, base };
@@ -284,7 +291,7 @@ export class CarModel {
       if (this.discs) this.discs.emissiveIntensity = Math.max(0, Math.min(2.4, (car.brakeTemp - 420) / 200));
       if (this.parts.has('intercooler')) this.parts.get('intercooler').visible = Boolean(intercooler);
     } else if (this.parts.has('steering_wheel')) {
-      pose('steering_wheel', this.steerAxis, car.steerAngle * STEERING_RATIO);
+      pose('steering_wheel', this.steerAxis, car.steerAngle * this.steerRatio);
     }
 
     const braking = brake > 0.05;

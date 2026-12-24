@@ -210,8 +210,8 @@
             { id: 'inj_550', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Upgrade 550 cc/min Bosch EV14', badge: '550 cc', ccPerMin: 550, desc: 'Ideal für Stage 1–2 und moderate Turbo-Umbauten.' },
             { id: 'inj_850', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Performance 850 cc/min', badge: '850 cc', ccPerMin: 850, desc: 'Hohe Fördermenge bis ~650 PS.' },
             { id: 'inj_1200', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Motorsport 1200 cc/min Injector Dynamics', badge: '1200 cc', ccPerMin: 1200, desc: 'Präzise Dosierung für hohen Boost & E85.' },
-            { id: 'inj_1700', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Drag-Spec 1700 cc/min Dual-Spray', badge: '1700 cc', ccPerMin: 1700, desc: 'Kraftstoffreserve für über 1.000 PS & E85.' },
-            { id: 'inj_2600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Pro-Mod 2600 cc/min Methanol Billet', badge: '2600 cc', ccPerMin: 2600, desc: 'Maximale Durchflussmenge für Methanol & Top-Drag.' }
+            { id: 'inj_1700', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Drag-Spec 1700 cc/min Dual-Spray', badge: '1700 cc', ccPerMin: 1700, desc: 'Kraftstoffreserve für über 1.000 PS & E85.' },
+            { id: 'inj_2600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Pro-Mod 2600 cc/min Methanol Billet', badge: '2600 cc', ccPerMin: 2600, desc: 'Maximale Durchflussmenge für Methanol & Top-Drag.' }
           ]
         },
         {
@@ -222,10 +222,10 @@
             { id: 'pump_120', tier: 'sport', profiles: ['moto_4t', 'auto_compact'], name: 'Sport-Intankpumpe (120 l/h)', badge: '120 l/h', lph: 120, desc: 'Leichte Upgrade-Pumpe für 450cc Race & Kleinmotoren.' },
             { id: 'pump_180', tier: 'stock', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto'], name: 'Serien-Intankpumpe (180 l/h)', badge: '180 l/h', lph: 180, desc: 'Standard-Förderleistung.' },
             { id: 'pump_255', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto'], name: 'Walbro GSS342 (255 l/h)', badge: '255 l/h', lph: 255, desc: 'Bewährte Upgrade-Pumpe für Stage 1–2.' },
-            { id: 'pump_340', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'diesel_auto', 'diesel_heavy'], name: 'AEM / DW340 High-Flow (340 l/h)', badge: '340 l/h', lph: 340, desc: 'Leise Hochdruckpumpe für sportliche Setups.' },
+            { id: 'pump_340', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'AEM / DW340 High-Flow (340 l/h)', badge: '340 l/h', lph: 340, desc: 'Leise Hochdruckpumpe für sportliche Setups.' },
             { id: 'pump_450', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Walbro Hellcat 525 (450 l/h E85)', badge: '450 l/h', lph: 450, desc: 'E85-feste Intank-Kraftstoffpumpe.' },
-            { id: 'pump_900', tier: 'pro', profiles: ['auto_six', 'auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Dual-Catchtank System (900 l/h)', badge: '900 l/h', lph: 900, desc: 'Zwei Bosch 044 / Walbro Pumpen ohne Druckabfall.' },
-            { id: 'pump_1600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Dual Brushless / Belt-Drive (1600 l/h)', badge: '1600 l/h', lph: 1600, desc: 'Mechanisch/Brushless für Methanol & Extreme-Drag.' }
+            { id: 'pump_900', tier: 'pro', profiles: ['auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Dual-Catchtank System (900 l/h)', badge: '900 l/h', lph: 900, desc: 'Zwei Bosch 044 / Walbro Pumpen ohne Druckabfall.' },
+            { id: 'pump_1600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Dual Brushless / Belt-Drive (1600 l/h)', badge: '1600 l/h', lph: 1600, desc: 'Mechanisch/Brushless für Methanol & Extreme-Drag.' }
           ]
         },
         {
@@ -612,95 +612,127 @@
    * Default installed parts matching a given engine preset.
    */
   EngineSim.getDefaultPartsForPreset = function (preset) {
+    const dispL = EngineSim.getPresetDisplacementLiters
+      ? EngineSim.getPresetDisplacementLiters(preset)
+      : (Math.PI * Math.pow((preset.boreMm || 86) / 2, 2) * (preset.strokeMm || 86) * (preset.cylinders || 4)) / 1e6;
+    const profile = EngineSim.getEngineProfile(preset);
     const isDiesel = preset.fuelType === 'diesel';
     const isTurbo = preset.aspiration === 'turbo';
     const isSuper = preset.aspiration === 'supercharger';
     const isV8Plus = preset.cylinders >= 8;
     const isHeavy = preset.peakTorqueNm >= 1000;
     const isTwoStroke = Boolean(preset.isTwoStroke);
+    const isMoto4T = profile === 'moto_4t';
+    const isRadial = preset.type === 'radial';
+    const maxBoost = Number(preset.maxBoostBar) || 0;
+    const exhaustOpenness = (preset.soundProfile && preset.soundProfile.exhaustOpenness) || 0.65;
+    const canSuper = isSuper && !isTwoStroke && !isDiesel && !isMoto4T;
+    const cylDispL = dispL / Math.max(1, preset.cylinders || 1);
+
     const default2tCarb =
-      preset.id === '2t-50-moped'
-        ? '2t_carb_12'
-        : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51'
-        ? '2t_carb_16'
+      profile === 'twostroke_moped'
+        ? preset.id === '2t-50-moped'
+          ? '2t_carb_12'
+          : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51'
+          ? '2t_carb_16'
+          : preset.redlineRpm >= 9500
+          ? '2t_carb_12'
+          : '2t_carb_16'
         : preset.id === '2t-125-kart' || preset.id === 'simson-bb130'
         ? '2t_carb_30'
-        : preset.id === '2t-250-single'
-        ? '2t_carb_34'
-        : preset.id === '2t-500-twin'
+        : preset.id === '2t-250-single' || preset.id === '2t-500-twin'
         ? '2t_carb_34'
         : preset.id === '2t-750-triple' || preset.id === 'trabant-601'
+        ? '2t_carb_28'
+        : cylDispL >= 0.2
+        ? '2t_carb_34'
+        : cylDispL >= 0.12 && preset.redlineRpm >= 11000
+        ? '2t_carb_30'
+        : preset.cylinders >= 2 && cylDispL >= 0.16
         ? '2t_carb_28'
         : '2t_carb_24';
 
     return {
-      turboCharger:
-        preset.id === 'w16-80-quad'
-          ? 'quad_turbo'
-          : isDiesel
-          ? (preset.maxBoostBar > 2.2 ? 'compound_diesel' : preset.maxBoostBar > 1.85 ? 'twin_turbo' : 'vtg_turbo')
-          : preset.id === 'i4-20-wrc'
-          ? 'single_gtx35'
-          : isTurbo
-          ? (preset.maxBoostBar > 1.5 && preset.cylinders >= 6 ? 'twin_turbo' : 'single_gt30')
-          : 'tc_none',
-      superCharger:
-        preset.type === 'radial'
+      turboCharger: !isTurbo
+        ? 'tc_none'
+        : isTwoStroke
+        ? 'turbo_gt15'
+        : isRadial
+        ? 'ge_turbosuper'
+        : isMoto4T
+        ? maxBoost > 1.15
+          ? 'single_gt30'
+          : maxBoost > 0.95
+          ? 'single_k04'
+          : 'turbo_gt15'
+        : isDiesel
+        ? maxBoost > 2.2
+          ? 'compound_diesel'
+          : maxBoost > 1.85
+          ? 'twin_turbo'
+          : 'vtg_turbo'
+        : preset.id === 'w16-80-quad' || preset.cylinders >= 16
+        ? 'quad_turbo'
+        : preset.cylinders <= 4 && maxBoost > 1.75
+        ? 'single_gtx35'
+        : maxBoost > 1.5 && preset.cylinders >= 6
+        ? 'twin_turbo'
+        : 'single_gt30',
+      superCharger: canSuper
+        ? isRadial
           ? 'radial_blower'
-          : isSuper
-          ? 'supercharger'
-          : 'sc_none',
-      intercooler: (isTurbo || isSuper) ? (isHeavy ? 'fmic_race' : 'fmic_street') : 'none',
+          : 'supercharger'
+        : 'sc_none',
+      intercooler: isTurbo || canSuper ? (isHeavy ? 'fmic_race' : 'fmic_street') : 'none',
       wastegate: isTurbo ? (isDiesel ? 'internal_recirc' : 'open_bov') : 'internal_recirc',
-      airFilter:
-        preset.type === 'radial'
-          ? 'radial_ram'
-          : preset.id === 'single-450' || isTwoStroke
-          ? 'moto_airbox'
-          : isV8Plus
-          ? 'sport_panel'
-          : 'stock',
+      airFilter: isRadial
+        ? 'radial_ram'
+        : isMoto4T || isTwoStroke
+        ? 'moto_airbox'
+        : isV8Plus
+        ? 'sport_panel'
+        : 'stock',
       throttleBody: 'stock',
       intakeManifold: 'stock',
       twoStrokeCarb: default2tCarb,
-      carbSystem:
-        preset.id === 'single-450'
-          ? 'carb_fcr39'
-          : preset.type === 'radial'
-          ? 'carb_bendix'
-          : 'efi',
+      carbSystem: isMoto4T
+        ? isTurbo
+          ? 'efi'
+          : 'carb_fcr39'
+        : isRadial
+        ? 'carb_bendix'
+        : 'efi',
       injectors: (() => {
-        if (preset.id === 'single-450') return 'inj_120';
+        if (isMoto4T) return isTurbo ? 'inj_330' : 'inj_120';
+        if (preset.id === 'w16-80-quad' || (preset.cylinders >= 16 && isHeavy)) return 'inj_1200';
         if (isHeavy) return 'inj_1200';
-        if (preset.id === 'w16-80-quad') return 'inj_1700';
         // Power- & cylinder-count-based stock injector sizing using ONLY VALID catalog IDs (fixes #4 & #2!)
         const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
         const bsfcMult = isDiesel ? 0.82 : preset.type === 'rotary' ? 1.28 : isTurbo ? 1.08 : 0.96;
         const needPerCylCc = ((estStockPs * 6.4 * bsfcMult) / Math.max(1, preset.cylinders)) * 1.28;
-        if (needPerCylCc > 1650) return 'inj_2600';
-        if (needPerCylCc > 1150) return 'inj_1700';
+        if (needPerCylCc > 1650 && ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'inj_2600';
+        if (needPerCylCc > 1150 && ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'inj_1700';
         if (needPerCylCc > 820) return 'inj_1200';
         if (needPerCylCc > 530) return 'inj_850';
-        if (needPerCylCc > 320) return 'inj_550';
+        if (profile === 'diesel_heavy' || needPerCylCc > 320) return 'inj_550';
         return 'inj_330';
       })(),
       fuelPump: (() => {
-        if (preset.id === 'single-450') return 'pump_60';
-        if (preset.id === 'w16-80-quad') return 'pump_1600';
-        if (isHeavy) return 'pump_450';
+        if (isMoto4T) return isTurbo ? 'pump_180' : 'pump_60';
+        if (preset.id === 'w16-80-quad' || (preset.cylinders >= 16 && isHeavy)) return 'pump_1600';
         const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
         const totalLph = (estStockPs * (isDiesel ? 0.32 : preset.type === 'rotary' ? 0.56 : 0.44)) * 1.32;
-        if (totalLph > 850) return 'pump_1600';
-        if (totalLph > 420) return 'pump_900';
-        if (totalLph > 310) return 'pump_450';
-        if (totalLph > 225) return 'pump_340';
+        if (totalLph > 850 && ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'pump_1600';
+        if (totalLph > 420 && ['auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'pump_900';
+        if (isHeavy || totalLph > 310) return 'pump_450';
+        if (profile === 'diesel_heavy' || totalLph > 225) return 'pump_340';
         if (totalLph > 160) return 'pump_255';
         return 'pump_180';
       })(),
       fuelType:
         isDiesel
           ? 'diesel_std'
-          : preset.type === 'radial'
+          : isRadial
           ? 'avgas_100ll'
           : preset.compressionRatio >= 11.5
           ? 'ron98'
@@ -708,9 +740,9 @@
       fuelRegulator: 'reg_30',
       dieselPump: isHeavy ? 'dpump_cp3' : 'dpump_stock',
       ignitionSystem:
-        preset.type === 'radial'
+        isRadial
           ? 'ign_dual_mag'
-          : isTurbo || isSuper
+          : isTurbo || canSuper
           ? 'ign_iridium'
           : 'ign_stock',
       nitrous: 'nos_none',
@@ -722,15 +754,15 @@
       rotarySeals: preset.id === 'wankel-26b' ? 'apex_ceramic' : 'apex_stock',
       blockMaterial: isDiesel || preset.id === 'v8-crossplane' ? 'blk_cast_iron' : isHeavy ? 'blk_alu_closed' : preset.redlineRpm >= 8800 ? 'blk_alusil' : 'blk_alu_open',
       headValvetrain:
-        preset.id === 'v8-crossplane' || preset.id === 'v10-84-viper' || preset.type === 'radial'
+        preset.id === 'v8-crossplane' || preset.id === 'v10-84-viper' || isRadial
           ? 'ohv_2v'
-          : preset.id === 'single-450'
+          : isMoto4T
           ? 'dohc_4v'
           : isTwoStroke
           ? 'sohc_2v'
           : 'dohc_4v',
       vvlSystem:
-        isDiesel || isTwoStroke || preset.type === 'rotary' || preset.type === 'radial'
+        isDiesel || isTwoStroke || preset.type === 'rotary' || isRadial
           ? 'vvl_none'
           : preset.id === 'v10-84-viper'
           ? 'vvt_intake'
@@ -742,9 +774,9 @@
       camshaft: preset.camOverlap >= 0.42 ? 'cam_sport' : 'cam_stock',
       valvesprings: preset.redlineRpm >= 8500 ? 'vs_heavy' : 'vs_stock',
       pistonsRods:
-        isHeavy || (isDiesel && preset.maxBoostBar >= 2.5)
+        isHeavy || (isDiesel && maxBoost >= 2.5)
           ? 'pr_billet'
-          : isTurbo || isSuper || preset.redlineRpm >= 8800
+          : isTurbo || canSuper || preset.redlineRpm >= 8800
           ? 'pr_forged'
           : 'pr_cast',
       flywheel: 'fw_stock',
@@ -752,9 +784,9 @@
       coolingSystem: isHeavy ? 'cool_alu' : 'cool_stock',
       oilSystem: isHeavy || preset.redlineRpm >= 8800 ? 'oil_cooler' : 'oil_stock',
       header:
-        preset.id === 'single-450'
+        isMoto4T
           ? 'hdr_moto_single'
-          : preset.type === 'radial'
+          : isRadial
           ? 'hdr_collector'
           : preset.id === 'boxer-4'
           ? 'hdr_uel'
@@ -764,30 +796,30 @@
       downpipe:
         (EngineSim.isSlotCompatible && !EngineSim.isSlotCompatible('downpipe', preset)) ||
         preset.isTwoStroke ||
-        preset.type === 'radial' ||
+        isRadial ||
         preset.redlineRpm >= 12000 ||
-        (preset.soundProfile && preset.soundProfile.exhaustOpenness >= 0.96)
+        exhaustOpenness >= 0.96
           ? 'dp_catless'
-          : preset.soundProfile && preset.soundProfile.exhaustOpenness >= 0.8
+          : exhaustOpenness >= 0.8
           ? 'dp_200cell'
           : 'dp_stock',
-      midpipe: preset.soundProfile.exhaustOpenness >= 0.82 ? 'mid_sport' : 'mid_stock',
+      midpipe: exhaustOpenness >= 0.82 ? 'mid_sport' : 'mid_stock',
       muffler:
-        preset.id === 'single-450'
+        isMoto4T && exhaustOpenness >= 0.8
           ? 'muf_akra'
           : preset.id === 'v10-84-viper'
           ? 'muf_sidepipes'
-          : preset.soundProfile.exhaustOpenness >= 0.75
+          : exhaustOpenness >= 0.75
           ? 'muf_sport'
           : 'muf_stock',
       transmission:
-        preset.type === 'radial'
+        isRadial
           ? 'prop_direct'
-          : preset.id === 'r6-truck-diesel'
+          : preset.id === 'r6-truck-diesel' || (isDiesel && dispL >= 9.0)
           ? 'truck_12'
           : preset.id === 'trabant-601'
           ? 'manual_4'
-          : preset.id === 'single-450' || preset.id === '2t-250-single'
+          : isMoto4T || preset.id === '2t-250-single'
           ? 'moto_5'
           : isTwoStroke
           ? 'moto_6'
@@ -798,8 +830,8 @@
           : isDiesel || preset.id === 'w12-60-tt'
           ? 'auto_8'
           : 'manual_6',
-      finalDrive: preset.type === 'radial' || preset.id === 'r6-truck-diesel' ? 'fd_drag' : 'fd_stock',
-      clutch: isHeavy ? 'cl_twin' : (isTurbo || isSuper) ? 'cl_sport' : 'cl_stock'
+      finalDrive: isRadial || preset.id === 'r6-truck-diesel' || (isDiesel && dispL >= 9.0) ? 'fd_drag' : 'fd_stock',
+      clutch: isHeavy ? 'cl_twin' : (isTurbo || canSuper) ? 'cl_sport' : 'cl_stock'
     };
   };
 
@@ -816,11 +848,15 @@
    */
   EngineSim.getEngineProfile = function (preset, parts) {
     const family = EngineSim.getEngineFamily(preset, parts);
+    const dispL = EngineSim.getPresetDisplacementLiters
+      ? EngineSim.getPresetDisplacementLiters(preset)
+      : (Math.PI * Math.pow((preset.boreMm || 86) / 2, 2) * (preset.strokeMm || 86) * (preset.cylinders || 4)) / 1e6;
     if (family === 'twostroke') {
       if (
         preset.id === '2t-50-moped' ||
         preset.id === 'simson-s51-m541' ||
-        preset.id === 'simson-schwalbe-kr51'
+        preset.id === 'simson-schwalbe-kr51' ||
+        (preset.cylinders === 1 && dispL <= 0.075)
       ) {
         return 'twostroke_moped';
       }
@@ -830,12 +866,12 @@
     }
     if (family === 'rotary') return 'rotary';
     if (family === 'diesel') {
-      return preset.peakTorqueNm >= 1000 || preset.cylinders >= 8 || preset.id === 'r6-truck-diesel'
+      return preset.peakTorqueNm >= 1000 || preset.cylinders >= 8 || dispL >= 9.0 || preset.id === 'r6-truck-diesel'
         ? 'diesel_heavy'
         : 'diesel_auto';
     }
     if (preset.type === 'radial') return 'radial_prop';
-    if (preset.cylinders === 1 && !preset.isTwoStroke) return 'moto_4t';
+    if (!preset.isTwoStroke && (preset.cylinders === 1 || (preset.cylinders <= 2 && dispL <= 0.65))) return 'moto_4t';
     if (preset.cylinders >= 8) return 'auto_v8_plus';
     if (preset.cylinders === 6) return 'auto_six';
     return 'auto_compact';
@@ -1060,6 +1096,7 @@
       auxMap,
       pedalMap,
       boostByGear: [0.75, 0.85, 0.95, 1.0, 1.0, 1.0],
+      idleRpm: preset.idleRpm,
       revLimiterRpm: preset.redlineRpm,
       revLimiterType:
         isDiesel || family === 'twostroke' || preset.id === 'single-450' || preset.type === 'radial'

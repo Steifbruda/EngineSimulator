@@ -2387,15 +2387,30 @@ input[type="range"]:disabled {
 }
 
 
-/* Light Mode (Positivdarstellung — #39) */
+.spec-warning {
+  grid-column: 1 / -1;
+  font-size: 10.5px;
+  line-height: 1.3;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.7);
+}
+.spec-warning-crit { border-left: 2px solid #ef4444; color: #ef4444; }
+.spec-warning-warn { border-left: 2px solid #f59e0b; color: #f59e0b; }
+.spec-warning-info { border-left: 2px solid #38bdf8; color: #38bdf8; }
+
+/* Light Mode (Positivdarstellung — #39 & #141) */
 body.light-mode {
+  --bg-root: #f1f5f9;
   --bg-app: #f1f5f9;
   --bg-panel: #ffffff;
   --bg-card: #f8fafc;
+  --bg-hover: #e2e8f0;
   --text-main: #0f172a;
   --text-muted: #475569;
   --border: #cbd5e1;
-  background: var(--bg-app);
+  --accent-blue: #0284c7;
+  background: var(--bg-root);
   color: var(--text-main);
 }
 
@@ -2410,12 +2425,306 @@ body.light-mode .btn-ghost {
   border-color: #cbd5e1;
 }
 
+body.light-mode .btn-ghost:hover {
+  background: var(--bg-hover);
+}
+
+body.light-mode .btn-secondary.active {
+  border-color: #d97706;
+  color: #92400e;
+  background: #fef3c7;
+}
+
+body.light-mode .btn-secondary.fuel-on {
+  border-color: #16a34a;
+  color: #166534;
+  background: #dcfce7;
+}
+
+body.light-mode .btn-secondary.fuel-off {
+  border-color: #dc2626;
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+body.light-mode .btn-secondary.dmg-on {
+  border-color: #ea580c;
+  color: #9a3412;
+  background: #ffedd5;
+}
+
+body.light-mode .btn-secondary.dmg-off {
+  border-color: #cbd5e1;
+  color: #475569;
+  background: #e2e8f0;
+}
+
+body.light-mode .btn-accent.active,
+body.light-mode .gear-btn.active {
+  color: #ffffff;
+}
+
+body.light-mode .btn-launch {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+
+body.light-mode .btn-launch.active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+body.light-mode .btn.pedal-active {
+  background: #ffedd5;
+  border-color: #ea580c;
+  color: #9a3412;
+}
+
 body.light-mode .ecu-select,
 body.light-mode .preset-search-input,
-body.light-mode .builder-text-input {
+body.light-mode .builder-text-input,
+body.light-mode .bld-val-input {
   background: #ffffff;
   color: #0f172a;
   border-color: #cbd5e1;
+}
+
+body.light-mode .bld-val-input:focus {
+  background: #ffffff;
+  border-color: var(--accent-orange);
+}
+
+body.light-mode .preset-search-clear:hover {
+  color: #0f172a;
+}
+
+/* Cockpit Light Mode readability */
+body.light-mode .tele-speed-card {
+  background: linear-gradient(135deg, #e0f2fe, #f8fafc);
+  border-color: #7dd3fc;
+}
+
+body.light-mode .tele-speed-value {
+  color: #0284c7;
+}
+
+body.light-mode .speed-bar-track {
+  background: #cbd5e1;
+}
+
+body.light-mode .slowmo-val {
+  color: #0284c7;
+}
+
+body.light-mode .controls-3d-bar {
+  background: #f1f5f9;
+  color: #334155;
+  border-top-color: #cbd5e1;
+}
+
+body.light-mode .pill-in { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+body.light-mode .pill-comp { background: #fef9c3; color: #854d0e; border-color: #fde047; }
+body.light-mode .pill-fire { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+body.light-mode .pill-exh { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
+
+body.light-mode .installed-badge {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+body.light-mode .installed-badge.boosted {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+body.light-mode .installed-badge.warn {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+body.light-mode .spec-warning { background: #f8fafc; }
+body.light-mode .spec-warning-crit { background: #fef2f2; color: #b91c1c; border-left-color: #dc2626; }
+body.light-mode .spec-warning-warn { background: #fffbeb; color: #92400e; border-left-color: #d97706; }
+body.light-mode .spec-warning-info { background: #f0f9ff; color: #0369a1; border-left-color: #0284c7; }
+
+body.light-mode .preset-del {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+body.light-mode .preset-del:hover {
+  background: #fecaca;
+}
+
+/* Werkstatt Light Mode readability */
+body.light-mode .workshop-toolbar {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+body.light-mode .ws-meta-item {
+  background: #f8fafc;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+body.light-mode .ws-meta-item strong {
+  color: #0f172a;
+}
+
+body.light-mode .cat-tab-count {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+body.light-mode .part-equipped-pill {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+body.light-mode .part-card.equipped {
+  background: #f0fdf4;
+  border-color: #16a34a;
+}
+
+body.light-mode .part-card.equipped .part-badge {
+  background: #dcfce7;
+  color: #166534;
+}
+
+body.light-mode .part-badge {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+body.light-mode .part-badge.tier-stock { background: #e2e8f0; color: #334155; }
+body.light-mode .part-badge.tier-sport { background: #e0f2fe; color: #0369a1; }
+body.light-mode .part-badge.tier-race { background: #fef3c7; color: #92400e; }
+body.light-mode .part-badge.tier-pro { background: #fee2e2; color: #b91c1c; }
+
+body.light-mode .health-item.ok {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+body.light-mode .health-item.warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+/* ECU Light Mode readability */
+body.light-mode .ecu-table th,
+body.light-mode .ecu-table td {
+  border-color: #cbd5e1;
+}
+
+body.light-mode .ecu-table th {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+body.light-mode .ecu-corner-select:hover,
+body.light-mode .ecu-col-header:hover,
+body.light-mode .ecu-row-header:hover {
+  background: rgba(2, 132, 199, 0.16) !important;
+  color: #0f172a !important;
+}
+
+body.light-mode .ecu-carb-card {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb, #fef3c7);
+}
+
+body.light-mode .ecu-carb-card h4 {
+  color: #b45309;
+}
+
+body.light-mode .ecu-special-card {
+  border-color: #fb923c;
+  background: linear-gradient(180deg, #fff7ed, #ffedd5);
+}
+
+body.light-mode .ecu-special-card h4 {
+  color: #c2410c;
+}
+
+body.light-mode .ecu-fuel-warn {
+  background: #fef3c7;
+  border-left-color: #d97706;
+  color: #92400e;
+}
+
+/* OBD-II Light Mode readability */
+body.light-mode .mil-pill {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+body.light-mode .mil-pill.warn {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+body.light-mode .mil-pill.crit {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+body.light-mode .obd-empty {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+body.light-mode .obd-dtc-card.crit {
+  background: #fef2f2;
+}
+
+body.light-mode .obd-code-pill {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+body.light-mode .obd-dtc-card.crit .obd-code-pill {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+body.light-mode .obd-freeze {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+body.light-mode .obd-ready-item.ok {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+body.light-mode .obd-ready-item.fail {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+body.light-mode .obd-pid-card {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+body.light-mode .obd-pid-card strong {
+  color: #0369a1;
+}
+
+body.light-mode .obd-health-bar {
+  background: #e2e8f0;
 }
 
 /* Larger minimum readable font & touch targets (#40) */

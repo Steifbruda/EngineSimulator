@@ -91,10 +91,10 @@ export function surface(part, max = 1500) {
   return out;
 }
 
-// Teile mit gleichem Namen und Nummer: turbine_housing, turbine_housing_1 ...
+// Teile mit gleichem Namen und Nummer: turbine_housing, turbine_housing_1, intake_cam_sprocket_1_1 ...
 export function bySuffix(parts, base) {
   const map = new Map();
-  const re = new RegExp(`^${base}(_\\d+)?$`);
+  const re = new RegExp(`^${base}((?:_\\d+)*)$`);
   for (const part of parts) {
     const m = re.exec(part.obj.userData.partId);
     if (m) map.set(m[1] || '', [...(map.get(m[1] || '') || []), part]);
@@ -336,7 +336,7 @@ export function material(model, key) {
 }
 
 // Typenschild mit Text (Canvas-Textur); null ohne DOM
-export function tagMaterial(text, { bg = '#d4d8dd', fg = '#111827', w = 256, h = 96 } = {}) {
+export function tagMaterial(text, { bg = '#d4d8dd', fg = '#111827', w = 256, h = 96, name = 'schild' } = {}) {
   if (typeof document === 'undefined' || !document.createElement) return null;
   const c = document.createElement('canvas');
   c.width = w;
@@ -362,7 +362,7 @@ export function tagMaterial(text, { bg = '#d4d8dd', fg = '#111827', w = 256, h =
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const m = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.35, roughness: 0.45, side: THREE.DoubleSide });
-  m.name = 'schild';
+  m.name = name;
   return m;
 }
 

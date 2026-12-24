@@ -6,12 +6,12 @@
 import {
   THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
   Assembly, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
-} from './bolt-on-core.js?v=20261224as';
-import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261224as';
-import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261224as';
-import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261224as';
-import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261224as';
-import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261224as';
+} from './bolt-on-core.js?v=20261224at';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261224at';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261224at';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261224at';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261224at';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261224at';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 
@@ -591,12 +591,12 @@ function nitrousBottle(model, option) {
   // Düse an der Ansaugöffnung
   const nozzle = inlet.clone().addScaledVector(UP, 0.012);
   asm.add(cyl(0.005, 0.005, 0.02), 'messing', frame(nozzle, target.away.clone().negate()));
-  anFitting(asm, nozzle.clone().addScaledVector(target.away, 0.02), target.away, 'blau', 0.0065);
+  anFitting(asm, nozzle, target.away, 'blau', 0.0065);
   // Geflechtleitung Flasche -> Ventile -> Düse
   const valveTop = base.clone().addScaledVector(UP, 0.06 * k);
   const outlet = bottle.clone().addScaledVector(AXES[0], len + R * 0.9);
   lines.tube([outlet, outlet.clone().add(new THREE.Vector3(0.05, 0, 0.04)), outlet.clone().lerp(valveTop, 0.5).addScaledVector(UP, 0.06), valveTop], 0.0045, 'geflecht');
-  lines.tube([valveTop, valveTop.clone().lerp(nozzle, 0.5).addScaledVector(UP, 0.04), nozzle.clone().addScaledVector(target.away, 0.035)], 0.004, 'geflecht');
+  lines.tube([valveTop, valveTop.clone().lerp(nozzle, 0.5).addScaledVector(UP, 0.04), nozzle.clone().addScaledVector(target.away, 0.018)], 0.004, 'geflecht');
   return { meshes: [...asm.meshes(), ...lines.meshes()] };
 }
 

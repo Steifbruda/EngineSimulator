@@ -161,7 +161,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261224as');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224at');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
           needsStaticRender = true;
         } catch (err) {
@@ -300,6 +300,7 @@
       d3('d3Status').style.display = msg ? 'block' : 'none';
     };
     const syncDrive3DAuto = () => {
+      if (!btnD3Auto) return;
       btnD3Auto.textContent = physics.autoShift ? 'Automatik: EIN' : 'Automatik: AUS';
       btnD3Auto.classList.toggle('active', physics.autoShift);
     };
@@ -366,7 +367,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224as');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224at');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -511,6 +512,7 @@
         buildGearButtons();
         populateQuickTransSelect();
         syncTransmissionUI();
+        syncDrive3DAuto();
         workshopEcu.renderAll();
         workshopEcu.renderEcuPresets();
         needsStaticRender = true;
@@ -551,6 +553,12 @@
 
     function switchView(viewName) {
       activeView = viewName;
+      if (cutawayRenderer && cutawayRenderer.hoveredZone !== null) {
+        cutawayRenderer.hoveredZone = null;
+      }
+      if (cutawayCanvas) {
+        cutawayCanvas.style.cursor = 'default';
+      }
       Object.entries(views).forEach(([key, el]) => {
         if (el) el.classList.toggle('active', key === viewName);
       });
@@ -710,6 +718,7 @@
       },
       onSyncQuickTuning: () => {
         syncTuningUI();
+        renderSpecs();
         needsStaticRender = true;
       }
     });
@@ -735,12 +744,32 @@
       if (!draft) return;
       const p = draft;
       const targetCyls = Math.max(1, Number(p.cylinders) || 4);
-      const sig = [p.type, targetCyls, Boolean(p.isTwoStroke), p.fuelType].join('|');
+      const sig = [
+        p.type,
+        targetCyls,
+        Boolean(p.isTwoStroke),
+        p.fuelType,
+        p.aspiration || 'na',
+        Number(p.maxBoostBar) || 0
+      ].join('|');
       const bp = builderPreviewPhysics;
-      bp.preset = Object.assign({}, bp.preset, p, {
+      const baseDraft = JSON.parse(JSON.stringify(p));
+      bp.preset = Object.assign(baseDraft, {
         id: 'builder-draft',
         name: p.name || 'Entwurf',
         cylinders: targetCyls,
+        soundProfile: Object.assign(
+          {
+            exhaustResonanceHz: 135,
+            exhaustOpenness: 0.72,
+            bassGain: 0.75,
+            rasp: 0.55,
+            mechanicalNoise: 0.35,
+            crackleIntensity: 0.45,
+            turboWhistle: 0.0
+          },
+          baseDraft.soundProfile || {}
+        ),
         crankThrowsDeg: Array.isArray(p.crankThrowsDeg) && p.crankThrowsDeg.length >= targetCyls
           ? p.crankThrowsDeg.slice(0, targetCyls)
           : Array.from({ length: targetCyls }, (_, i) => (i * 360) / targetCyls),
@@ -808,6 +837,12 @@
       const parts = physics.parts;
       const hw = physics.hw;
       const getOpt = (slot) => EngineSim.findPartOption(slot, parts[slot]);
+      const canUseSlot = (slot) =>
+        !EngineSim.isSlotCompatible || EngineSim.isSlotCompatible(slot, physics.preset, parts);
+      const hasIntakeManifold = canUseSlot('intakeManifold');
+      const hasThrottleBody = canUseSlot('throttleBody');
+      const hasDownpipe = canUseSlot('downpipe');
+      const hasMuffler = canUseSlot('muffler');
 
       const rows = [
         {
@@ -842,8 +877,14 @@
           group: 'intake',
           name: physics.preset.isTwoStroke
             ? `${getOpt('airFilter').badge} • ${getOpt('twoStrokeReeds').badge}`
-            : `${getOpt('airFilter').badge} • ${getOpt('intakeManifold').badge}`,
-          badge: physics.preset.isTwoStroke ? 'Membran' : getOpt('throttleBody').badge,
+            : hasIntakeManifold
+            ? `${getOpt('airFilter').badge} • ${getOpt('intakeManifold').badge}`
+            : getOpt('airFilter').name,
+          badge: physics.preset.isTwoStroke
+            ? 'Membran'
+            : hasThrottleBody
+            ? getOpt('throttleBody').badge
+            : getOpt('airFilter').badge,
           cls: ''
         },
         {
@@ -901,8 +942,14 @@
           group: 'exhaust',
           name: physics.preset.isTwoStroke
             ? `${getOpt('twoStrokePipe').badge} • ${getOpt('twoStrokeSilencer').badge}`
-            : `${getOpt('header').badge} • ${getOpt('downpipe').badge}`,
-          badge: physics.preset.isTwoStroke ? '2T Reso' : getOpt('muffler').badge,
+            : hasDownpipe
+            ? `${getOpt('header').badge} • ${getOpt('downpipe').badge}`
+            : getOpt('header').name,
+          badge: physics.preset.isTwoStroke
+            ? '2T Reso'
+            : hasMuffler
+            ? getOpt('muffler').badge
+            : getOpt('header').badge,
           cls: ''
         },
         {
@@ -1250,6 +1297,7 @@
       if (EngineSim.computeEngineAnalysis) {
         const calc = EngineSim.computeEngineAnalysis(p, {
           ratedRpm: physics.ecu.revLimiterRpm,
+          compressionRatio: hw.compressionRatio,
           ve: (p.isTwoStroke ? 0.82 : p.fuelType === 'diesel' ? 0.90 : 0.92) * (hw.veMultiplier || 1.0),
           camOverlap: hw.camOverlap,
           boostBar: physics.tuning.maxBoostBar || 0,
@@ -1278,8 +1326,8 @@
           warningsHtml = calc.warnings
             .slice(0, 3)
             .map((w) => {
-              const col = w.severity === 'Kritisch' ? '#ef4444' : w.severity === 'Warnung' ? '#f59e0b' : '#38bdf8';
-              return `<div style="grid-column:1/-1;font-size:10px;line-height:1.3;padding:3px 6px;border-radius:4px;border-left:2px solid ${col};background:rgba(15,23,42,0.7);color:${col};">${escW(w.severity)}: ${escW(w.text)}</div>`;
+              const sevCls = w.severity === 'Kritisch' ? 'crit' : w.severity === 'Warnung' ? 'warn' : 'info';
+              return `<div class="spec-warning spec-warning-${sevCls}">${escW(w.severity)}: ${escW(w.text)}</div>`;
             })
             .join('');
         }
@@ -1484,91 +1532,120 @@
       baseThrottle = Number(sliderThrottle.value) / 100;
     });
 
-    const startHoldRev = () => {
+    const holdSources = {
+      rev: new Set(),
+      launch: new Set(),
+      clutch: new Set(),
+      brake: new Set()
+    };
+
+    const syncHoldState = (action) => {
+      const active = holdSources[action].size > 0;
+      if (action === 'rev') {
+        revHoldActive = active;
+        btnRevHold.classList.toggle('active', active);
+        btnWorkshopRev.classList.toggle('active', active);
+        btnEcuRev.classList.toggle('active', active);
+        if (btnBldRev) btnBldRev.classList.toggle('active', active);
+        if (btnObdRev) btnObdRev.classList.toggle('active', active);
+      } else if (action === 'launch') {
+        launchHoldActive = active;
+        physics.ecu.launchControl.activeHold = active;
+        btnLaunchHold.classList.toggle('active', active);
+        btnEcuLaunch.classList.toggle('active', active);
+      } else if (action === 'clutch') {
+        clutchHoldActive = active;
+        physics.clutchPedal = active ? 1.0 : 0.0;
+        if (btnClutchHold) btnClutchHold.classList.toggle('pedal-active', active);
+      } else if (action === 'brake') {
+        brakeHoldActive = active;
+        physics.brakePedal = active ? 1.0 : 0.0;
+        if (btnBrakeHold) btnBrakeHold.classList.toggle('pedal-active', active);
+      }
+    };
+
+    const startHoldRev = (source = 'default') => {
       ensureAudioStarted();
       if (!physics.ignitionOn) {
         physics.setIgnition(true);
         physics.triggerStarter(true);
       }
-      revHoldActive = true;
-      btnRevHold.classList.add('active');
-      btnWorkshopRev.classList.add('active');
-      btnEcuRev.classList.add('active');
-      if (btnBldRev) btnBldRev.classList.add('active');
-      if (btnObdRev) btnObdRev.classList.add('active');
+      holdSources.rev.add(source);
+      syncHoldState('rev');
     };
-    const endHoldRev = () => {
-      revHoldActive = false;
-      btnRevHold.classList.remove('active');
-      btnWorkshopRev.classList.remove('active');
-      btnEcuRev.classList.remove('active');
-      if (btnBldRev) btnBldRev.classList.remove('active');
-      if (btnObdRev) btnObdRev.classList.remove('active');
+    const endHoldRev = (source = 'default') => {
+      holdSources.rev.delete(source);
+      syncHoldState('rev');
+    };
+
+    const startLaunchHold = (source = 'default') => {
+      ensureAudioStarted();
+      holdSources.launch.add(source);
+      syncHoldState('launch');
+    };
+    const endLaunchHold = (source = 'default') => {
+      holdSources.launch.delete(source);
+      syncHoldState('launch');
+    };
+
+    const setClutchHold = (active, source = 'default') => {
+      if (active) holdSources.clutch.add(source);
+      else holdSources.clutch.delete(source);
+      syncHoldState('clutch');
+    };
+
+    const setBrakeHold = (active, source = 'default') => {
+      if (active) holdSources.brake.add(source);
+      else holdSources.brake.delete(source);
+      syncHoldState('brake');
+    };
+
+    const bindHoldButton = (btn, onPress, onRelease) => {
+      if (!btn) return;
+      const activePointers = new Set();
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        const src = `ptr-${e.pointerId}`;
+        activePointers.add(src);
+        if (btn.setPointerCapture) {
+          try { btn.setPointerCapture(e.pointerId); } catch (_err) {}
+        }
+        onPress(src);
+      });
+      const releasePtr = (e) => {
+        const src = `ptr-${e.pointerId}`;
+        if (!activePointers.has(src)) return;
+        activePointers.delete(src);
+        onRelease(src);
+      };
+      btn.addEventListener('pointerup', releasePtr);
+      btn.addEventListener('pointercancel', releasePtr);
+      btn.addEventListener('lostpointercapture', releasePtr);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
     };
 
     [btnRevHold, btnWorkshopRev, btnEcuRev, btnBldRev, btnObdRev].filter(Boolean).forEach((btn) => {
-      btn.addEventListener('mousedown', startHoldRev);
-      btn.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        startHoldRev();
-      });
+      bindHoldButton(btn, startHoldRev, endHoldRev);
     });
 
-    const startLaunchHold = () => {
-      ensureAudioStarted();
-      launchHoldActive = true;
-      physics.ecu.launchControl.activeHold = true;
-      btnLaunchHold.classList.add('active');
-      btnEcuLaunch.classList.add('active');
-    };
-    const endLaunchHold = () => {
-      launchHoldActive = false;
-      physics.ecu.launchControl.activeHold = false;
-      btnLaunchHold.classList.remove('active');
-      btnEcuLaunch.classList.remove('active');
-    };
-
-    [btnLaunchHold, btnEcuLaunch].forEach((btn) => {
-      btn.addEventListener('mousedown', startLaunchHold);
-      btn.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        startLaunchHold();
-      });
+    [btnLaunchHold, btnEcuLaunch].filter(Boolean).forEach((btn) => {
+      bindHoldButton(btn, startLaunchHold, endLaunchHold);
     });
 
-    const setClutchHold = (active) => {
-      clutchHoldActive = active;
-      physics.clutchPedal = active ? 1.0 : 0.0;
-      if (btnClutchHold) btnClutchHold.classList.toggle('pedal-active', active);
+    bindHoldButton(btnClutchHold, (src) => setClutchHold(true, src), (src) => setClutchHold(false, src));
+    bindHoldButton(btnBrakeHold, (src) => setBrakeHold(true, src), (src) => setBrakeHold(false, src));
+
+    const releasePointerSource = (e) => {
+      const src = `ptr-${e.pointerId}`;
+      for (const action of ['rev', 'launch', 'clutch', 'brake']) {
+        if (holdSources[action].delete(src)) {
+          syncHoldState(action);
+        }
+      }
     };
-
-    const setBrakeHold = (active) => {
-      brakeHoldActive = active;
-      physics.brakePedal = active ? 1.0 : 0.0;
-      if (btnBrakeHold) btnBrakeHold.classList.toggle('pedal-active', active);
-    };
-
-    if (btnClutchHold) {
-      btnClutchHold.addEventListener('mousedown', () => setClutchHold(true));
-      btnClutchHold.addEventListener('touchstart', (e) => { e.preventDefault(); setClutchHold(true); });
-    }
-    if (btnBrakeHold) {
-      btnBrakeHold.addEventListener('mousedown', () => setBrakeHold(true));
-      btnBrakeHold.addEventListener('touchstart', (e) => { e.preventDefault(); setBrakeHold(true); });
-    }
-
-    window.addEventListener('mouseup', () => {
-      endHoldRev();
-      endLaunchHold();
-      setClutchHold(false);
-      setBrakeHold(false);
-    });
-    window.addEventListener('touchend', () => {
-      endHoldRev();
-      endLaunchHold();
-      setClutchHold(false);
-      setBrakeHold(false);
-    });
+    window.addEventListener('pointerup', releasePointerSource);
+    window.addEventListener('pointercancel', releasePointerSource);
 
     gearButtons.addEventListener('click', (e) => {
       const btn = e.target.closest('.gear-btn');
@@ -1674,6 +1751,7 @@
       tuneRedlineVal.textContent = overValves ? `${v} U/min ⚠` : `${v} U/min`;
       tuneRedlineVal.style.color = overValves ? '#f59e0b' : '';
       workshopEcu.renderEcuStrategies();
+      renderSpecs();
       needsStaticRender = true;
     });
 
@@ -1689,6 +1767,7 @@
       }
       workshopEcu.renderEcuTable();
       tuneBoostVal.textContent = `${val.toFixed(2)} / ${maxAllowBoost.toFixed(2)} bar`;
+      renderSpecs();
       needsStaticRender = true;
     });
 
@@ -1698,6 +1777,7 @@
       physics.hw.exhaustOpenness = val;
       physics.tuning.exhaustOpenness = val;
       tuneExhaustVal.textContent = `${Math.round(val * 100)} %`;
+      renderSpecs();
     });
 
     tuneCrackle.addEventListener('input', () => {
@@ -1756,16 +1836,28 @@
       needsStaticRender = true;
     });
 
-    // Release all held inputs on blur / visibilitychange / touchcancel (fixes #13!)
+    // Release all held inputs on blur / visibilitychange / touchcancel (fixes #13 & #138!)
     const releaseAllHolds = () => {
-      endHoldRev();
-      endLaunchHold();
-      setBrakeHold(false);
-      setClutchHold(false);
+      for (const action of ['rev', 'launch', 'clutch', 'brake']) {
+        holdSources[action].clear();
+        syncHoldState(action);
+      }
       physics.throttleInput = 0;
     };
+    const releasePointerHolds = () => {
+      for (const action of ['rev', 'launch', 'clutch', 'brake']) {
+        let changed = false;
+        for (const src of Array.from(holdSources[action])) {
+          if (src.startsWith('ptr-')) {
+            holdSources[action].delete(src);
+            changed = true;
+          }
+        }
+        if (changed) syncHoldState(action);
+      }
+    };
     window.addEventListener('blur', releaseAllHolds);
-    window.addEventListener('touchcancel', releaseAllHolds);
+    window.addEventListener('touchcancel', releasePointerHolds);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) releaseAllHolds();
       if (audio) audio.setMuted(document.hidden || userMuted);
@@ -1794,15 +1886,16 @@
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (isRange || isFocusedControl)) return;
       // Fahrtasten gehören in der Testfahrt DriveControls, auch solange sie noch lädt
       if (activeView === 'drive3d' && (['w', 's', 'c', 'l', 'd'].includes(key) || e.code === 'Space' || e.key.startsWith('Arrow'))) return;
+      const kbdSource = `kbd-${e.code || key}`;
       if (key === 'w' || e.code === 'Space' || e.key === 'ArrowUp') {
         if (e.code === 'Space') e.preventDefault();
-        startHoldRev();
+        startHoldRev(kbdSource);
       } else if (key === 's' || e.key === 'ArrowDown') {
-        setBrakeHold(true);
+        setBrakeHold(true, kbdSource);
       } else if (key === 'c') {
-        setClutchHold(true);
+        setClutchHold(true, kbdSource);
       } else if (key === 'l') {
-        startLaunchHold();
+        startLaunchHold(kbdSource);
       } else if (key === 'r' && !e.repeat) {
         ensureAudioStarted();
         physics.shiftUp();
@@ -1830,14 +1923,15 @@
 
     window.addEventListener('keyup', (e) => {
       const key = e.key.toLowerCase();
+      const kbdSource = `kbd-${e.code || key}`;
       if (key === 'w' || e.code === 'Space' || e.key === 'ArrowUp') {
-        endHoldRev();
+        endHoldRev(kbdSource);
       } else if (key === 's' || e.key === 'ArrowDown') {
-        setBrakeHold(false);
+        setBrakeHold(false, kbdSource);
       } else if (key === 'c') {
-        setClutchHold(false);
+        setClutchHold(false, kbdSource);
       } else if (key === 'l') {
-        endLaunchHold();
+        endLaunchHold(kbdSource);
       }
     });
 
@@ -1863,6 +1957,8 @@
         const rect = cutawayCanvas.getBoundingClientRect();
         const hz = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
         if (hz) {
+          cutawayRenderer.hoveredZone = null;
+          cutawayCanvas.style.cursor = 'default';
           workshopEcu.setCategory(hz.group);
           switchView('workshop');
         }

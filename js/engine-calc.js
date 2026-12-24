@@ -79,7 +79,7 @@
     const strokeMm = Math.max(10, Number(preset.strokeMm) || 86);
     const rodLenMm = Math.max(strokeMm * 0.65, Number(preset.rodLengthMm) || strokeMm * 1.65);
     const cyls = Math.max(1, Number(preset.cylinders) || 4);
-    const cr = Math.max(4, Number(preset.compressionRatio) || 10);
+    const cr = Math.max(4, Number(opts.compressionRatio ?? preset.compressionRatio) || 10);
     const ratedRpm = Math.max(500, Number(opts.ratedRpm || preset.redlineRpm) || 6500);
     const ve = Math.max(0.4, Math.min(1.35, Number(opts.ve) || (isTwoStroke ? 0.85 : isDiesel ? 0.92 : 0.94)));
     const rawOverlap = Number(opts.camOverlap !== undefined ? opts.camOverlap : preset.camOverlap);

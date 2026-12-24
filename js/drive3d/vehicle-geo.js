@@ -680,14 +680,39 @@ export function makeOpticalHeadlight(radius, {
   const bezelM = bezelMat || stdMat(0xe8eef6, 0.08, 0.97);
 
   if (shape === 'rect') {
-    const bowl = new THREE.Mesh(new THREE.BoxGeometry(depth, height * 0.92, width * 0.92), reflectorM);
-    bowl.position.x = depth * 0.45;
-    g.add(bowl);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(Math.min(width, height) * 0.17, 12, 10), bulbM);
-    bulb.position.x = depth * 0.15;
+    const innerH = height * 0.92;
+    const innerW = width * 0.92;
+    const cavityFront = 0.005;
+    const cavityBack = Math.max(cavityFront + 0.016, depth * 0.85);
+    const wallDepth = cavityBack - cavityFront;
+    const wallCenterX = (cavityFront + cavityBack) * 0.5;
+    const wallT = 0.006;
+
+    // Offener, zurückgesetzter Spiegel-Reflektor (Rückwand + 4 dünne Seitenwände hinter x = +0.005)
+    const backPlate = new THREE.Mesh(new THREE.BoxGeometry(wallT, innerH, innerW), reflectorM);
+    backPlate.position.x = cavityBack;
+    g.add(backPlate);
+    for (const sy of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(wallDepth, wallT, innerW), reflectorM);
+      wall.position.set(wallCenterX, sy * (innerH * 0.5 - wallT * 0.5), 0);
+      g.add(wall);
+    }
+    for (const sz of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(wallDepth, innerH, wallT), reflectorM);
+      wall.position.set(wallCenterX, 0, sz * (innerW * 0.5 - wallT * 0.5));
+      g.add(wall);
+    }
+
+    const bulbX = depth * 0.50;
+    const bulbR = Math.min(Math.min(width, height) * 0.13, Math.max(0.006, bulbX - 0.006));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(bulbR, 12, 10), bulbM);
+    bulb.position.x = bulbX;
+    bulb.userData.lightEmitter = true;
     g.add(bulb);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.012, height * 0.94, width * 0.94), clearGlassM);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.008, height * 0.94, width * 0.94), clearGlassM);
     glass.position.x = -0.004;
+    glass.userData.lightEmitter = true;
     g.add(glass);
     // Chromrahmen um Rechteckscheinwerfer
     const frameT = 0.014;
@@ -715,13 +740,15 @@ export function makeOpticalHeadlight(radius, {
     // 3D-Halogen-Glühbirne + Streukappe in der Mitte
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.22, 12, 10), bulbM);
     bulb.position.x = depth * 0.36;
+    bulb.userData.lightEmitter = true;
     g.add(bulb);
-    // Leicht nach -X gewölbte Glas-Streuscheibe
-    const domeGeo = new THREE.SphereGeometry(radius * 0.96, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.34);
+    // Leicht nach -X gewölbte Glas-Streuscheibe (sitzt bündig im Chromring ohne Randspalt)
+    const domeGeo = new THREE.SphereGeometry(radius * 0.96, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
     domeGeo.rotateZ(Math.PI / 2); // Kuppel zeigt nach -X!
     const dome = new THREE.Mesh(domeGeo, clearGlassM);
-    dome.scale.set(0.28, 1, 1);
-    dome.position.x = radius * 0.22;
+    dome.scale.set(0.20, 1, 1);
+    dome.position.x = 0;
+    dome.userData.lightEmitter = true;
     g.add(dome);
     // Polierter Chrom-Scheinwerferring
     const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, radius * 0.115, 10, 28).rotateY(Math.PI / 2), bezelM);

@@ -78,9 +78,14 @@ export class CarDynamics {
     this.lastSpeed = this.reversing ? null : speed;
     this.longAccel += (clamp(rawAccel, -16, 16) - this.longAccel) * Math.min(1, simDt * 18);
 
+    const massSynced = !(massOverride > 0) || (veh.massKg > 0 && Math.abs(veh.massKg - massKg) < 1e-3);
+    const refTractionN = massSynced && physics.maxTractionN > 0 ? physics.maxTractionN : massKg * G * tireMu;
+
     this._steer(simDt, steer, Math.abs(speed), mu, wb);
-    const drag = this._move(simDt, speed, mu, grip, massKg, wheelRadius, handbrake && !this.reversing, physics, wb, esp);
-    physics.extraDragN = this.reversing ? 0 : drag + (1 - grip) * massKg * 2.2;
+    const drag = this._move(simDt, speed, mu, grip, massKg, wheelRadius, handbrake && !this.reversing, physics, wb, esp, refTractionN);
+    const rawExtraDragN = this.reversing ? 0 : drag + (1 - grip) * massKg * 2.2;
+    const extraDragScale = massOverride > 0 && veh.massKg > 0 ? veh.massKg / massKg : 1;
+    physics.extraDragN = rawExtraDragN * extraDragScale;
     physics.driveGripScale = grip;
     const latFrac = clamp(Math.abs(this.lateralAccel) / Math.max(1, mu * G), 0, 1);
     physics.tcLateralScale = clamp(1 - 0.36 * latFrac * latFrac, 0.6, 1.0);
@@ -88,17 +93,18 @@ export class CarDynamics {
     this._body(simDt, rawAccel, bump);
 
     // Schlupf nur bei echtem Kraftüberschuss über die verfügbare Reifenhaftung (mit kleinem Toleranzband gegen Jitter)
-    const baseLimit = (physics.maxTractionN > 0 ? physics.maxTractionN : massKg * G * tireMu) * grip;
+    const baseLimit = refTractionN * grip;
     const rawSlip = baseLimit > 0 ? clamp(((physics.rawWheelForceN || 0) - baseLimit * 1.03) / baseLimit, 0, 1) : 0;
     this.slip += (rawSlip - this.slip) * Math.min(1, simDt * 14);
     if (this.slip < 0.005) this.slip = 0;
 
-    // Reifenqualm erst bei deutlichem Drift (> ~8.5°) oder echtem Durchdrehen, nicht bei sauberer Kurvenfahrt
+    // Reifenqualm erst bei deutlichem Drift (> ~8.5°), hartem Kurven-Bremsblockieren oder echtem Durchdrehen, nicht bei sauberer Kurvenfahrt
     const slide = Math.abs(speed) > 4 ? clamp((Math.abs(this.slipAngle) - 0.15) * 3.8, 0, 1) : 0;
     const wheelSmoke = this.slip > 0.04 ? clamp(0.2 + 0.8 * this.slip, 0, 1) : 0;
     const locked = handbrake && speed > 4 ? 0.7 : 0;
+    const frontLock = (physics.brakePedal || 0) > 0.9 && Math.abs(speed) > 8 && Math.abs(this.lateralAccel) > 7 ? 0.55 : 0;
     const launch = physics.launchCutActive ? 0.35 : 0;
-    const smoke = grip < 0.9 ? 0 : Math.max(wheelSmoke, slide, locked, launch);
+    const smoke = grip < 0.9 ? 0 : Math.max(wheelSmoke, slide, locked, frontLock, launch);
     this.tireSmoke += (smoke - this.tireSmoke) * Math.min(1, simDt * 10);
     if (this.tireSmoke < 0.01) this.tireSmoke = 0;
 
@@ -123,7 +129,7 @@ export class CarDynamics {
     this.steerAngle = this.steer * Math.min(MAX_STEER, useful);
   }
 
-  _move(dt, speed, mu, grip, mass, wheelRadius, handbrake, physics, wb = WHEELBASE, esp = false) {
+  _move(dt, speed, mu, grip, mass, wheelRadius, handbrake, physics, wb = WHEELBASE, esp = false, refTractionN = 0) {
     const frontDist = wb * (FRONT / WHEELBASE);
     const rearDist = wb - frontDist;
     const baseFront = (mass * G * rearDist) / wb;
@@ -138,7 +144,7 @@ export class CarDynamics {
     const fwd = Math.abs(speed);
 
     // Natürliche, leicht untersteuernde Fahrwerksbalance (Vorderachse sättigt knapp vor der Hinterachse → sattes Einlenken ohne Ausbrechen)
-    const maxTr = Math.max(1, (physics.maxTractionN || mass * G * (mu / Math.max(0.1, grip))) * grip);
+    const maxTr = Math.max(1, (refTractionN > 0 ? refTractionN : (physics.maxTractionN || mass * G * (mu / Math.max(0.1, grip)))) * grip);
     const driveLoad = clamp((physics.rawWheelForceN || 0) / maxTr, 0, 1.8);
     const excessSpin = Math.max(0, driveLoad - 0.98);
     const layout = physics.vehicleDrivetrain || 'rwd';

@@ -30,7 +30,7 @@ import {
   makeWheelWellArch,
   makeCarWheel,
   makeSpokedWheel
-} from './vehicle-geo.js?v=20261224as';
+} from './vehicle-geo.js?v=20261224at';
 
 // ============================================================================
 // Hilfs-Texturen (geriffelte Streuscheibe, Analog-Tacho, Hupengitter)
@@ -101,7 +101,8 @@ function buildSimsonS51() {
     isBike: true,
     wheelRadius: 0.285,
     wheelbase: 1.21,
-    steerAxis: [0.91, 0.41, 0],
+    steerAxis: [0.356, 0.935, 0],
+    steerRatio: 1.0,
     exhaustTips: [[0.84, 0.24, -0.175]],
     cameras: {
       cockpitEye: [0.16, 1.24, 0],
@@ -166,7 +167,7 @@ function buildSimsonS51() {
     addTube(body, [[0.05, 0.315, s * 0.08], [0.39, 0.68, s * 0.082]], 0.01, frameM);
     // Federbeine mit Chrom-Dämpferhülsen & engen Spiral-Chromfedern
     addTube(body, [[0.56, 0.305, s * 0.098], [0.405, 0.67, s * 0.094]], 0.009, chromeM);
-    addMesh(body, new THREE.CylinderGeometry(0.019, 0.019, 0.08, 16), frameM, 0.43, 0.62, s * 0.095, 0, 0, -0.38);
+    addMesh(body, new THREE.CylinderGeometry(0.019, 0.019, 0.08, 16), frameM, 0.428, 0.615, s * 0.095, 0, 0, 0.40);
     addSpring(body, [0.54, 0.34, s * 0.098], [0.44, 0.59, s * 0.095], 0.022, 0.0046, 10, chromeM);
     // Telegabel (Alu-Tauchrohre, 7-Rippen-Faltenbälge, Chrom-Standrohre)
     addTube(body, [[-0.605, 0.285, s * 0.074], [-0.51, 0.525, s * 0.074]], 0.021, aluM);
@@ -216,13 +217,15 @@ function buildSimsonS51() {
   addMesh(body, new THREE.CylinderGeometry(0.031, 0.031, 0.004, 20), speedoM, -0.42 + Math.sin(0.42) * 0.019, 0.892 + Math.cos(0.42) * 0.019, 0, 0, 0, -0.42);
 
   // --- Originaler Bananentank mit unterem Tankfalz, Kniemulden, Chrom-Tankdeckel & Benzinhahn ---
-  const tankGeo = makeSymmetricLoft([
+  const tankStations = [
     { x: -0.37, profile: [[0.728, 0], [0.732, 0.062], [0.79, 0.076], [0.842, 0.045], [0.852, 0]] },
     { x: -0.275, profile: [[0.71, 0], [0.716, 0.104], [0.796, 0.122], [0.868, 0.078], [0.885, 0]] },
     { x: -0.145, profile: [[0.692, 0], [0.698, 0.095], [0.782, 0.108], [0.848, 0.072], [0.862, 0]] },
     { x: -0.02, profile: [[0.682, 0], [0.688, 0.078], [0.758, 0.088], [0.812, 0.056], [0.824, 0]] },
     { x: 0.072, profile: [[0.682, 0], [0.688, 0.054], [0.732, 0.060], [0.768, 0.035], [0.778, 0]] }
-  ], { longSteps: 32 });
+  ];
+  const tankLongSteps = 32;
+  const tankGeo = makeSymmetricLoft(tankStations, { longSteps: tankLongSteps });
   body.add(new THREE.Mesh(tankGeo, tankM));
   // Unterer Tank-Schweißfalz + Chrom-Tankdeckel + Benzinhahn & klarer Benzinschlauch
   for (const s of [-1, 1]) {
@@ -231,13 +234,38 @@ function buildSimsonS51() {
   addMesh(body, new THREE.CylinderGeometry(0.031, 0.033, 0.018, 22), chromeM, -0.26, 0.888, 0, 0, 0, 0.06);
   addMesh(body, new THREE.CylinderGeometry(0.011, 0.011, 0.036, 10), aluM, -0.04, 0.672, 0.042);
   addTube(body, [[-0.04, 0.655, 0.042], [-0.04, 0.56, 0.035], [-0.03, 0.49, 0.01]], 0.0035, glassMat(0xfef08a, 0.7), 12, 6);
+  const tankProfileCurves = tankStations[0].profile.map((_, j) =>
+    new THREE.CatmullRomCurve3(
+      tankStations.map((st) => new THREE.Vector3(st.x, st.profile[j][0], st.profile[j][1])),
+      false,
+      'centripetal',
+      0.35
+    )
+  );
+  const tankSampled = Array.from({ length: tankLongSteps + 1 }, (_, s) =>
+    tankProfileCurves.map((c) => c.getPoint(s / tankLongSteps))
+  );
+  const tankSurfaceZ = (x, y) => {
+    const prof = tankProfileCurves.map((_, j) => {
+      let s = 0;
+      while (s < tankLongSteps - 1 && tankSampled[s + 1][j].x < x) s++;
+      const p0 = tankSampled[s][j];
+      const p1 = tankSampled[s + 1][j];
+      const f = p1.x !== p0.x ? Math.max(0, Math.min(1, (x - p0.x) / (p1.x - p0.x))) : 0;
+      return [p0.y + (p1.y - p0.y) * f, p0.z + (p1.z - p0.z) * f];
+    });
+    if (y <= prof[0][0]) return prof[0][1];
+    for (let j = 0; j < prof.length - 1; j++) {
+      if (y <= prof[j + 1][0]) {
+        const dy = prof[j + 1][0] - prof[j][0];
+        const f = dy > 1e-6 ? (y - prof[j][0]) / dy : 0;
+        return prof[j][1] + (prof[j + 1][1] - prof[j][1]) * f;
+      }
+    }
+    return prof[prof.length - 1][1];
+  };
   for (const s of [-1, 1]) {
-    const decalGeo = makeCurvedDecal(-0.30, -0.04, 0.745, 0.812, (x, y) => {
-      const tx = (x + 0.37) / 0.442;
-      const wMax = 0.068 + Math.sin(Math.min(1, tx * 1.15) * Math.PI) * 0.054;
-      const ny = Math.max(-1, Math.min(1, (y - 0.785) / 0.06));
-      return wMax * Math.sqrt(Math.max(0.25, 1 - ny * ny * 0.42)) + 0.004;
-    }, s);
+    const decalGeo = makeCurvedDecal(-0.30, -0.04, 0.745, 0.812, (x, y) => tankSurfaceZ(x, y) + 0.003, s, 16, 8);
     body.add(new THREE.Mesh(decalGeo, simsonTankDecalM));
   }
 
@@ -298,13 +326,13 @@ function buildSimsonS51() {
   const s51Lamp = makeOpticalHeadlight(0.076, { bezelMat: chromeM, lensMat: flutedGlassM, depth: 0.052 });
   s51Lamp.position.set(-0.542, 0.775, 0);
   head.add(s51Lamp);
-  body.add(head);
+  root.add(head);
 
   // Rücklicht + Kennzeichenhalter + Querträger-Blinker
   addMesh(body, new THREE.CylinderGeometry(0.036, 0.042, 0.052, 18).rotateZ(Math.PI / 2), frameM, 0.895, 0.555, 0);
   const brake = new THREE.Group(); brake.name = 'light_brake';
   addMesh(brake, new THREE.CylinderGeometry(0.034, 0.034, 0.022, 18).rotateZ(Math.PI / 2), redLensM, 0.925, 0.555, 0);
-  body.add(brake);
+  root.add(brake);
   addMesh(body, new THREE.BoxGeometry(0.008, 0.10, 0.12), plateM, 0.935, 0.425, 0, 0, 0, 0.22);
 
   addMesh(body, new THREE.CylinderGeometry(0.006, 0.006, 0.36, 8).rotateX(Math.PI / 2), frameM, -0.465, 0.692, 0);
@@ -354,7 +382,8 @@ function buildSimsonSchwalbe() {
     isBike: true,
     wheelRadius: 0.275,
     wheelbase: 1.20,
-    steerAxis: [0.92, 0.39, 0],
+    steerAxis: [-0.124, 0.992, 0],
+    steerRatio: 1.0,
     exhaustTips: [[0.88, 0.215, -0.185]],
     cameras: {
       cockpitEye: [0.18, 1.22, 0],
@@ -511,7 +540,7 @@ function buildSimsonSchwalbe() {
   schwLamp.position.set(-0.536, 0.798, 0);
   schwLamp.rotation.z = 0.12;
   head.add(schwLamp);
-  body.add(head);
+  root.add(head);
   // Runde verchromte Hupe direkt unter dem Scheinwerfer
   addMesh(body, new THREE.CylinderGeometry(0.030, 0.030, 0.012, 18).rotateZ(Math.PI / 2), hornGrilleM, -0.512, 0.678, 0, 0, 0, 0.14);
 
@@ -650,7 +679,7 @@ function buildSimsonSchwalbe() {
   addMesh(body, new THREE.CylinderGeometry(0.045, 0.050, 0.055, 22).rotateZ(Math.PI / 2), darkM, 0.965, 0.465, 0);
   const brake = new THREE.Group(); brake.name = 'light_brake';
   addMesh(brake, new THREE.CylinderGeometry(0.042, 0.042, 0.026, 22).rotateZ(Math.PI / 2), redLensM, 0.992, 0.465, 0);
-  body.add(brake);
+  root.add(brake);
   addMesh(body, new THREE.BoxGeometry(0.008, 0.095, 0.118), plateM, 0.992, 0.355, 0, 0, 0, 0.12);
   root.add(body);
 
@@ -838,7 +867,7 @@ function buildTrabant601() {
     lamp.rotation.z = 0.14; // Authentische leichte Schrägstellung der Trabant-Lampenringe!
     head.add(lamp);
   }
-  body.add(head);
+  root.add(head);
 
   // Schlanke Chrom-Stoßstangen vorn & hinten mit schwarzen Endkappen & Hörnern
   addTube(body, [[-1.56, 0.34, -0.74], [-1.77, 0.34, -0.69], [-1.83, 0.34, -0.44], [-1.83, 0.34, 0.44], [-1.77, 0.34, 0.69], [-1.56, 0.34, 0.74]], 0.030, chromeM, 28, 12);
@@ -868,12 +897,12 @@ function buildTrabant601() {
     addMesh(body, new THREE.BoxGeometry(0.09, 0.016, 0.018), chromeM, 1.12, 0.855, s * 0.655);
     const pivot = new THREE.Group();
     pivot.position.set(0, 1.11, s * 0.605);
-    pivot.rotation.x = s * 0.162;
+    pivot.rotation.x = -s * 0.162;
     const sg = new THREE.Mesh(trabiSideGlassGeo, winM);
     sg.position.set(0, -1.11, 0);
     pivot.add(sg);
     body.add(pivot);
-    addMesh(body, new THREE.BoxGeometry(0.014, 0.49, 0.018), chromeM, -0.26, 1.11, s * 0.606, s * 0.16, 0, 0);
+    addMesh(body, new THREE.BoxGeometry(0.014, 0.49, 0.018), chromeM, -0.26, 1.11, s * 0.606, -s * 0.16, 0, 0);
     addTube(body, [[-0.58, 0.855, s * 0.655], [1.14, 0.855, s * 0.65]], 0.01, rubberM, 8, 6);
     addTube(body, [[-0.35, 1.375, s * 0.565], [0.97, 1.375, s * 0.565]], 0.01, rubberM, 8, 6);
   }
@@ -949,7 +978,8 @@ function buildTrabant601() {
   }
   const rev = new THREE.Group(); rev.name = 'light_reverse';
   addMesh(rev, new THREE.BoxGeometry(0.024, 0.046, 0.088), stdMat(0xf8fafc, 0.12, 0.1), 1.768, 0.425, 0.44);
-  body.add(brake, tl, tr, rev);
+  body.add(tl, tr);
+  root.add(brake, rev);
 
   // Innenraum
   addMesh(body, new THREE.BoxGeometry(0.20, 0.15, 1.16), darkM, -0.45, 0.80, 0);
@@ -1003,7 +1033,8 @@ function buildBierkastenMoped() {
     isBike: false,
     wheelRadius: 0.165,
     wheelbase: 1.06,
-    steerAxis: [0.92, 0.39, 0],
+    steerAxis: [0.333, 0.943, 0],
+    steerRatio: 1.0,
     exhaustTips: [[0.71, 0.425, -0.285]],
     cameras: {
       cockpitEye: [0.14, 1.04, 0],
@@ -1052,12 +1083,12 @@ function buildBierkastenMoped() {
   const body = new THREE.Group();
   body.name = 'body';
 
-  // --- 40×40-Kartrahmen + Chrom-Rammschutzbügel + Fußrasten + Alu-Pedale ---
+  // --- 40×40-Kartrahmen + Chrom-Rammschutzbügel + Fußrasten + Alu-Pedale (sauber hinter dem Lenkeinschlag der Vorderräder!) ---
   for (const s of [-1, 1]) {
     addMesh(body, new THREE.BoxGeometry(1.14, 0.036, 0.036), frameM, 0.0, 0.155, s * 0.255);
     addTube(body, [[-0.53, 0.155, s * 0.255], [-0.42, 0.20, s * 0.255], [0.42, 0.20, s * 0.255], [0.53, 0.155, s * 0.255]], 0.013, frameM);
-    addMesh(body, new THREE.CylinderGeometry(0.014, 0.014, 0.11, 12).rotateX(Math.PI / 2), aluM, -0.44, 0.18, s * 0.32);
-    addMesh(body, new THREE.BoxGeometry(0.016, 0.095, 0.042), redAnodM, -0.52, 0.235, s * 0.275, 0, 0, 0.24);
+    addMesh(body, new THREE.CylinderGeometry(0.014, 0.014, 0.11, 12).rotateX(Math.PI / 2), aluM, -0.22, 0.175, s * 0.31);
+    addMesh(body, new THREE.BoxGeometry(0.016, 0.095, 0.042), redAnodM, -0.28, 0.225, s * 0.295, 0, 0, 0.24);
   }
   addMesh(body, new THREE.BoxGeometry(0.036, 0.036, 0.56), frameM, -0.53, 0.155, 0);
   addMesh(body, new THREE.BoxGeometry(0.036, 0.036, 0.56), frameM, 0.53, 0.155, 0);
@@ -1073,7 +1104,7 @@ function buildBierkastenMoped() {
     addMesh(body, new THREE.CylinderGeometry(0.014, 0.014, 0.075, 10), chromeM, -0.53, 0.168, s * 0.275);
     addTube(body, [[-0.43, 0.185, s * 0.015], [-0.495, 0.175, s * 0.27]], 0.0065, chromeM);
   }
-  addTube(body, [[-0.48, 0.22, 0.26], [0.0, 0.17, 0.24], [0.46, 0.22, 0.16]], 0.004, chromeM, 18, 6); // Stahlflex-Bremsleitung
+  addTube(body, [[-0.28, 0.21, 0.27], [0.0, 0.17, 0.24], [0.46, 0.22, 0.16]], 0.004, chromeM, 18, 6); // Stahlflex-Bremsleitung
 
   // Starre 25-mm-Hinterachse + gelochte Bremsscheibe + roter Sattel + goldenes Kettenrad & Kette
   addMesh(body, new THREE.CylinderGeometry(0.014, 0.014, 0.76, 16).rotateX(Math.PI / 2), chromeM, 0.53, 0.165, 0);
@@ -1159,10 +1190,10 @@ function buildBierkastenMoped() {
   const bkLamp = makeOpticalHeadlight(0.048, { bezelMat: chromeM, lensMat: flutedGlassM, depth: 0.035 });
   bkLamp.position.set(-0.482, 0.585, 0);
   head.add(bkLamp);
-  body.add(head);
+  root.add(head);
   const brake = new THREE.Group(); brake.name = 'light_brake';
   addMesh(brake, new THREE.BoxGeometry(0.022, 0.045, 0.17), paintMat(0xdc2626, 0.14, 0.1, 1, 0.08), 0.645, 0.20, 0);
-  body.add(brake);
+  root.add(brake);
   root.add(body);
 
   // BMX-/Kart-Lenker mit Griffen, roten Bremshebeln & Mini-Tacho
@@ -1372,7 +1403,8 @@ function buildMonstertruck() {
     head.add(rLamp);
     addMesh(grp, new THREE.BoxGeometry(0.028, 0.074, 0.21), amberM, -2.424, 1.53, s * 0.72);
   }
-  body.add(head, tl, tr);
+  body.add(tl, tr);
+  root.add(head);
 
   // Breite Chromstoßstangen mit leicht abgerundeten Enden & Abschlepp-Schäkeln
   addTube(body, [[-2.32, 1.37, -0.96], [-2.48, 1.37, -0.92], [-2.48, 1.37, 0.92], [-2.32, 1.37, 0.96]], 0.082, brightGrilleM, 20, 10);
@@ -1389,7 +1421,7 @@ function buildMonstertruck() {
     addMesh(body, new THREE.BoxGeometry(0.16, 0.65, 0.09), paintM, 0.44, 2.31, s * 0.82);
     const cPivot = new THREE.Group();
     cPivot.position.set(0, 2.30, s * 0.815);
-    cPivot.rotation.x = s * 0.15;
+    cPivot.rotation.x = -s * 0.15;
     const cg = new THREE.Mesh(cabSideGlassGeo, winM);
     cg.position.set(0, -2.30, 0);
     cPivot.add(cg);
@@ -1446,7 +1478,7 @@ function buildMonstertruck() {
     addMesh(brake, new THREE.BoxGeometry(0.028, 0.22, 0.095), redLensM, 2.382, 1.79, s * 0.85);
     addMesh(rev, new THREE.BoxGeometry(0.028, 0.08, 0.095), stdMat(0xf8fafc, 0.12, 0.1), 2.382, 1.63, s * 0.85);
   }
-  body.add(brake, rev);
+  root.add(brake, rev);
   root.add(body);
 
   // Öffnungsfähige Motorhaube + polierter Chrom-8-71-Blower mit 3 roten Drosselklappen

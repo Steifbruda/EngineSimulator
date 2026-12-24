@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, surface, bySuffix, find, has, engineFrame, basis, frame,
   lathe, cyl, hex, torus, box, roundBox, Assembly, addTag, optName
-} from './bolt-on-core.js?v=20261224as';
+} from './bolt-on-core.js?v=20261224at';
 
 // Bauart -> Aussehen des Deckels
 const STYLE = {
@@ -320,7 +320,7 @@ function vvlSystem(model, option) {
   const inlet = find(model, /^(intake_manifold|intake_runner|intake_camshaft|throttle_body)(_\d+)*$/);
   const inletC = inlet.length ? centerOf(boxOf(inlet)) : fr.center;
   const heads = headFrames(model);
-  for (const h of heads) {
+  heads.forEach((h, i) => {
     const sideSign = Math.sign((inletC.clone().sub(h.center)).dot(h.s)) || 1;
     const sEdge = sideSign > 0 ? h.s1 : h.s0;
     if (option === 'vtec_2stage') {
@@ -333,7 +333,8 @@ function vvlSystem(model, option) {
       const side = h.s.clone().multiplyScalar(sideSign);
       asm.add(hex(0.008 * k, 0.008 * k), 'messing', frame(at.clone().addScaledVector(side, 0.017 * k), side));
       asm.add(cyl(0.006 * k, 0.006 * k, 0.016 * k), 'messing', frame(at.clone().addScaledVector(side, 0.025 * k), side));
-      addTag(asm, 'VTEC', at.clone().addScaledVector(h.u, 0.026 * k), h.u, h.a.clone().negate(), 0.04 * k, { bg: '#b91c1c', fg: '#ffffff' });
+      const tagName = heads.length > 1 ? `schild_${i + 1}` : 'schild';
+      addTag(asm, 'VTEC', at.clone().addScaledVector(h.u, 0.026 * k), h.u, h.a.clone().negate(), 0.04 * k, { bg: '#b91c1c', fg: '#ffffff', name: tagName });
     }
     if (option === 'valvelift_full') {
       // Stellmotor der Exzenterwelle oben auf der Einlassseite
@@ -343,7 +344,7 @@ function vvlSystem(model, option) {
       asm.add(cyl(0.019 * k, 0.019 * k, 0.07 * k, 24), 'dunkel', frame(at.clone().addScaledVector(h.u, 0.02 * k).addScaledVector(side, 0.012 * k), side));
       asm.add(box(0.016 * k, 0.012 * k, 0.014 * k), 'kunststoff', frame(at.clone().addScaledVector(h.u, 0.02 * k).addScaledVector(side, 0.088 * k), side));
     }
-  }
+  });
   return { meshes: asm.meshes() };
 }
 

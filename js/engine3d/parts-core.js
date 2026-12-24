@@ -130,12 +130,14 @@ export function createTurboAssembly(scale, isTwin, mats) {
 
     // Hot turbine scroll
     const hotGeo = new THREE.TorusGeometry(r * 0.72, r * 0.34, 12, 24);
+    hotGeo.rotateY(Math.PI / 2);
     const hot = new THREE.Mesh(hotGeo, mats.turboHot);
     hot.position.x = -r * 0.42;
     unit.add(hot);
 
     // Cold aluminum compressor housing
     const coldGeo = new THREE.TorusGeometry(r * 0.72, r * 0.34, 12, 24);
+    coldGeo.rotateY(Math.PI / 2);
     const cold = new THREE.Mesh(coldGeo, mats.turboCold);
     cold.position.x = r * 0.42;
     unit.add(cold);
@@ -174,14 +176,14 @@ export function createTurboAssembly(scale, isTwin, mats) {
 
 export function createIntercooler(width, mats) {
   const g = new THREE.Group();
-  const core = new THREE.Mesh(new THREE.BoxGeometry(width * 0.34, width * 0.52, width * 1.45), mats.turboCold);
+  const core = new THREE.Mesh(new THREE.BoxGeometry(width * 1.45, width * 0.52, width * 0.34), mats.turboCold);
   g.add(core);
   // End tanks
-  const tankGeo = new THREE.BoxGeometry(width * 0.38, width * 0.56, width * 0.24);
+  const tankGeo = new THREE.BoxGeometry(width * 0.24, width * 0.56, width * 0.38);
   const t1 = new THREE.Mesh(tankGeo, mats.intake);
-  t1.position.z = -width * 0.84;
+  t1.position.x = -width * 0.84;
   const t2 = t1.clone();
-  t2.position.z = width * 0.84;
+  t2.position.x = width * 0.84;
   g.add(t1, t2);
   return tagPart(g, 'intercooler', 'Ladeluftkühler (FMIC)', 'intercooling');
 }

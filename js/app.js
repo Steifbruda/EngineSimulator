@@ -45,10 +45,37 @@
       });
     }
 
+    let lastGlbMsg = '';
+    let dismissedGlbMsg = '';
+    const renderGlbStatus = () => {
+      if (!glbLoadStatusEl) return;
+      const show = Boolean(view3DMode && lastGlbMsg && lastGlbMsg !== dismissedGlbMsg);
+      glbLoadStatusEl.style.display = show ? 'flex' : 'none';
+    };
     const setGlbStatus = (msg) => {
       if (!glbLoadStatusEl) return;
-      glbLoadStatusEl.textContent = msg || '';
-      glbLoadStatusEl.style.display = msg && view3DMode ? 'block' : 'none';
+      const next = msg || '';
+      if (next !== lastGlbMsg) dismissedGlbMsg = '';
+      lastGlbMsg = next;
+      glbLoadStatusEl.innerHTML = '';
+      if (next) {
+        const textEl = document.createElement('span');
+        textEl.className = 'part3d-loading-text';
+        textEl.textContent = next;
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn btn-ghost btn-sm part3d-loading-close';
+        closeBtn.setAttribute('aria-label', 'Hinweis schließen');
+        closeBtn.title = 'Hinweis schließen';
+        closeBtn.textContent = '✕';
+        closeBtn.onclick = (e) => {
+          e.stopPropagation();
+          dismissedGlbMsg = lastGlbMsg;
+          renderGlbStatus();
+        };
+        glbLoadStatusEl.append(textEl, closeBtn);
+      }
+      renderGlbStatus();
     };
 
     const show3DPartToast = (info) => {
@@ -105,7 +132,7 @@
       if (cutawayCanvas) cutawayCanvas.style.display = view3DMode ? 'none' : '';
       if (cutawayCanvas3D) cutawayCanvas3D.style.display = view3DMode ? 'block' : 'none';
       if (controls3DBar) controls3DBar.style.display = view3DMode ? 'flex' : 'none';
-      if (glbLoadStatusEl) glbLoadStatusEl.style.display = view3DMode && glbLoadStatusEl.textContent ? 'block' : 'none';
+      renderGlbStatus();
       if (cutawayLegend2D) cutawayLegend2D.style.display = view3DMode ? 'none' : '';
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;

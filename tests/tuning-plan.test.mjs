@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EngineSim, offered, preset, stockParts } from './helpers.mjs';
-import { cameraFacing, planTuning } from '../js/engine3d/tuning-kits.js';
+import { cameraFacing, focusPart, planTuning } from '../js/engine3d/tuning-kits.js';
 
 const plan = (id, changes = {}) => {
   const stock = stockParts(id);
   return planTuning(id, { ...stock, ...changes }, stock);
 };
 const isStock = (p) => p.kits.length === 0 && !p.carb && !p.filter && !p.finish && p.missing.length === 0;
+
+const STOCK_ITB = ['bmw-s54b32', 'i6-32-na-itb', 'v10-30-f1', 'v12-35-f1', 'bmw-s65b40', 'i4-1000-superbike', 'v2-90-ltwin'];
 
 test('Serienmotoren brauchen keine Umbauteile', () => {
   for (const p of EngineSim.PRESETS) assert.ok(isStock(plan(p.id)), p.id);
@@ -55,7 +57,7 @@ test('Vergaser: Bauart bestimmt Brücke und Vergasermodell', () => {
 });
 
 test('Vergaser am aufgeladenen Motor wird als nicht dargestellt gemeldet', () => {
-  const p = plan('i4-sport', { turboCharger: 'single_k04', carbSystem: 'carb_dcoe45' });
+  const p = plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street', carbSystem: 'carb_dcoe45' });
   assert.deepEqual(p.kits, ['turbo-s']);
   assert.equal(p.carb, null);
   assert.deepEqual(p.missing, ['carbSystem']);
@@ -75,7 +77,7 @@ test('Luftfilter und Krümmer', () => {
 });
 
 test('nicht dargestellte Umbauten werden gemeldet, Kraftstoff nicht', () => {
-  assert.deepEqual(plan('i4-sport', { camshaft: 'cam_race', fuelType: 'e85' }).missing, ['camshaft']);
+  assert.deepEqual(plan('i4-sport', { flywheel: 'fw_race', fuelType: 'e85' }).missing, ['flywheel']);
 });
 
 test('jede angebotene Option ist sichtbar oder wird gemeldet', () => {
@@ -85,6 +87,8 @@ test('jede angebotene Option ist sichtbar oder wird gemeldet', () => {
       for (const option of offered(id, slot)) {
         if (option === stock[slot]) continue;
         const p = plan(id, { [slot]: option });
+        // Serienmäßige Einzeldrosselklappen: das Modell entspricht der Option schon
+        if (!p.missing.length && STOCK_ITB.includes(id) && ['itb', 'carb_quad_itb', 'mfi_kugelfischer'].includes(option)) continue;
         const shown = p.kits.length > 0 || Boolean(p.carb || p.filter || p.finish);
         assert.notEqual(shown, p.missing.includes(slot), `${id}: ${slot}=${option}`);
       }
@@ -129,4 +133,51 @@ test('Modell gilt trotz Umbau als passend, bei geänderter Geometrie nicht', asy
   assert.ok(modelMatches('i4-sport', physics));
   physics.preset = { ...physics.preset, boreMm: 90 };
   assert.ok(!modelMatches('i4-sport', physics));
+});
+
+test('nur sinngemäß dargestellte Umbauten werden eigens genannt', () => {
+  assert.deepEqual(plan('i4-diesel', { turboCharger: 'triple_diesel_pro' }).approx, ['turboCharger']);
+  assert.deepEqual(plan('i4-sport', { superCharger: 'g_lader' }).approx, ['superCharger']);
+  assert.deepEqual(plan('i4-sport', { superCharger: 'lysholm_16' }).approx, []);
+  // Twincharger-Satz hat nur einen Turbolader
+  assert.deepEqual(plan('v8-crossplane', { turboCharger: 'twin_turbo', superCharger: 'supercharger' }).approx, ['turboCharger']);
+});
+
+test('offene Einzeldrosseln ab Werk bleiben offen, ein zusätzlicher Filter wird gemeldet', () => {
+  const p = plan('bmw-s54b32', { carbSystem: 'carb_quad_itb', airFilter: 'open_cone' });
+  assert.deepEqual(p.kits, []);
+  assert.equal(p.filter, null);
+  assert.deepEqual(p.missing, ['airFilter']);
+});
+
+test('Ladeluftkühler: gemeldet wird, was das Modell nach dem Umbau wirklich zeigt', () => {
+  const race = plan('mitsubishi-4g63t', { intercooler: 'fmic_race' });
+  assert.deepEqual([race.missing, race.approx], [[], ['intercooler']]);
+  assert.deepEqual(plan('mitsubishi-4g63t', { intercooler: 'none' }).missing, ['intercooler']);
+  assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none', superCharger: 'supercharger' }).missing, ['intercooler']);
+  assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none' }).missing, []);
+});
+
+test('Mehrfachaufladung mit Kompressor zeigt nur einen Lader und gilt als vereinfacht', () => {
+  for (const id of ['v8-40-biturbo', 'w16-80-quad']) {
+    assert.deepEqual(plan(id, { superCharger: 'supercharger' }).approx, ['turboCharger'], id);
+  }
+  assert.deepEqual(plan('w16-80-quad', { superCharger: 'supercharger', turboCharger: 'twin_turbo' }).approx, ['turboCharger']);
+});
+
+test('die Kamera richtet sich nach dem gerade geänderten Slot', () => {
+  const parts = ['exhaust_manifold', 'turbine_housing', 'carb_body_1', 'filter_cone'];
+  assert.equal(focusPart(['airFilter'], parts), 'filter_cone');
+  assert.equal(focusPart(['carbSystem'], parts), 'carb_body_1');
+  assert.equal(focusPart(['header'], parts), 'exhaust_manifold');
+  assert.equal(focusPart(['turboCharger', 'intercooler'], parts), 'turbine_housing');
+  assert.equal(focusPart(['turboCharger'], ['exhaust_manifold']), 'exhaust_manifold');
+  assert.equal(focusPart(['camshaft'], parts), null);
+});
+
+test('Einspritzdüsen, Zündung und scharfe Nockenwelle werden eingefärbt statt als fehlend gemeldet', () => {
+  const p = plan('i4-sport', { injectors: 'inj_1200', ignitionSystem: 'ign_cdi', camshaft: 'cam_race' });
+  assert.deepEqual(p.tints, ['injectors', 'ignitionSystem', 'camshaft']);
+  assert.deepEqual(p.missing, []);
+  assert.deepEqual(plan('i4-sport', { camshaft: 'cam_street' }).missing, ['camshaft']);
 });

@@ -4,6 +4,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
+import { disposeObjectTree } from './materials.js?v=20261224h';
+import { buildBoltOn } from './bolt-ons.js?v=20261224s';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -80,12 +82,117 @@ const q = new THREE.Quaternion();
 const v = new THREE.Vector3();
 
 let loader = null;
-export function loadEngineModel(id) {
+export function loadGlb(path) {
   if (!loader) {
     loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
   }
-  return loader.loadAsync(`${MODEL_BASE}${encodeURIComponent(id)}.glb`);
+  return loader.loadAsync(path);
+}
+
+export function loadEngineModel(id) {
+  return loadGlb(`${MODEL_BASE}${encodeURIComponent(id)}.glb`);
+}
+
+// Krümmerausführungen aus der Werkstatt: [Farbe, Metall, Rauheit]
+const FINISHES = {
+  cast: [0x4b4744, 0.6, 0.75],
+  steel: [0xc9ced4, 1, 0.22],
+  inconel: [0xa8794a, 1, 0.3],
+  titanium: [0x7f8fc4, 1, 0.28]
+};
+// Umbauten, die ein vorhandenes Teil nur einfärben: [Teile, Farbe, Metall, Rauheit]
+const TINTS = {
+  injectors: [/^fuel_rail/, 0xdc2626, 0.85, 0.22],
+  ignitionSystem: [/^ignition_coil_/, 0xef4444, 0.65, 0.28],
+  camshaft: [/^valve_cover/, 0xb91c1c, 0.62, 0.3]
+};
+
+// Teile des Ventiltriebs im Zylinderkopf (bleiben bei jedem Umbau erhalten)
+const VALVETRAIN = /^(intake|exhaust)_(valve|valve_spring|spring_retainer|tappet|rocker|camshaft|cam_cap|cam_sprocket|cam_gear)(_\d+)*$/;
+
+// Werkstoff je Werkstatt-Option: Liste aus [Teile, Farbe, Metall, Rauheit]
+const PISTON = /^piston_\d+$/;
+const ROD = /^conrod_(cap_)?\d+$/;
+const SPRING = /valve_spring/;
+const RETAINER = /spring_retainer/;
+const PLATE = /^pressure_plate$/;
+const DISC = /^clutch_disc$/;
+const BLOCK = /^engine_block$/;
+const MANIFOLD = /^intake_manifold(_\d+)?$/;
+const THROTTLE = /^throttle_body(_\d+)?$/;
+const OPTION_TINTS = {
+  pistonsRods: {
+    pr_cast: [[PISTON, 0xbcc1c7, 0.6, 0.55]],
+    pr_hypereutectic: [[PISTON, 0xcdd2d8, 0.75, 0.38]],
+    pr_forged: [[PISTON, 0xdde2e7, 0.85, 0.28], [ROD, 0x8b939c, 0.95, 0.3]],
+    pr_billet: [[PISTON, 0xe4e8ec, 0.9, 0.2], [ROD, 0xc4cad1, 1, 0.15]],
+    // Kolbenboden mit Keramik-Wärmeschutz, Pleuel aus Titan
+    pr_titanium: [[PISTON, 0x41464d, 0.35, 0.5], [ROD, 0x8f8ba3, 0.95, 0.28]]
+  },
+  valvesprings: {
+    vs_stock: [[SPRING, 0x9aa3ad, 0.9, 0.32]],
+    vs_sport: [[SPRING, 0x2f5bd3, 0.6, 0.35]],
+    vs_heavy: [[SPRING, 0x7c3aed, 0.6, 0.35]],
+    vs_titanium: [[SPRING, 0x23272d, 0.6, 0.4], [RETAINER, 0x8f8ba3, 0.95, 0.28]],
+    vs_pneumatic: [[SPRING, 0x434a54, 0.7, 0.4], [RETAINER, 0x8f8ba3, 0.95, 0.28]]
+  },
+  flywheel: {
+    fw_dual: [[/^flywheel$/, 0x5b6168, 0.8, 0.5]],
+    fw_stock: [[/^flywheel$/, 0x8a9098, 0.9, 0.35]],
+    fw_chromoly: [[/^flywheel$/, 0xb4bbc3, 1, 0.24]],
+    fw_light: [[/^flywheel$/, 0xc6ccd2, 1, 0.2]],
+    fw_ultralight: [[/^flywheel$/, 0xdde2e7, 0.9, 0.28]]
+  },
+  clutch: {
+    cl_stock: [[PLATE, 0x2b2f35, 0.7, 0.45], [DISC, 0x8a6d3b, 0.6, 0.5]],
+    cl_sport: [[PLATE, 0xea580c, 0.55, 0.35], [DISC, 0x6b4f3a, 0.3, 0.7]],
+    cl_twin: [[PLATE, 0x1f2329, 0.7, 0.4], [DISC, 0xa16207, 0.8, 0.4]],
+    cl_triple: [[PLATE, 0x9ca3af, 0.9, 0.25], [DISC, 0x15171a, 0.35, 0.35]]
+  },
+  blockMaterial: {
+    blk_cast_iron: [[BLOCK, 0x50555b, 0.55, 0.75]],
+    blk_alu_open: [[BLOCK, 0xb8bec5, 0.75, 0.45]],
+    blk_alu_closed: [[BLOCK, 0xc3c8ce, 0.8, 0.4]],
+    blk_alusil: [[BLOCK, 0xcfd3d8, 0.8, 0.35]],
+    // Magnesium mit gelblicher Chromatierung
+    blk_magnesium: [[BLOCK, 0x9a9271, 0.7, 0.45]],
+    blk_billet: [[BLOCK, 0xe5e8ec, 0.95, 0.18]]
+  },
+  intakeManifold: {
+    stock: [[MANIFOLD, 0xa9afb6, 0.7, 0.5]],
+    long_runner: [[MANIFOLD, 0x9ea5ad, 0.7, 0.5]],
+    disa_variable: [[MANIFOLD, 0x2b2f35, 0.35, 0.55]],
+    ported_runners: [[MANIFOLD, 0xd2d8de, 0.9, 0.2]],
+    alu_highflow: [[MANIFOLD, 0xc0c6cc, 0.9, 0.3]],
+    short_race_ram: [[MANIFOLD, 0xd9dee3, 0.95, 0.18]],
+    dual_plenum_race: [[MANIFOLD, 0xdfe3e8, 0.95, 0.2]],
+    carbon_plenum: [[MANIFOLD, 0x1c1f24, 0.4, 0.3]]
+  },
+  throttleBody: {
+    stock: [[THROTTLE, 0xb8bec5, 0.85, 0.3]],
+    ported_oem: [[THROTTLE, 0xcdd2d8, 0.9, 0.22]],
+    bored_15: [[THROTTLE, 0xdfe3e8, 0.95, 0.16]],
+    dbw_82mm: [[THROTTLE, 0x1f2329, 0.6, 0.35]],
+    dual_plenum: [[THROTTLE, 0xe5e7eb, 0.95, 0.15]]
+  },
+  oilSystem: {
+    oil_stock: [[/^oil_pan$/, 0x2b2f35, 0.7, 0.45]],
+    oil_baffled: [[/^oil_pan$/, 0xc5cad1, 0.85, 0.35]],
+    oil_drysump: [[/^oil_pan$/, 0x15171a, 0.5, 0.5]]
+  },
+  downpipe: {
+    dp_stock: [[/^downpipe(_\d+)?$/, 0x7d7f83, 0.8, 0.5]],
+    dp_300cell: [[/^downpipe(_\d+)?$/, 0xb9bfc6, 1, 0.25]],
+    dp_200cell: [[/^downpipe(_\d+)?$/, 0xc3c9cf, 1, 0.22]],
+    dp_100cell: [[/^downpipe(_\d+)?$/, 0xcfd4da, 1, 0.2]]
+  }
+};
+
+// Liste der Einfärbungen für einen Slot und die gewählte Option
+function tintsFor(slot, option) {
+  if (slot in TINTS) return [TINTS[slot]];
+  return (OPTION_TINTS[slot] && OPTION_TINTS[slot][option]) || [];
 }
 
 // Passt das Modell noch zum Motor, oder wurde er im Baukasten/in der Werkstatt umgebaut?
@@ -132,15 +239,13 @@ export class EngineModel {
     this.flames = [];
     this.spin = 0;
 
-    const housing = new Map();
-    const hot = new Map();
-    const own = (map, list, mat) => {
-      if (!map.has(mat)) {
-        map.set(mat, mat.clone());
-        list.push(map.get(mat));
-      }
-      return map.get(mat);
-    };
+    this.transparent = false;
+    this.stock = null; // Serienteile, solange ein Umbau aktiv ist
+    this.added = [];
+    this.scrap = new Set(); // Geometrien und Materialien des Umbaus, werden beim Rückbau freigegeben
+    this.finished = [];
+    this.housing = new Map();
+    this.hot = new Map();
     let root = null;
     this.object.traverse((o) => {
       const d = o.userData || {};
@@ -149,21 +254,205 @@ export class EngineModel {
         root = o;
       }
       if (!o.isMesh || !d.partId) return;
-      d.dims = d.group || '';
-      if (d.housing) o.material = own(housing, this.housingMats, o.material);
-      else if (d.group === 'Abgas' && o.material.name !== 'keramik') o.material = own(hot, this.hotMats, o.material);
-      this.parts.push({
-        obj: o,
-        k: d.k || null,
-        pos: o.position.clone(),
-        quat: o.quaternion.clone(),
-        scale: o.scale.clone(),
-        explode: new THREE.Vector3().fromArray(d.explode || [0, 0, 0])
-      });
+      this.parts.push(this._part(o));
     });
+    this.root = root;
     this.cyl = (this.info.meta && this.info.meta.cyl) || [];
     this.ref = this.cyl.map((c) => (c.r ? sliderCrank(c, 0) : null));
     if (root) this._addFlames(root);
+  }
+
+  // Knoten als bewegliches Einzelteil erfassen, Gehäuse und heiße Teile bekommen eigene Materialien
+  _part(o) {
+    const own = (map, list, mat) => {
+      if (!map.has(mat)) {
+        map.set(mat, mat.clone());
+        list.push(map.get(mat));
+      }
+      return map.get(mat);
+    };
+    const d = o.userData;
+    d.dims = d.group || '';
+    if (d.housing) o.material = own(this.housing, this.housingMats, o.material);
+    else if (d.group === 'Abgas' && o.material.name !== 'keramik') o.material = own(this.hot, this.hotMats, o.material);
+    return {
+      obj: o,
+      k: d.k || null,
+      pos: o.position.clone(),
+      quat: o.quaternion.clone(),
+      scale: o.scale.clone(),
+      explode: new THREE.Vector3().fromArray(d.explode || [0, 0, 0])
+    };
+  }
+
+  // Baut die Umbauteile aus loadTuning() ein; ersetzt den vorherigen Umbau. Liefert die neuen Teile.
+  applyTuning({ plan, kits, units, filter }) {
+    this._removeTuning();
+    this.stock = this.parts;
+    this.parts = [...this.stock];
+    for (const kit of kits) {
+      let kitRoot = null;
+      kit.traverse((o) => {
+        if (o.userData.kit) kitRoot = o;
+      });
+      const nodes = [...kitRoot.children];
+      // Ventiltrieb sitzt im Zylinderkopf und wird von keinem Satz ersetzt; Einspritzdüsen entfallen nur beim Vergaser.
+      // Die Sätze nennen diese Teile teils fälschlich in ihrer Ausbauliste, das Modell stünde sonst ohne Ventile da.
+      const keep = (partId) => VALVETRAIN.test(partId) || (/^fuel_injector(_\d+)?$/.test(partId) && !/^carb/.test(kitRoot.userData.kit));
+      const replaced = new Set((kitRoot.userData.hide || []).filter((partId) => !keep(partId)));
+      for (const o of nodes) if (o.isMesh) replaced.add(o.userData.partId);
+      this._take((partId) => replaced.has(partId));
+      for (const o of nodes) {
+        if (o.isMesh) this._add(o);
+        else if (o.userData.unit) this._mount(o, units, plan);
+      }
+    }
+    if (filter) this._replaceFilters(filter);
+    // Anbauteile vor dem Einfärben bauen: sie übernehmen die unveränderten Werkstoffe des Modells
+    this.boltOnMissing = [];
+    for (const { slot, option } of plan.boltOns || []) {
+      const built = buildBoltOn(slot, option, this);
+      if (!built) {
+        this.boltOnMissing.push(slot);
+        continue;
+      }
+      if (built.hide) this._take((partId) => built.hide.test(partId));
+      for (const o of built.meshes) this._add(o);
+    }
+    if (plan.finish) this._setFinish(/^exhaust_manifold(_\d+)?$/, ...FINISHES[plan.finish]);
+    this.tintOptions = { ...(plan.tintOptions || {}) };
+    for (const slot of plan.tints || []) {
+      for (const tint of tintsFor(slot, this.tintOptions[slot])) this._setFinish(...tint);
+    }
+    this.setTransparent(this.transparent);
+    return this.added.map((p) => p.obj);
+  }
+
+  _removeTuning() {
+    for (const [obj, material] of this.finished) {
+      for (const list of [this.housingMats, this.hotMats]) if (list.includes(obj.material)) list.splice(list.indexOf(obj.material), 1);
+      obj.material.dispose();
+      obj.material = material;
+    }
+    this.finished = [];
+    if (!this.stock) return;
+    for (const { obj } of this.added) this.root.remove(obj);
+    this.added = [];
+    for (const resource of this.scrap) resource.dispose();
+    this.housingMats = this.housingMats.filter((m) => !this.scrap.has(m));
+    this.hotMats = this.hotMats.filter((m) => !this.scrap.has(m));
+    for (const map of [this.housing, this.hot]) for (const [key, m] of map) if (this.scrap.has(m)) map.delete(key);
+    this.scrap.clear();
+    this.parts = this.stock;
+    this.stock = null;
+    for (const { obj } of this.parts) if (obj.parent !== this.root) this.root.add(obj);
+  }
+
+  // Gibt alles frei, auch gerade ausgebaute Serienteile
+  dispose() {
+    this._removeTuning();
+    disposeObjectTree(this.object);
+  }
+
+  // Teile ausbauen; sie bleiben für den Rückbau erhalten
+  _take(match) {
+    this.parts = this.parts.filter((p) => {
+      if (!match(p.obj.userData.partId)) return true;
+      this.root.remove(p.obj);
+      const i = this.added.indexOf(p);
+      if (i >= 0) this.added.splice(i, 1);
+      return false;
+    });
+  }
+
+  _add(o) {
+    this.root.add(o);
+    const part = this._part(o);
+    this.scrap.add(o.geometry).add(o.material);
+    this.parts.push(part);
+    this.added.push(part);
+  }
+
+  // Einheit (Lader, Vergaser, Filter) an einer Aufnahme einsetzen
+  _place(unit, at, suffix, label, explode) {
+    const turn = new THREE.Matrix4().makeRotationFromQuaternion(at.quaternion);
+    unit.traverse((src) => {
+      if (!src.isMesh) return;
+      const o = src.clone();
+      o.userData = { ...src.userData, partId: src.userData.partId + suffix, label: src.userData.label + label };
+      o.position.multiplyScalar(at.scale.x).applyQuaternion(at.quaternion).add(at.position);
+      o.quaternion.premultiply(at.quaternion);
+      o.scale.multiplyScalar(at.scale.x);
+      v.fromArray(src.userData.explode || [0, 0, 0]).applyMatrix4(turn);
+      o.userData.explode = [v.x + explode[0], v.y + explode[1], v.z + explode[2]];
+      if (src.userData.k && src.userData.k.t === 'sl') o.userData.k = { ...src.userData.k, l: src.userData.k.l * at.scale.x };
+      this._add(o);
+    });
+  }
+
+  _mount(node, units, plan) {
+    const { unit, sf, lb, explode, only } = node.userData;
+    if (only > plan.carbCount) return;
+    const suffix = only && plan.carbCount === 1 ? '' : sf;
+    this._place(units[/carb$/.test(unit) ? plan.carb : unit], node, suffix, suffix ? lb : '', explode);
+  }
+
+  // Jeden Luftfilter gegen den gewählten tauschen: Achse und Größe ergeben sich aus dem vorhandenen Filter
+  _replaceFilters(unit) {
+    const measure = (part) => new THREE.Box3().setFromBufferAttribute(part.obj.geometry.attributes.position).getCenter(new THREE.Vector3()).multiply(part.scale).applyQuaternion(part.quat).add(part.pos);
+    for (const part of [...this.parts]) {
+      const [, sf] = /^air_filter(_\d+)?$/.exec(part.obj.userData.partId) || [null, null];
+      if (sf === null) continue;
+      const suffix = sf || '';
+      const find = (name) => this.parts.find((p) => p.obj.userData.partId === `${name}${suffix}`);
+      const cap = find('air_filter_cap');
+      const base = find('air_filter_base');
+      if (!cap && !base) continue;
+      const center = measure(part);
+      const axis = cap ? measure(cap).sub(center) : center.clone().sub(measure(base));
+      axis.normalize();
+      let foot = Infinity;
+      let radius = 0;
+      const points = part.obj.geometry.attributes.position;
+      const p = new THREE.Vector3();
+      for (let i = 0; i < points.count; i++) {
+        p.fromBufferAttribute(points, i).multiply(part.scale).applyQuaternion(part.quat).add(part.pos).sub(center);
+        const along = p.dot(axis);
+        foot = Math.min(foot, along);
+        radius = Math.max(radius, Math.sqrt(Math.max(0, p.lengthSq() - along * along)));
+      }
+      const at = new THREE.Object3D();
+      at.position.copy(center).addScaledVector(axis, foot);
+      at.quaternion.setFromUnitVectors(v.set(0, 0, 1), axis);
+      at.scale.setScalar(radius / 0.062); // Einheiten sind für einen Filterradius von 62 mm gebaut
+      const explode = part.explode.toArray();
+      this._take((partId) => [`air_filter${suffix}`, `air_filter_cap${suffix}`, `air_filter_base${suffix}`].includes(partId));
+      this._place(unit, at, suffix, suffix ? ` ${suffix.slice(1)}` : '', explode);
+    }
+  }
+
+  // Zeigt das Modell diesen Umbau durch Einfärben?
+  tinted(slot) {
+    const tints = tintsFor(slot, (this.tintOptions || {})[slot]);
+    return tints.length > 0 && tints.some(([match]) => this.parts.some((p) => match.test(p.obj.userData.partId)));
+  }
+
+  showAll() {
+    for (const { obj } of [...this.parts, ...(this.stock || [])]) obj.visible = true;
+  }
+
+  _setFinish(match, color, metalness, roughness) {
+    for (const { obj } of this.parts) {
+      if (!match.test(obj.userData.partId)) continue;
+      const original = obj.material;
+      this.finished.push([obj, original]);
+      obj.material = original.clone();
+      // Durchsichtigkeit und Glühen gelten auch für das neue Material
+      for (const list of [this.housingMats, this.hotMats]) if (list.includes(original)) list.push(obj.material);
+      obj.material.color.setHex(color);
+      obj.material.metalness = metalness;
+      obj.material.roughness = roughness;
+    }
   }
 
   // Leuchtscheibe im Brennraum über jedem Kolben
@@ -190,6 +479,7 @@ export class EngineModel {
   }
 
   setTransparent(on) {
+    this.transparent = on;
     for (const m of this.housingMats) {
       m.transparent = on;
       m.opacity = on ? 0.22 : 1;

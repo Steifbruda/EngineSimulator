@@ -264,20 +264,21 @@ export function buildSimsonEngineModel(id) {
     k: { t: 'rot', r: 1 }
   });
 
-  const jL = new THREE.CylinderGeometry(0.0085, 0.007, 0.056, 18).rotateZ(Math.PI / 2);
-  jL.translate(-0.04, 0, 0);
+  // Wellenzapfen links (-X Kupplungsseite) und rechts (+X Zündseite)
+  const jL = new THREE.CylinderGeometry(0.0085, 0.0085, 0.052, 18).rotateZ(Math.PI / 2);
+  jL.translate(-0.038, 0, 0);
   addPart(root, jL, M.stahl, {
     partId: 'crank_journal_1',
-    label: 'Kurbelwellenzapfen Zündseite',
+    label: 'Kurbelwellenzapfen Kupplungsseite (links)',
     group: 'Kurbeltrieb',
     explode: [-0.03, 0, -0.035],
     k: { t: 'rot', r: 1 }
   });
-  const jR = new THREE.CylinderGeometry(0.0085, 0.0085, 0.052, 18).rotateZ(Math.PI / 2);
-  jR.translate(0.038, 0, 0);
+  const jR = new THREE.CylinderGeometry(0.007, 0.0085, 0.056, 18).rotateZ(Math.PI / 2);
+  jR.translate(0.04, 0, 0);
   addPart(root, jR, M.stahl, {
     partId: 'crank_journal_2',
-    label: 'Kurbelwellenzapfen Kupplungsseite',
+    label: 'Kurbelwellenzapfen Zündseite (rechts)',
     group: 'Kurbeltrieb',
     explode: [0.03, 0, -0.035],
     k: { t: 'rot', r: 1 }
@@ -400,85 +401,84 @@ export function buildSimsonEngineModel(id) {
   };
   addPart(root, makeCaseHalf(-0.021), M.alu_guss, {
     partId: 'crankcase_left',
-    label: 'M541 Motorgehäusehälfte links (Zündseite)',
+    label: 'M541 Motorgehäusehälfte links (Kupplungsseite)',
     group: 'Block',
     housing: true,
     explode: [-0.085, 0, -0.015]
   });
   addPart(root, makeCaseHalf(0.021), M.alu_guss, {
     partId: 'crankcase_right',
-    label: 'M541 Motorgehäusehälfte rechts (Kupplungsseite)',
+    label: 'M541 Motorgehäusehälfte rechts (Zündseite)',
     group: 'Block',
     housing: true,
     explode: [0.085, 0, -0.015]
   });
 
-  // Kupplungsdeckel (+X): sauber außerhalb von Primärritzel (x=0.050) & Kupplungskorb (x=0.050..0.068)
+  // Kupplungsdeckel LINKS (-X in Fahrtrichtung links!) – umschließt Primärritzel & Kupplungskorb komplett
   const makeClutchCoverGeo = () => {
-    const base = extrudeYZ(makeClutchCoverShape(), 0.026, 0.066, 0.0045);
-    const dome = new THREE.CylinderGeometry(0.036, 0.042, 0.016, 26).rotateZ(Math.PI / 2);
-    dome.translate(0.082, -0.056, -0.004);
+    const base = extrudeYZ(makeClutchCoverShape(), 0.026, -0.066, 0.0045);
+    const dome = new THREE.CylinderGeometry(0.042, 0.036, 0.016, 26).rotateZ(Math.PI / 2);
+    dome.translate(-0.082, -0.056, -0.004);
     const plaque = new THREE.BoxGeometry(0.004, 0.044, 0.016);
-    plaque.translate(0.084, -0.004, 0.004);
+    plaque.translate(-0.084, -0.004, 0.004);
     const bolts = [];
     for (const [by, bz] of [[0.036, 0.022], [0.033, -0.035], [-0.035, 0.033], [-0.122, 0.022], [-0.124, -0.032], [-0.046, -0.041]]) {
       const b = new THREE.CylinderGeometry(0.0038, 0.0038, 0.007, 6).rotateZ(Math.PI / 2);
-      b.translate(0.082, by, bz);
+      b.translate(-0.082, by, bz);
       bolts.push(b);
     }
     return merge([base, dome, plaque, ...bolts]);
   };
   addPart(root, makeClutchCoverGeo(), M.alu_glatt, {
     partId: 'clutch_cover',
-    label: 'Simson Kupplungsdeckel (4-Gang)',
+    label: 'Simson Kupplungsdeckel links (4-Gang)',
     group: 'Block',
     workshopGroup: 'drivetrain',
     housing: true,
-    explode: [0.165, 0, 0]
+    explode: [-0.165, 0, 0]
   });
   addPart(root, new THREE.CylinderGeometry(0.009, 0.009, 0.009, 6).rotateZ(Math.PI / 2), M.rot_polrad, {
     partId: 'oil_fill_cap',
-    label: 'Öleinfüllschraube (rot)',
+    label: 'Öleinfüllschraube (rot, links)',
     group: 'Block',
-    pos: [0.088, -0.032, 0.02],
-    explode: [0.195, 0, 0]
+    pos: [-0.088, -0.032, 0.02],
+    explode: [-0.195, 0, 0]
   });
   addPart(root, new THREE.CylinderGeometry(0.0065, 0.0065, 0.007, 6).rotateZ(Math.PI / 2), M.stahl_dunkel, {
     partId: 'oil_check_screw',
     label: 'Ölkontrollschraube',
     group: 'Block',
-    pos: [0.091, -0.056, -0.004],
-    explode: [0.195, 0, 0]
+    pos: [-0.091, -0.056, -0.004],
+    explode: [-0.195, 0, 0]
   });
 
-  // Limadeckel (-X): umschließt Stator (-0.044) & Polrad (-0.055..-0.068) KOMPLETT ohne Clipping!
+  // Limadeckel RECHTS (+X in Fahrtrichtung rechts!) – umschließt Stator (+0.044) & Polrad (+0.056..+0.068) komplett!
   const makeLimaCoverGeo = () => {
-    const base = extrudeYZ(makeLimaCoverShape(), 0.028, -0.066, 0.0045);
-    const dome = new THREE.CylinderGeometry(0.042, 0.047, 0.018, 28).rotateZ(Math.PI / 2);
-    dome.translate(-0.082, 0, 0);
-    // Charakteristische Simson-Zierrippe / Ovalprägung auf dem Limadeckel
-    const badge = new THREE.CylinderGeometry(0.022, 0.024, 0.004, 24).rotateZ(Math.PI / 2);
+    const base = extrudeYZ(makeLimaCoverShape(), 0.028, 0.066, 0.0045);
+    const dome = new THREE.CylinderGeometry(0.047, 0.042, 0.018, 28).rotateZ(Math.PI / 2);
+    dome.translate(0.082, 0, 0);
+    const badge = new THREE.CylinderGeometry(0.024, 0.022, 0.004, 24).rotateZ(Math.PI / 2);
     badge.scale(1, 1.3, 0.65);
-    badge.translate(-0.092, 0, 0);
+    badge.translate(0.092, 0, 0);
     const bolts = [];
     for (const [by, bz] of [[0.04, 0.024], [0.038, -0.032], [-0.044, 0.032], [-0.125, 0.018], [-0.122, -0.034]]) {
       const b = new THREE.CylinderGeometry(0.0038, 0.0038, 0.007, 6).rotateZ(Math.PI / 2);
-      b.translate(-0.082, by, bz);
+      b.translate(0.082, by, bz);
       bolts.push(b);
     }
     return merge([base, dome, badge, ...bolts]);
   };
   addPart(root, makeLimaCoverGeo(), M.alu_glatt, {
     partId: 'alternator_cover',
-    label: 'Simson Limadeckel (Zündungsdeckel)',
+    label: 'Simson Limadeckel rechts (Zündungsdeckel)',
     group: 'Block',
     workshopGroup: 'ignition',
     housing: true,
-    explode: [-0.165, 0, 0]
+    explode: [0.165, 0, 0]
   });
 
   // =========================================================================
-  // 5. ZÜNDUNG (STATOR + POLRAD sauber IM Limadeckel) & PRIMÄRTRIEB / KUPPLUNG
+  // 5. ZÜNDUNG RECHTS (+X: Stator + Polrad + Kettenritzel) & KUPPLUNG LINKS (-X)
   // =========================================================================
   const makeStatorGeo = () => {
     const plate = new THREE.CylinderGeometry(0.034, 0.034, 0.004, 24).rotateZ(Math.PI / 2);
@@ -487,44 +487,44 @@ export function buildSimsonEngineModel(id) {
       const a = (i / 3) * Math.PI * 2 + 0.3;
       const c = new THREE.BoxGeometry(0.009, 0.013, 0.016);
       c.rotateX(a);
-      c.translate(-0.005, Math.cos(a) * 0.021, Math.sin(a) * 0.021);
+      c.translate(0.005, Math.cos(a) * 0.021, Math.sin(a) * 0.021);
       coils.push(c);
     }
     return merge([plate, ...coils]);
   };
   addPart(root, makeStatorGeo(), M.kupfer, {
     partId: 'stator',
-    label: 'Stator / Grundplatte mit Zündspulen',
+    label: 'Stator / Grundplatte mit Zündspulen (rechts)',
     group: 'Zündung',
     workshopGroup: 'ignition',
-    pos: [-0.044, 0, 0],
-    explode: [-0.095, 0, 0]
+    pos: [0.044, 0, 0],
+    explode: [0.095, 0, 0]
   });
 
-  // Rotes Simson/VAPE-Polrad (liegt sauber bei x = -0.056..-0.068, komplett im Limadeckel!)
+  // Rotes Simson/VAPE-Polrad RECHTS (+X, sauber im Limadeckel!)
   const makePolradGeo = () => {
     const cup = new THREE.CylinderGeometry(0.037, 0.037, 0.017, 28, 1, true).rotateZ(Math.PI / 2);
     const face = new THREE.CylinderGeometry(0.037, 0.037, 0.0035, 28).rotateZ(Math.PI / 2);
-    face.translate(-0.0085, 0, 0);
+    face.translate(0.0085, 0, 0);
     const ring = new THREE.TorusGeometry(0.033, 0.004, 8, 28).rotateY(Math.PI / 2);
-    ring.translate(-0.007, 0, 0);
+    ring.translate(0.007, 0, 0);
     const fins = [];
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const fin = new THREE.BoxGeometry(0.0035, 0.0032, 0.022);
       fin.rotateX(a);
-      fin.translate(-0.01, Math.cos(a) * 0.019, Math.sin(a) * 0.019);
+      fin.translate(0.01, Math.cos(a) * 0.019, Math.sin(a) * 0.019);
       fins.push(fin);
     }
     return merge([cup, face, ring, ...fins]);
   };
   addPart(root, makePolradGeo(), M.rot_polrad, {
     partId: 'magneto_rotor',
-    label: 'Simson / VAPE Polrad (Schwungmagnet)',
+    label: 'Simson / VAPE Polrad (rechts)',
     group: 'Zündung',
     workshopGroup: 'ignition',
-    pos: [-0.056, 0, 0],
-    explode: [-0.125, 0, 0],
+    pos: [0.056, 0, 0],
+    explode: [0.125, 0, 0],
     k: { t: 'rot', r: 1 }
   });
   addPart(root, new THREE.CylinderGeometry(0.0075, 0.0075, 0.006, 6).rotateZ(Math.PI / 2), M.chrom, {
@@ -532,88 +532,89 @@ export function buildSimsonEngineModel(id) {
     label: 'Polradmutter',
     group: 'Zündung',
     workshopGroup: 'ignition',
-    pos: [-0.068, 0, 0],
-    explode: [-0.15, 0, 0],
+    pos: [0.068, 0, 0],
+    explode: [0.15, 0, 0],
     k: { t: 'rot', r: 1 }
   });
 
-  // Primärritzel + gegenläufiger Kupplungskorb (sauber im Kupplungsdeckel bei x = 0.050..0.068!)
+  // Primärritzel + gegenläufiger Kupplungskorb LINKS (-X, im Kupplungsdeckel!)
   addPart(root, makeGearGeo(0.014, 0.01, 16, 0.006), M.messing, {
     partId: 'primary_gear',
-    label: 'Primärritzel (Kurbelwelle)',
+    label: 'Primärritzel (links)',
     group: 'Antrieb',
     workshopGroup: 'drivetrain',
-    pos: [0.051, 0, 0],
-    explode: [0.095, 0, 0],
+    pos: [-0.051, 0, 0],
+    explode: [-0.095, 0, 0],
     k: { t: 'rot', r: 1 }
   });
   const makeClutchBasketGeo = () => {
     const gear = makeGearGeo(0.034, 0.01, 32, 0.009);
     const drum = new THREE.CylinderGeometry(0.03, 0.03, 0.014, 24).rotateZ(Math.PI / 2);
-    drum.translate(0.008, 0, 0);
+    drum.translate(-0.008, 0, 0);
     const bolts = [];
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
       const b = new THREE.CylinderGeometry(0.0038, 0.0038, 0.006, 8).rotateZ(Math.PI / 2);
-      b.translate(0.015, Math.cos(a) * 0.016, Math.sin(a) * 0.016);
+      b.translate(-0.015, Math.cos(a) * 0.016, Math.sin(a) * 0.016);
       bolts.push(b);
     }
     return merge([gear, drum, ...bolts]);
   };
   addPart(root, makeClutchBasketGeo(), M.stahl, {
     partId: 'clutch_drum',
-    label: 'Simson Kupplungskorb & Lamellenpaket',
+    label: 'Simson Kupplungskorb & Lamellenpaket (links)',
     group: 'Antrieb',
     workshopGroup: 'drivetrain',
-    pos: [0.051, -0.051, -0.004],
-    explode: [0.125, 0, 0],
+    pos: [-0.051, -0.051, -0.004],
+    explode: [-0.125, 0, 0],
     k: { t: 'rot', r: -0.31 }
   });
 
+  // Kettenritzel RECHTS (+X) auf der Abtriebswelle im Limadeckel!
   addPart(root, makeGearGeo(0.022, 0.006, 15, 0.007), M.stahl_dunkel, {
     partId: 'drive_sprocket',
-    label: 'Kettenritzel (15 Zähne)',
+    label: 'Kettenritzel rechts (15 Zähne)',
     group: 'Antrieb',
     workshopGroup: 'drivetrain',
-    pos: [-0.052, -0.106, -0.006],
-    explode: [-0.11, 0, 0],
+    pos: [0.052, -0.106, -0.006],
+    explode: [0.11, 0, 0],
     k: { t: 'rot', r: -0.26 }
   });
 
-  // Kickstarter (mit Gummitritt) & Schalthebel (+X Seite)
+  // Kickstarter (mit Gummitritt) & Schalthebel LINKS (-X Seite, original Simson!)
   const kickCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.088, -0.112, -0.008),
-    new THREE.Vector3(0.112, -0.118, -0.008),
-    new THREE.Vector3(0.116, -0.156, 0.036),
-    new THREE.Vector3(0.136, -0.162, 0.042)
+    new THREE.Vector3(-0.088, -0.112, -0.008),
+    new THREE.Vector3(-0.112, -0.118, -0.008),
+    new THREE.Vector3(-0.116, -0.156, 0.036),
+    new THREE.Vector3(-0.136, -0.162, 0.042)
   ]);
   addPart(root, new THREE.TubeGeometry(kickCurve, 18, 0.0046, 10, false), M.chrom, {
     partId: 'kickstarter_arm',
-    label: 'Simson Kickstarterhebel',
+    label: 'Simson Kickstarterhebel (links)',
     group: 'Antrieb',
     workshopGroup: 'drivetrain',
-    explode: [0.21, -0.03, 0]
+    explode: [-0.21, -0.03, 0]
   });
   addPart(root, new THREE.CylinderGeometry(0.008, 0.008, 0.028, 12).rotateZ(Math.PI / 2), M.gummi, {
     partId: 'kickstarter_rubber',
     label: 'Kickstarter-Gummi',
     group: 'Antrieb',
     workshopGroup: 'drivetrain',
-    pos: [0.144, -0.164, 0.044],
-    explode: [0.22, -0.03, 0]
+    pos: [-0.144, -0.164, 0.044],
+    explode: [-0.22, -0.03, 0]
   });
   const shiftCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.088, -0.095, -0.012),
-    new THREE.Vector3(0.109, -0.088, -0.022),
-    new THREE.Vector3(0.11, -0.018, -0.036),
-    new THREE.Vector3(0.132, -0.018, -0.036)
+    new THREE.Vector3(-0.088, -0.095, -0.012),
+    new THREE.Vector3(-0.109, -0.088, -0.022),
+    new THREE.Vector3(-0.11, -0.018, -0.036),
+    new THREE.Vector3(-0.132, -0.018, -0.036)
   ]);
   addPart(root, new THREE.TubeGeometry(shiftCurve, 14, 0.004, 10, false), M.chrom, {
     partId: 'shift_lever',
-    label: 'Fußschalthebel',
+    label: 'Fußschalthebel (links)',
     group: 'Antrieb',
     workshopGroup: 'drivetrain',
-    explode: [0.21, 0.02, -0.02]
+    explode: [-0.21, 0.02, -0.02]
   });
 
   // =========================================================================
@@ -757,7 +758,7 @@ export function buildSimsonEngineModel(id) {
   const boot1 = new THREE.CylinderGeometry(0.0076, 0.007, 0.022, 12).rotateX(Math.PI / 2);
   boot1.translate(0, 0, 0.032);
   const bootElbow = new THREE.CylinderGeometry(0.0062, 0.0062, 0.018, 10).rotateZ(Math.PI / 2);
-  bootElbow.translate(-0.009, 0, 0.041);
+  bootElbow.translate(0.009, 0, 0.041);
   addPart(root, merge([boot1, bootElbow]), M.gummi, {
     partId: 'spark_plug_boot_1',
     label: 'NGK Kerzenstecker',
@@ -768,17 +769,17 @@ export function buildSimsonEngineModel(id) {
     explode: [0, 0, 0.31]
   });
   const wireCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.017, -0.011, headBaseZ + 0.068),
-    new THREE.Vector3(-0.064, -0.026, headBaseZ + 0.048),
-    new THREE.Vector3(-0.076, -0.042, cylBaseZ + 0.02),
-    new THREE.Vector3(-0.076, -0.036, 0.026)
+    new THREE.Vector3(0.017, -0.011, headBaseZ + 0.068),
+    new THREE.Vector3(0.064, -0.026, headBaseZ + 0.048),
+    new THREE.Vector3(0.076, -0.042, cylBaseZ + 0.02),
+    new THREE.Vector3(0.076, -0.036, 0.026)
   ]);
   addPart(root, new THREE.TubeGeometry(wireCurve, 22, 0.0028, 8, false), M.gummi, {
     partId: 'ignition_wire_1',
     label: 'Hochspannungs-Zündkabel',
     group: 'Zündung',
     workshopGroup: 'ignition',
-    explode: [-0.06, 0, 0.08]
+    explode: [0.06, 0, 0.08]
   });
 
   // =========================================================================
@@ -904,23 +905,26 @@ export function buildSimsonEngineModel(id) {
     explode: [0, 0.08, 0]
   });
 
-  // Krümmer führt tangential & mit 14 mm Überlappung direkt in den Diffusor (KEIN Spalt, KEIN Knick!)
-  const pipeX = -0.072;
-  const pipeZ = -0.056;
+  // Krümmer führt VOR dem Gehäuse nach unten und komplett AUSSERHALB rechts (+X) am Limadeckel vorbei!
+  // Limadeckel-Außenkante liegt bei x <= +0.092; Reso-Achse bei pipeX = +0.140 (S51, R=0.032 -> minX=+0.108)
+  // bzw. +0.156 (BB130, R=0.043 -> minX=+0.113) => garantiert freier Luftspalt ohne jegliches Clipping!
+  const pipeX = isBB130 ? 0.156 : 0.14;
+  const pipeZ = -0.062;
   const headerR = isBB130 ? 0.015 : 0.0125;
   const headerCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, exhY, exhZ),
-    new THREE.Vector3(0, exhY + 0.044, exhZ - 0.008),
-    new THREE.Vector3(-0.024, exhY + 0.052, 0.015),
-    new THREE.Vector3(pipeX * 0.88, 0.032, pipeZ + 0.008),
-    new THREE.Vector3(pipeX, -0.018, pipeZ),
-    new THREE.Vector3(pipeX, -0.042, pipeZ) // tangential entlang -Y in den Konus!
+    new THREE.Vector3(0, exhY + 0.048, exhZ - 0.008),
+    new THREE.Vector3(0.026, exhY + 0.062, 0.016),
+    new THREE.Vector3(0.082, exhY + 0.044, -0.044),
+    new THREE.Vector3(pipeX * 0.92, 0.045, pipeZ),
+    new THREE.Vector3(pipeX, 0.0, pipeZ),
+    new THREE.Vector3(pipeX, -0.032, pipeZ) // tangential entlang -Y in den Konus!
   ]);
-  const headerTube = new THREE.TubeGeometry(headerCurve, 36, headerR, 16, false);
+  const headerTube = new THREE.TubeGeometry(headerCurve, 44, headerR, 16, false);
 
   // Schweißnaht-/Steckmuffenring exakt am Übergang Krümmer -> Reso
   const weldRing = new THREE.TorusGeometry(headerR + 0.0012, 0.0022, 8, 18).rotateX(Math.PI / 2);
-  weldRing.translate(pipeX, -0.026, pipeZ);
+  weldRing.translate(pipeX, -0.016, pipeZ);
 
   const resoProfile = isBB130
     ? [
@@ -939,14 +943,14 @@ export function buildSimsonEngineModel(id) {
       ];
   const resoGeo = new THREE.LatheGeometry(resoProfile, 28);
   resoGeo.rotateZ(Math.PI);
-  resoGeo.translate(pipeX, -0.026, pipeZ);
+  resoGeo.translate(pipeX, -0.016, pipeZ);
 
   addPart(root, merge([headerTube, weldRing, resoGeo]), isBB130 ? M.abgas : M.chrom, {
     partId: 'expansion_chamber_1',
-    label: isBB130 ? 'MTX / BB130 Resonanzauspuff' : 'Simson AOA-Auspuff & Krümmer',
+    label: isBB130 ? 'MTX / BB130 Resonanzauspuff (rechts)' : 'Simson AOA-Auspuff & Krümmer (rechts)',
     group: 'Abgas',
     workshopGroup: 'exhaust',
-    explode: [-0.06, 0.06, -0.07]
+    explode: [0.09, 0.06, -0.07]
   });
 
   const esdGeo = new THREE.CylinderGeometry(isBB130 ? 0.023 : 0.028, isBB130 ? 0.023 : 0.026, 0.092, 22);
@@ -959,8 +963,8 @@ export function buildSimsonEngineModel(id) {
     label: isBB130 ? 'CNC-Alu Endschalldämpfer' : 'Simson Endtüte / Schalldämpfer',
     group: 'Abgas',
     workshopGroup: 'exhaust',
-    pos: [pipeX, isBB130 ? -0.282 : -0.288, pipeZ],
-    explode: [-0.06, -0.08, -0.07]
+    pos: [pipeX, isBB130 ? -0.272 : -0.278, pipeZ],
+    explode: [0.09, -0.08, -0.07]
   });
 
   return { scene };

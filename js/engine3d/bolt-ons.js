@@ -3,172 +3,15 @@
 // Jedes Teil wird an den echten Bauteilen des Modells vermessen und in Wurzelkoordinaten gebaut
 // (Meter, X entlang der Kurbelwelle, Z nach oben). Die Seiten (Ansaug-/Abgasseite) ergeben sich
 // aus den Teilen selbst, nicht aus Annahmen.
-import * as THREE from '../vendor/three/three.module.min.js';
-import { mergeGeometries } from '../vendor/three/BufferGeometryUtils.js';
-
-const UP = new THREE.Vector3(0, 0, 1);
-const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
-
-// Werkstoffe; "from" übernimmt das gleichnamige Material des Detailmodells, damit Glanz und Licht passen
-const PALETTE = {
-  abgas: { from: 'abgas', color: 0x8b8d91, metalness: 0.85, roughness: 0.42 },
-  titan: { color: 0x8a93b8, metalness: 0.95, roughness: 0.3 },
-  alu: { from: 'alu_glatt', color: 0xd5dbe2, metalness: 0.92, roughness: 0.18 },
-  aluguss: { from: 'alu_guss', color: 0xa9b0b8, metalness: 0.75, roughness: 0.5 },
-  stahl: { from: 'stahl', color: 0x9aa3ad, metalness: 0.9, roughness: 0.32 },
-  dunkel: { from: 'stahl_dunkel', color: 0x2b2f35, metalness: 0.7, roughness: 0.45 },
-  messing: { from: 'messing', color: 0xc8a24a, metalness: 0.9, roughness: 0.3 },
-  gummi: { color: 0x15171a, metalness: 0.05, roughness: 0.75 },
-  geflecht: { color: 0x7d858f, metalness: 0.8, roughness: 0.55 },
-  rot: { color: 0xc81e1e, metalness: 0.65, roughness: 0.3 },
-  blau: { color: 0x1d4ed8, metalness: 0.65, roughness: 0.3 },
-  weiss: { color: 0xf5f5f4, metalness: 0, roughness: 0.5 }
-};
-const HOT = ['abgas', 'titan'];
-
-// ---------- Vermessung (Ruhelage der Teile, unabhängig von Kurbelwinkel und Explosionsansicht) ----------
-
-function partMatrix(part) {
-  return new THREE.Matrix4().compose(part.pos, part.quat, part.scale);
-}
-
-function boxOf(parts) {
-  const box = new THREE.Box3();
-  for (const part of parts) {
-    const g = part.obj.geometry;
-    if (!g.boundingBox) g.computeBoundingBox();
-    box.union(g.boundingBox.clone().applyMatrix4(partMatrix(part)));
-  }
-  return box;
-}
-
-// Halbe Ausdehnung einer Box entlang einer (waagerechten) Richtung
-function halfAlong(box, dir) {
-  const s = box.getSize(new THREE.Vector3());
-  return (Math.abs(s.x * dir.x) + Math.abs(s.y * dir.y) + Math.abs(s.z * dir.z)) / 2;
-}
-
-// Achse der kleinsten bzw. größten Ausdehnung
-function axisOf(box, smallest) {
-  const s = box.getSize(new THREE.Vector3()).toArray();
-  let best = 0;
-  for (let i = 1; i < 3; i++) if (smallest ? s[i] < s[best] : s[i] > s[best]) best = i;
-  return AXES[best].clone();
-}
-
-// Oberflächenpunkte eines Teils mit Normalen
-function surface(part) {
-  const g = part.obj.geometry;
-  const pos = g.attributes.position;
-  const nor = g.attributes.normal;
-  const m = partMatrix(part);
-  const nm = new THREE.Matrix3().getNormalMatrix(m);
-  const out = [];
-  const step = Math.max(1, Math.floor(pos.count / 1500));
-  for (let i = 0; i < pos.count; i += step) {
-    const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m);
-    const n = nor ? new THREE.Vector3().fromBufferAttribute(nor, i).applyMatrix3(nm).normalize() : UP.clone();
-    out.push({ p, n });
-  }
-  return out;
-}
-
-// Teile mit gleichem Namen und Nummer: turbine_housing, turbine_housing_1 ...
-function bySuffix(parts, base) {
-  const map = new Map();
-  for (const part of parts) {
-    const m = new RegExp(`^${base}(_\\d+)?$`).exec(part.obj.userData.partId);
-    if (m) map.set(m[1] || '', [...(map.get(m[1] || '') || []), part]);
-  }
-  return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
-}
-
-const horizontal = (v) => {
-  const h = new THREE.Vector3(v.x, v.y, 0);
-  return h.lengthSq() < 1e-8 ? new THREE.Vector3(0, -1, 0) : h.normalize();
-};
-
-// ---------- Geometrie ----------
-
-// Lokales Achsenkreuz: lokale +Y zeigt in yDir, lokale +X möglichst in xHint
-function frame(origin, yDir, xHint) {
-  const y = yDir.clone().normalize();
-  let x = (xHint || AXES[0]).clone();
-  x.addScaledVector(y, -x.dot(y));
-  if (x.lengthSq() < 1e-6) {
-    x = Math.abs(y.x) < 0.9 ? AXES[0].clone() : AXES[1].clone();
-    x.addScaledVector(y, -x.dot(y));
-  }
-  x.normalize();
-  const z = new THREE.Vector3().crossVectors(x, y).normalize();
-  return new THREE.Matrix4().makeBasis(x, y, z).setPosition(origin);
-}
-
-const lathe = (profile, seg = 32) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-const cyl = (r1, r2, h, seg = 24) => new THREE.CylinderGeometry(r2, r1, h, seg).translate(0, h / 2, 0);
-const hex = (r, h) => new THREE.CylinderGeometry(r, r, h, 6).translate(0, h / 2, 0);
-const torus = (R, r) => new THREE.TorusGeometry(R, r, 10, 28).rotateX(Math.PI / 2);
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
-const tube = (points, r, seg = 10) =>
-  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'centripetal'), Math.max(24, points.length * 12), r, seg, false);
-
-// Sammelt die Geometrie einer Baugruppe je Werkstoff und erzeugt daraus wenige Meshes
-class Assembly {
-  constructor(model, partId, label, workshopGroup, dims, explode, hot = false) {
-    Object.assign(this, { model, partId, label, workshopGroup, dims, explode, hot });
-    this.geos = new Map();
-  }
-
-  add(geo, mat, matrix) {
-    if (matrix) geo.applyMatrix4(matrix);
-    if (!this.geos.has(mat)) this.geos.set(mat, []);
-    this.geos.get(mat).push(geo);
-    return this;
-  }
-
-  meshes() {
-    const out = [];
-    for (const [key, list] of this.geos) {
-      const merged = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
-      for (const g of list) g.dispose();
-      if (!merged) continue;
-      merged.computeBoundingBox();
-      merged.computeBoundingSphere();
-      const mesh = new THREE.Mesh(merged, material(this.model, key));
-      mesh.name = `${this.partId}_${key}`;
-      mesh.userData = {
-        partId: `${this.partId}_${key}`,
-        label: this.label,
-        workshopGroup: this.workshopGroup,
-        group: this.hot && HOT.includes(key) ? 'Abgas' : this.dims,
-        explode: this.explode.toArray()
-      };
-      out.push(mesh);
-    }
-    return out;
-  }
-}
-
-function material(model, key) {
-  const spec = PALETTE[key];
-  const source = spec.from && model.parts.find((p) => p.obj.material && p.obj.material.name === spec.from);
-  const mat = source
-    ? source.obj.material.clone()
-    : new THREE.MeshStandardMaterial({ color: spec.color, metalness: spec.metalness, roughness: spec.roughness });
-  mat.name = key;
-  mat.side = THREE.DoubleSide;
-  mat.transparent = false;
-  mat.opacity = 1;
-  mat.depthWrite = true;
-  if (mat.emissive) mat.emissive.setHex(0);
-  return mat;
-}
-
-// AN-Verschraubung mit Sechskant, Achse lokal +Y
-function anFitting(asm, at, dir, color, r = 0.008) {
-  asm.add(hex(r, r * 1.6), color, frame(at, dir));
-  asm.add(cyl(r * 0.62, r * 0.62, r * 1.4), 'alu', frame(at.clone().addScaledVector(dir, r * 1.5), dir));
-}
+import {
+  THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
+  Assembly, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
+} from './bolt-on-core.js?v=20261224ac';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261224ac';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261224ac';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261224ac';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261224ac';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261224ac';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 
@@ -275,7 +118,9 @@ function wastegates(model, option) {
 }
 
 function blowOff(model, option) {
-  const pipes = bySuffix(model.parts, 'charge_pipe_cold').flatMap(([, p]) => p);
+  let pipes = bySuffix(model.parts, 'charge_pipe_cold').flatMap(([, p]) => p);
+  // Ohne Ladeluftrohr sitzt das Ventil direkt am Verdichtergehäuse
+  if (!pipes.length) pipes = find(model, /^(charge_pipe_hot|compressor_housing|supercharger_housing|induction_elbow|blower_case)(_\d+)?(_[a-z]+)?$/);
   if (!pipes.length) return null;
   const throttles = model.parts.filter((p) => /^throttle_body(_\d+)?$/.test(p.obj.userData.partId));
   const target = boxOf(throttles.length ? throttles : pipes).getCenter(new THREE.Vector3());
@@ -300,7 +145,8 @@ function blowOff(model, option) {
   const labels = {
     open_bov: 'Offenes HKS / Tial Blow-Off Ventil',
     turbo_flutter: 'BOV-Delete (Blindstopfen, Compressor Flutter)',
-    forged_diverter: 'Billet Kolben-Schubumluftventil'
+    forged_diverter: 'Billet Kolben-Schubumluftventil',
+    internal_recirc: 'Serien-Schubumluftventil mit Rückführschlauch'
   };
   const asm = new Assembly(model, 'bov', labels[option], 'turbo', 'Ladeluft', n.clone().multiplyScalar(0.11));
   // Aufgeschweißter Stutzen
@@ -314,6 +160,14 @@ function blowOff(model, option) {
     asm.add(cyl(0.017, 0.015, 0.012), 'dunkel', frame(top.clone().addScaledVector(n, 0.04), n));
     // offener Trompetenauslass zur Seite
     asm.add(lathe([[0.009, 0], [0.0105, 0.016], [0.0155, 0.028], [0.0145, 0.03], [0.0088, 0.016], [0.0075, 0]]), 'alu', frame(top.clone().addScaledVector(n, 0.016).addScaledVector(side, 0.018), side));
+  } else if (option === 'internal_recirc') {
+    // Kunststoff-Membranventil wie ab Werk, Rückführung in den Ansaugschlauch
+    asm.add(lathe([[0, 0], [0.017, 0], [0.018, 0.004], [0.018, 0.026], [0.014, 0.03], [0, 0.03]]), 'kunststoff', frame(top, n, side));
+    asm.add(box(0.012, 0.014, 0.01), 'kunststoff', frame(top.clone().addScaledVector(n, 0.03).addScaledVector(side, 0.012), n, side));
+    const barb = top.clone().addScaledVector(n, 0.012).addScaledVector(side, 0.017);
+    asm.add(cyl(0.0065, 0.0065, 0.02), 'kunststoff', frame(barb, side));
+    const hoseStart = barb.clone().addScaledVector(side, 0.018);
+    asm.add(tube([hoseStart, hoseStart.clone().addScaledVector(side, 0.03).addScaledVector(n, -0.015), hoseStart.clone().addScaledVector(side, 0.055).addScaledVector(n, -0.05), hoseStart.clone().addScaledVector(side, 0.06).addScaledVector(n, -0.09)], 0.0095), 'gummi');
   } else {
     asm.add(lathe([[0, 0], [0.018, 0], [0.019, 0.004], [0.019, 0.034], [0, 0.034]]), 'alu', frame(top, n, side));
     asm.add(cyl(0.0195, 0.018, 0.01), 'dunkel', frame(top.clone().addScaledVector(n, 0.034), n));
@@ -663,22 +517,211 @@ function catless(model) {
   return { meshes, hide: /^(catalyst|downpipe)(_\d+)?$/ };
 }
 
-const BUILDERS = {
-  wastegate: (model, option) => (['open_bov', 'turbo_flutter', 'forged_diverter'].includes(option) ? blowOff(model, option) : wastegates(model, option)),
-  nitrous,
-  oilSystem: (model, option) => (option === 'oil_drysump' ? drySump(model) : oilCooler(model)),
-  fuelRegulator: pressureRegulator,
-  downpipe: catless
+// Ohne Downpipe (z. B. W16 mit vier Ladern): Rohr an jedem Turbinenauslass, auf Wunsch mit Katalysator
+function pipesFromTurbines(model, option) {
+  const outlets = turbineOutlets(model);
+  if (!outlets.length) return null;
+  const fr = engineFrame(model);
+  const cat = option && option !== 'dp_catless';
+  const finish = { dp_stock: 'abgas', dp_300cell: 'edelstahl', dp_200cell: 'edelstahl', dp_100cell: 'chrom' }[option] || 'abgas';
+  const label = cat ? optName('downpipe', option, 'Downpipe mit Katalysator') : 'Catless Downpipe / Kat-Ersatzrohr';
+  const meshes = [];
+  outlets.forEach((o, i) => {
+    const r = o.r;
+    const start = o.p.clone();
+    const a = start.clone().addScaledVector(o.dir, 0.05);
+    const down = new THREE.Vector3(0.35, 0, -1).normalize();
+    const end = a.clone().addScaledVector(down, Math.max(0.14, (a.z - fr.bottom) * 0.85));
+    const id = cat ? `downpipe_cat_${i + 1}` : `test_pipe_${i + 1}`;
+    const asm = new Assembly(model, id, label, 'exhaust', 'Abgas', down.clone().multiplyScalar(0.06), true);
+    asm.tube([start, a, a.clone().lerp(end, 0.5), end], r, cat ? finish : 'abgas', 18);
+    asm.add(cyl(r * 1.55, r * 1.55, 0.006, 24), 'abgas', frame(start.clone().addScaledVector(o.dir, 0.002), o.dir));
+    if (cat) {
+      // Katgehäuse mitten im Rohr
+      const mid = a.clone().lerp(end, 0.55);
+      const len = Math.min(0.14, a.distanceTo(end) * 0.5);
+      const at = mid.clone().addScaledVector(down, -len / 2);
+      asm.add(lathe([[r, 0], [r * 1.9, len * 0.2], [r * 1.9, len * 0.8], [r, len]], 32), finish, frame(at, down));
+      asm.add(cyl(0.006, 0.006, 0.03), 'stahl', frame(mid.clone().add(new THREE.Vector3(0, r * 1.8, 0)), AXES[1]));
+    }
+    meshes.push(...asm.meshes());
+  });
+  return { meshes };
+}
+const catlessFromTurbines = (model) => pipesFromTurbines(model, 'dp_catless');
+
+// ---------- Ersatzlösungen, wenn dem Modell die üblichen Befestigungspunkte fehlen ----------
+
+// Lachgas mit Flasche, Magnetventilen und Leitung zur Ansaugung (Vergaser-, Zweitakt- und Sternmotoren)
+function nitrousBottle(model, option) {
+  const target = intakeTarget(model);
+  if (!target) return null;
+  const fr = engineFrame(model);
+  const labels = {
+    nos_50: 'Dry-Shot Lachgas (+50 PS)',
+    nos_100: 'NX Wet-Shot Lachgas-Kit (+100 PS)',
+    nos_175: 'Direct-Port Wet-Shot (+175 PS)',
+    nos_250: 'Dual-Stage Pro Fogger (+250 PS)'
+  };
+  const asm = new Assembly(model, 'nitrous', labels[option] || 'Lachgasanlage', 'ignition', 'Lachgas', new THREE.Vector3(0, 0, 0.14));
+  const lines = new Assembly(model, 'nitrous_lines', labels[option] || 'Lachgasanlage', 'ignition', 'Lachgas', new THREE.Vector3(0, 0, 0.1));
+  const k = fr.k;
+  // Flasche liegend neben dem Motor auf der Seite der Ansaugung, frei von anderen Teilen
+  const side = Math.sign(target.c.y - fr.crankY) || -1;
+  const len = 0.26 * k;
+  const R = 0.042 * k;
+  const bottle = new THREE.Vector3(fr.center.x - len / 2, fr.crankY + side * (fr.all.max.y - fr.crankY + R + 0.04), fr.bottom + R + 0.02);
+  if (side < 0) bottle.y = fr.crankY - (fr.crankY - fr.all.min.y + R + 0.04);
+  asm.add(lathe([[0, 0], [R * 0.6, 0], [R, R * 0.4], [R, len - R * 0.8], [R * 0.55, len - R * 0.1], [R * 0.3, len], [0, len]], 32), 'blau', frame(bottle, AXES[0]));
+  asm.add(cyl(R * 0.3, R * 0.3, R * 0.6), 'messing', frame(bottle.clone().addScaledVector(AXES[0], len), AXES[0]));
+  asm.add(hex(R * 0.38, R * 0.35), 'messing', frame(bottle.clone().addScaledVector(AXES[0], len + R * 0.55), AXES[0]));
+  // Spannbänder
+  for (const t of [0.25, 0.7]) asm.add(torus(R * 1.02, R * 0.06), 'dunkel', frame(bottle.clone().addScaledVector(AXES[0], len * t), AXES[0]));
+  // Magnetventile an der Ansaugung
+  const inlet = target.c.clone().addScaledVector(target.away, Math.max(0.03, halfAlong(target.box, target.away)) + 0.02);
+  const valves = option === 'nos_250' ? 4 : option === 'nos_50' ? 1 : 2;
+  const along = new THREE.Vector3().crossVectors(UP, target.away).normalize();
+  const base = inlet.clone().addScaledVector(UP, -0.05 * k);
+  for (let i = 0; i < valves; i++) {
+    const at = base.clone().addScaledVector(along, (i - (valves - 1) / 2) * 0.04 * k);
+    asm.add(cyl(0.014 * k, 0.014 * k, 0.044 * k), i % 2 === 0 ? 'blau' : 'rot', frame(at, UP));
+    asm.add(cyl(0.0155 * k, 0.0155 * k, 0.012 * k), 'dunkel', frame(at.clone().addScaledVector(UP, 0.044 * k), UP));
+  }
+  asm.add(box(0.032 * k, 0.004, 0.05 * k * valves), 'alu', frame(base.clone().addScaledVector(UP, -0.006), UP, along));
+  // Düse an der Ansaugöffnung
+  const nozzle = inlet.clone().addScaledVector(UP, 0.012);
+  asm.add(cyl(0.005, 0.005, 0.02), 'messing', frame(nozzle, target.away.clone().negate()));
+  anFitting(asm, nozzle.clone().addScaledVector(target.away, 0.02), target.away, 'blau', 0.0065);
+  // Geflechtleitung Flasche -> Ventile -> Düse
+  const valveTop = base.clone().addScaledVector(UP, 0.06 * k);
+  const outlet = bottle.clone().addScaledVector(AXES[0], len + R * 0.9);
+  lines.tube([outlet, outlet.clone().add(new THREE.Vector3(0.05, 0, 0.04)), outlet.clone().lerp(valveTop, 0.5).addScaledVector(UP, 0.06), valveTop], 0.0045, 'geflecht');
+  lines.tube([valveTop, valveTop.clone().lerp(nozzle, 0.5).addScaledVector(UP, 0.04), nozzle.clone().addScaledVector(target.away, 0.035)], 0.004, 'geflecht');
+  return { meshes: [...asm.meshes(), ...lines.meshes()] };
+}
+
+// Ölkühler ohne Ölfilter am Block (Wankel): Adapterplatte an der Ölwanne bzw. am Gehäuse
+function oilCoolerFallback(model) {
+  const fr = engineFrame(model);
+  const pan = find(model, /^(oil_pan|oil_pan_adapter|crankcase|crankcase_left)$/);
+  const anchorBox = pan.length ? boxOf(pan) : fr.core;
+  const ac = centerOf(anchorBox);
+  const asm = new Assembly(model, 'oil_cooler', 'Thermostat-Ölkühler mit AN-Leitungen', 'coolingOil', 'Schmierung', new THREE.Vector3(-0.14, 0, -0.06));
+  const lines = new Assembly(model, 'oil_cooler_lines', 'Thermostat-Ölkühler mit AN-Leitungen', 'coolingOil', 'Schmierung', new THREE.Vector3(-0.07, 0, -0.03));
+  const side = -1;
+  const plate = new THREE.Vector3(ac.x, ac.y + side * (sizeOf(anchorBox).y / 2 + 0.008), ac.z);
+  const out = new THREE.Vector3(0, side, 0);
+  asm.add(cyl(0.032, 0.032, 0.016, 28), 'alu', frame(plate.clone().addScaledVector(out, -0.008), out));
+  const fittings = [-1, 1].map((s) => plate.clone().addScaledVector(out, 0.008).add(new THREE.Vector3(s * 0.016, 0, 0)));
+  fittings.forEach((p, i) => anFitting(asm, p, out, i ? 'blau' : 'rot', 0.0085));
+  const size = new THREE.Vector3(0.032, 0.2 * fr.k, 0.09 * fr.k);
+  const core = new THREE.Vector3(fr.front - 0.05, fr.crankY, fr.bottom + size.z / 2 + 0.01);
+  asm.add(box(size.x * 0.7, size.z, size.y), 'dunkel', frame(core, UP, AXES[0]));
+  for (let i = 0; i < 10; i++) {
+    const z = core.z - size.z / 2 + 0.006 + (i * (size.z - 0.012)) / 9;
+    asm.add(box(size.x, 0.0035, size.y - 0.004), 'aluguss', frame(new THREE.Vector3(core.x, core.y, z), UP, AXES[0]));
+  }
+  const ports = [];
+  for (const s of [-1, 1]) {
+    const tank = new THREE.Vector3(core.x, core.y + s * (size.y / 2 + 0.008), core.z);
+    asm.add(box(size.x + 0.006, size.z + 0.008, 0.016), 'alu', frame(tank, UP, AXES[0]));
+    const port = tank.clone().add(new THREE.Vector3(size.x / 2 + 0.003, 0, 0));
+    anFitting(asm, port, AXES[0], s < 0 ? 'rot' : 'blau', 0.0085);
+    ports.push(port.clone().add(new THREE.Vector3(0.026, 0, 0)));
+  }
+  fittings.forEach((f, i) => {
+    const start = f.clone().addScaledVector(out, 0.026);
+    const end = ports[i];
+    const mid = new THREE.Vector3((start.x + end.x) / 2, (start.y + end.y) / 2, Math.min(start.z, end.z) - 0.03);
+    lines.tube([start, start.clone().addScaledVector(out, 0.04), mid, end.clone().add(new THREE.Vector3(0.04, 0, 0)), end], 0.0078, 'geflecht');
+  });
+  return { meshes: [...asm.meshes(), ...lines.meshes()] };
+}
+
+// Trockensumpf ohne Ölwanne: Pumpe unter dem Gehäuse
+function drySumpFallback(model) {
+  const fr = engineFrame(model);
+  const asm = new Assembly(model, 'drysump_pump', '4-Stufen Trockensumpf-Pumpe', 'coolingOil', 'Schmierung', new THREE.Vector3(0, -0.12, -0.04));
+  const lines = new Assembly(model, 'drysump_lines', '4-Stufen Trockensumpf-Pumpe', 'coolingOil', 'Schmierung', new THREE.Vector3(0, -0.06, -0.02));
+  const len = Math.min(0.2, sizeOf(fr.core).x * 0.5);
+  const start = new THREE.Vector3(fr.core.min.x + 0.02, fr.core.min.y - 0.035, fr.core.min.z + 0.03);
+  asm.add(cyl(0.026, 0.026, len, 28), 'alu', frame(start, AXES[0]));
+  for (let i = 0; i < 4; i++) asm.add(cyl(0.029, 0.029, 0.01, 28), 'rot', frame(start.clone().add(new THREE.Vector3(0.03 + (i * (len - 0.05)) / 3, 0, 0)), AXES[0]));
+  for (let i = 1; i < 4; i++) {
+    const x = start.x + 0.03 + (i * (len - 0.05)) / 3;
+    const from = new THREE.Vector3(x, fr.core.min.y + 0.01, fr.core.min.z + 0.01);
+    const to = new THREE.Vector3(x, start.y, start.z - 0.026);
+    lines.tube([from, from.clone().add(new THREE.Vector3(0, -0.012, -0.015)), to.clone().add(new THREE.Vector3(0, 0, -0.016)), to], 0.0072, 'geflecht');
+  }
+  // Ölbehälter (Tank) neben dem Motor
+  const tank = new THREE.Vector3(fr.core.max.x - 0.04, fr.core.min.y - 0.07, fr.crankZ);
+  asm.add(cyl(0.045, 0.045, 0.16, 28), 'alu', frame(tank.clone().addScaledVector(UP, -0.08), UP));
+  asm.add(cyl(0.018, 0.018, 0.016), 'dunkel', frame(tank.clone().addScaledVector(UP, 0.08), UP));
+  lines.tube([start.clone().add(new THREE.Vector3(len, 0, 0)), tank.clone().addScaledVector(UP, -0.06)], 0.0072, 'geflecht');
+  return { meshes: [...asm.meshes(), ...lines.meshes()] };
+}
+
+// Druckregler ohne Benzinverteiler: an der Drosselklappe bzw. dem Ansaugtrakt
+function regulatorFallback(model, option) {
+  const target = intakeTarget(model) || { c: engineFrame(model).center, box: engineFrame(model).core, away: AXES[1].clone() };
+  const color = { reg_40: 'alu', reg_rising: 'blau', reg_race_50: 'rot' }[option] || 'alu';
+  const labels = { reg_40: 'Benzindruckregler 4,0 bar', reg_rising: 'Einstellbarer Benzindruckregler (1:1)', reg_race_50: 'Motorsport Billet-Benzindruckregler 5,0 bar' };
+  const asm = new Assembly(model, 'fuel_pressure_regulator', labels[option] || 'Benzindruckregler', 'fuel', 'Kraftstoff', new THREE.Vector3(0, 0, 0.1));
+  const body = target.c.clone().addScaledVector(target.away, halfAlong(target.box, target.away) + 0.03).addScaledVector(UP, -0.04);
+  asm.add(lathe([[0, 0], [0.015, 0], [0.017, 0.004], [0.017, 0.036], [0.014, 0.04], [0, 0.04]]), color, frame(body, UP));
+  asm.add(hex(0.008, 0.008), 'stahl', frame(body.clone().addScaledVector(UP, 0.04), UP));
+  const gauge = body.clone().addScaledVector(target.away, 0.026).addScaledVector(UP, 0.02);
+  asm.add(cyl(0.0035, 0.0035, 0.02), 'messing', frame(body.clone().addScaledVector(UP, 0.02), target.away));
+  asm.add(cyl(0.017, 0.017, 0.011, 32), 'alu', frame(gauge, UP));
+  asm.add(cyl(0.0145, 0.0145, 0.0015, 32), 'weiss', frame(gauge.clone().addScaledVector(UP, 0.011), UP));
+  asm.tube([body.clone().addScaledVector(UP, 0.005), body.clone().addScaledVector(target.away, -0.03).addScaledVector(UP, -0.02), target.c.clone().addScaledVector(UP, -halfAlong(target.box, UP))], 0.004, 'geflecht');
+  return { meshes: asm.meshes() };
+}
+
+// Fehler eines Bauvorschlags abfangen, damit die Ersatzlösung greifen kann
+const safe = (fn) => {
+  try {
+    return fn();
+  } catch (err) {
+    console.warn('[3D] Anbauteil: Ersatzlösung wird verwendet:', err);
+    return null;
+  }
 };
 
-// Baut ein Anbauteil; null, wenn dem Modell die nötigen Befestigungspunkte fehlen
-export function buildBoltOn(slot, option, model) {
+const BASE_BUILDERS = {
+  wastegate: (model, option) =>
+    ['open_bov', 'turbo_flutter', 'forged_diverter', 'internal_recirc'].includes(option) ? blowOff(model, option) : wastegates(model, option),
+  nitrous: (model, option) => safe(() => nitrous(model, option)) || nitrousBottle(model, option),
+  oilSystem: (model, option) =>
+    option === 'oil_drysump' ? safe(() => drySump(model)) || drySumpFallback(model) : safe(() => oilCooler(model)) || oilCoolerFallback(model),
+  fuelRegulator: (model, option) => safe(() => pressureRegulator(model, option)) || regulatorFallback(model, option),
+  downpipe: (model) => safe(() => catless(model)) || catlessFromTurbines(model),
+  downpipeCat: (model, option) => pipesFromTurbines(model, option)
+};
+
+const BUILDERS = { ...BASE_BUILDERS, ...HEAD_BUILDERS, ...EXHAUST_BUILDERS, ...DRIVE_BUILDERS, ...INDUCTION_BUILDERS, ...MISC_BUILDERS };
+
+// Baut ein Anbauteil; null, wenn dem Modell die nötigen Befestigungspunkte fehlen.
+// ctx: { parts, stock, units } – verbaute Teile, Serienstand und geladene Einheiten (Lader, Filter)
+export function buildBoltOn(slot, option, model, ctx = {}) {
   const build = BUILDERS[slot];
   if (!build) return null;
   try {
-    return build(model, option);
+    const built = build(model, option, ctx);
+    if (!built || !built.meshes) return null;
+    // Unbrauchbare Geometrie (NaN, leer) nie einbauen
+    for (const m of built.meshes) {
+      const g = m.geometry;
+      if (!g) continue;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox;
+      if (!b || [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].some((v) => !Number.isFinite(v))) {
+        throw new Error(`ungültige Geometrie in ${m.userData.partId}`);
+      }
+    }
+    return built;
   } catch (err) {
-    console.warn(`[3D] Anbauteil ${slot}=${option} nicht darstellbar:`, err);
+    console.warn(`[3D] Anbauteil ${slot}=${typeof option === 'string' ? option : JSON.stringify(option)} nicht darstellbar:`, err);
     return null;
   }
 }

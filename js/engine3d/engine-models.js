@@ -4,8 +4,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261224ab';
-import { buildBoltOn } from './bolt-ons.js?v=20261224ab';
+import { disposeObjectTree } from './materials.js?v=20261224ac';
+import { buildBoltOn } from './bolt-ons.js?v=20261224ac';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -101,28 +101,37 @@ const FINISHES = {
   inconel: [0xa8794a, 1, 0.3],
   titanium: [0x7f8fc4, 1, 0.28]
 };
-// Umbauten, die ein vorhandenes Teil nur einfärben: [Teile, Farbe, Metall, Rauheit]
-const TINTS = {
-  injectors: [/^fuel_rail/, 0xdc2626, 0.85, 0.22],
-  ignitionSystem: [/^ignition_coil_/, 0xef4444, 0.65, 0.28],
-  camshaft: [/^valve_cover/, 0xb91c1c, 0.62, 0.3]
-};
-// Teile, die bei „ohne Ladeluftkühler“ und „ohne Kat“ entfallen
-const HIDDEN = { intercooler: /^intercooler_/, downpipe: /^catalyst/ };
+// Teile, die bei „ohne Ladeluftkühler“, „ohne Kat“ und „Sternmotor ohne Lader“ entfallen
+const HIDDEN = { intercooler: /^intercooler_/, downpipe: /^catalyst/, superCharger: /^blower_impeller$/ };
 
 // Teile des Ventiltriebs im Zylinderkopf (bleiben bei jedem Umbau erhalten)
 const VALVETRAIN = /^(intake|exhaust)_(valve|valve_spring|spring_retainer|tappet|rocker|camshaft|cam_cap|cam_sprocket|cam_gear)(_\d+)*$/;
 
-// Werkstoff je Werkstatt-Option: Liste aus [Teile, Farbe, Metall, Rauheit]
-const PISTON = /^piston_\d+$/;
-const ROD = /^conrod_(cap_)?\d+$/;
+// Werkstoff je Werkstatt-Option: Liste aus [Teile, Farbe, Metall, Rauheit].
+// Die Muster decken auch Zweitakt (Kurbelgehäuse, Magnetrad), Wankel (Läufer, Gehäuse) und Sternmotor ab.
+const PISTON = /^(piston|rotor)(_\d+)*$/;
+const ROD = /^(conrod|conrod_cap|master_rod|link_rod)(_\d+)*$/;
 const SPRING = /valve_spring/;
 const RETAINER = /spring_retainer/;
-const PLATE = /^pressure_plate$/;
-const DISC = /^clutch_disc$/;
-const BLOCK = /^engine_block$/;
-const MANIFOLD = /^intake_manifold(_\d+)?$/;
+const FLY = /^(flywheel|magneto_rotor|propeller_hub)$/;
+const PLATE = /^(pressure_plate|clutch_basket|clutch_drum)$/;
+const DISC = /^(clutch_disc|clutch_plate(_\d+)?|clutch_shoes)$/;
+const BLOCK = /^(engine_block|crankcase|crankcase_left|crankcase_right|rotor_housing(_\d+)?|side_housing_[a-z]+(_\d+)?)$/;
+const MANIFOLD = /^(intake_manifold|intake_runner)(_\d+)?$/;
 const THROTTLE = /^throttle_body(_\d+)?$/;
+const OILPAN = /^(oil_pan|oil_pan_adapter)$/;
+const DOWNPIPE = /^downpipe(_\d+)?$/;
+const INJ = /^fuel_injector(_\d+)*$/;
+const RAIL = /^fuel_rail(_\d+)?$/;
+const COIL = /^(ignition_coil|ignition_coil_leading|ignition_coil_trailing|spark_plug_cap|magneto)(_\d+)*$/;
+const PLUG = /^(spark_plug|spark_plug_body|spark_plug_insulator|spark_plug_leading|spark_plug_trailing)(_\d+)*$/;
+const CAM = /^((intake|exhaust)_camshaft|camshaft|cam_ring_[a-z]+)(_\d+)*$/;
+const COVER = /^valve_cover(_\d+)?$/;
+const PETALS = /^reed_petals(_\d+)?$/;
+const CAGE = /^reed_cage(_\d+)?$/;
+const BARREL = /^cylinder(_\d+)?$/;
+const SIDE = /^side_housing_[a-z]+(_\d+)?$/;
+const APEX = /^(apex_seal|corner_seal|side_seal)(_\d+)*$/;
 const OPTION_TINTS = {
   pistonsRods: {
     pr_cast: [[PISTON, 0xbcc1c7, 0.6, 0.55]],
@@ -140,11 +149,11 @@ const OPTION_TINTS = {
     vs_pneumatic: [[SPRING, 0x434a54, 0.7, 0.4], [RETAINER, 0x8f8ba3, 0.95, 0.28]]
   },
   flywheel: {
-    fw_dual: [[/^flywheel$/, 0x5b6168, 0.8, 0.5]],
-    fw_stock: [[/^flywheel$/, 0x8a9098, 0.9, 0.35]],
-    fw_chromoly: [[/^flywheel$/, 0xb4bbc3, 1, 0.24]],
-    fw_light: [[/^flywheel$/, 0xc6ccd2, 1, 0.2]],
-    fw_ultralight: [[/^flywheel$/, 0xdde2e7, 0.9, 0.28]]
+    fw_dual: [[FLY, 0x5b6168, 0.8, 0.5]],
+    fw_stock: [[FLY, 0x8a9098, 0.9, 0.35]],
+    fw_chromoly: [[FLY, 0xb4bbc3, 1, 0.24]],
+    fw_light: [[FLY, 0xc6ccd2, 1, 0.2]],
+    fw_ultralight: [[FLY, 0xdde2e7, 0.9, 0.28]]
   },
   clutch: {
     cl_stock: [[PLATE, 0x2b2f35, 0.7, 0.45], [DISC, 0x8a6d3b, 0.6, 0.5]],
@@ -179,21 +188,86 @@ const OPTION_TINTS = {
     dual_plenum: [[THROTTLE, 0xe5e7eb, 0.95, 0.15]]
   },
   oilSystem: {
-    oil_stock: [[/^oil_pan$/, 0x2b2f35, 0.7, 0.45]],
-    oil_baffled: [[/^oil_pan$/, 0xc5cad1, 0.85, 0.35]],
-    oil_drysump: [[/^oil_pan$/, 0x15171a, 0.5, 0.5]]
+    oil_stock: [[OILPAN, 0x2b2f35, 0.7, 0.45]],
+    oil_baffled: [[OILPAN, 0xc5cad1, 0.85, 0.35]],
+    oil_drysump: [[OILPAN, 0x15171a, 0.5, 0.5]]
   },
   downpipe: {
-    dp_stock: [[/^downpipe(_\d+)?$/, 0x7d7f83, 0.8, 0.5]],
-    dp_300cell: [[/^downpipe(_\d+)?$/, 0xb9bfc6, 1, 0.25]],
-    dp_200cell: [[/^downpipe(_\d+)?$/, 0xc3c9cf, 1, 0.22]],
-    dp_100cell: [[/^downpipe(_\d+)?$/, 0xcfd4da, 1, 0.2]]
+    dp_stock: [[DOWNPIPE, 0x7d7f83, 0.8, 0.5]],
+    dp_300cell: [[DOWNPIPE, 0xb9bfc6, 1, 0.25]],
+    dp_200cell: [[DOWNPIPE, 0xc3c9cf, 1, 0.22]],
+    dp_100cell: [[DOWNPIPE, 0xcfd4da, 1, 0.2]]
+  },
+  // Einspritzdüsen mit den Kennfarben der Hersteller, ab 1200 cc mit rotem Motorsport-Verteiler
+  injectors: {
+    inj_120: [[INJ, 0x374151, 0.5, 0.45]],
+    inj_180: [[INJ, 0x0f766e, 0.5, 0.4]],
+    inj_240: [[INJ, 0x6b7280, 0.5, 0.45]],
+    inj_330: [[INJ, 0x4b5563, 0.5, 0.45]],
+    inj_550: [[INJ, 0x16a34a, 0.5, 0.4]],
+    inj_850: [[INJ, 0x2563eb, 0.55, 0.4]],
+    inj_1200: [[INJ, 0x111827, 0.5, 0.35], [RAIL, 0xdc2626, 0.85, 0.22]],
+    inj_1700: [[INJ, 0x7c3aed, 0.55, 0.35], [RAIL, 0xdc2626, 0.85, 0.22]],
+    inj_2600: [[INJ, 0xd97706, 0.7, 0.3], [RAIL, 0xdc2626, 0.85, 0.22]]
+  },
+  ignitionSystem: {
+    ign_stock: [[COIL, 0x1f2937, 0.4, 0.5]],
+    ign_dual_mag: [[COIL, 0xb45309, 0.75, 0.35], [PLUG, 0xd4d4d8, 0.9, 0.3]],
+    ign_iridium: [[PLUG, 0xc8a24a, 0.9, 0.25], [COIL, 0x27272a, 0.45, 0.45]],
+    ign_redtop: [[COIL, 0xdc2626, 0.6, 0.3]],
+    ign_cop: [[COIL, 0x2563eb, 0.85, 0.22]],
+    ign_cdi: [[COIL, 0xf97316, 0.6, 0.3]],
+    ign_magneto: [[COIL, 0xd4d4d8, 0.95, 0.2]]
+  },
+  // Nockenwellen nach Profil, scharfe Profile mit rotem Rennsport-Ventildeckel
+  camshaft: {
+    cam_stock: [[CAM, 0x8a9098, 0.85, 0.4]],
+    cam_street: [[CAM, 0x6b7280, 0.85, 0.35]],
+    cam_sport: [[CAM, 0x334155, 0.85, 0.3]],
+    cam_track: [[CAM, 0x1e3a8a, 0.85, 0.28], [COVER, 0xb91c1c, 0.62, 0.3]],
+    cam_race: [[CAM, 0x4c1d95, 0.85, 0.28], [COVER, 0xb91c1c, 0.62, 0.3]],
+    cam_drag: [[CAM, 0xb45309, 0.9, 0.25], [COVER, 0xb91c1c, 0.62, 0.3]]
+  },
+  twoStrokeReeds: {
+    reed_stock: [[PETALS, 0x9aa3ad, 0.9, 0.3]],
+    reed_carbon: [[PETALS, 0x15171a, 0.5, 0.25]],
+    reed_vforce: [[PETALS, 0xb45309, 0.4, 0.35], [CAGE, 0x111827, 0.6, 0.4]]
+  },
+  twoStrokePorting: {
+    port_stock: [[BARREL, 0xa9b0b8, 0.75, 0.5]],
+    port_enduro: [[BARREL, 0x9ca3af, 0.8, 0.42]],
+    port_sport: [[BARREL, 0xcfd4da, 0.85, 0.3]],
+    port_mx: [[BARREL, 0x2b2f35, 0.4, 0.5]],
+    port_gp: [[BARREL, 0xe5e7eb, 0.95, 0.15]]
+  },
+  rotaryPorting: {
+    rport_stock: [[SIDE, 0x8a9098, 0.75, 0.5]],
+    rport_street: [[SIDE, 0xb8bec5, 0.85, 0.35]],
+    rport_half_bridge: [[SIDE, 0xcfd4da, 0.9, 0.25]],
+    rport_full_bridge: [[SIDE, 0xdde2e7, 0.95, 0.18]],
+    rport_peripheral: [[SIDE, 0x9aa3ad, 0.85, 0.3]]
+  },
+  rotarySeals: {
+    apex_stock: [[APEX, 0x6b7280, 0.8, 0.4]],
+    apex_carbon: [[APEX, 0x15171a, 0.5, 0.3]],
+    apex_inconel: [[APEX, 0xd1d5db, 1, 0.2]],
+    apex_ceramic: [[APEX, 0xf5f5f4, 0.1, 0.3]]
   }
+};
+
+// Einfärbungen ohne passendes Teil im Modell werden als Anbauteil gebaut (Sternmotor ohne Kupplung,
+// Motoren ohne Downpipe bekommen ein Rohr mit Kat am Turbinenauslass)
+const TINT_FALLBACK = { clutch: 'clutchPack', downpipe: 'downpipeCat' };
+// Ersatzteile für Einfärbungen, wenn das übliche Teil fehlt (gleiche Farbe wie der erste Eintrag)
+const TINT_ALT = {
+  intakeManifold: /^supercharger_housing$/,
+  oilSystem: /^oil_pump$/,
+  ignitionSystem: PLUG,
+  downpipe: /^turbine_outlet_pipe(_\d+)?$/
 };
 
 // Liste der Einfärbungen für einen Slot und die gewählte Option
 function tintsFor(slot, option) {
-  if (slot in TINTS) return [TINTS[slot]];
   return (OPTION_TINTS[slot] && OPTION_TINTS[slot][option]) || [];
 }
 
@@ -313,19 +387,40 @@ export class EngineModel {
     for (const slot of plan.hide || []) this._take((partId) => HIDDEN[slot].test(partId));
     // Anbauteile vor dem Einfärben bauen: sie übernehmen die unveränderten Werkstoffe des Modells
     this.boltOnMissing = [];
-    for (const { slot, option } of plan.boltOns || []) {
-      const built = buildBoltOn(slot, option, this);
+    this.fallbackBuilt = new Set();
+    const baseCtx = { ...(plan.ctx || {}), units: units || {} };
+    for (const entry of plan.boltOns || []) {
+      const { slot, option } = entry;
+      const built = buildBoltOn(entry.builder || slot, option, this, { ...baseCtx, ...(entry.ctx || {}) });
       if (!built) {
-        this.boltOnMissing.push(slot);
+        this.boltOnMissing.push(...(entry.slots || [slot]));
         continue;
       }
-      if (built.hide) this._take((partId) => built.hide.test(partId));
+      if (built.hide) {
+        const match = typeof built.hide === 'function' ? built.hide : (partId) => built.hide.test(partId);
+        this._take(match);
+      }
       for (const o of built.meshes) this._add(o);
     }
     if (plan.finish) this._setFinish(/^exhaust_manifold(_\d+)?$/, ...FINISHES[plan.finish]);
     this.tintOptions = { ...(plan.tintOptions || {}) };
     for (const slot of plan.tints || []) {
-      for (const tint of tintsFor(slot, this.tintOptions[slot])) this._setFinish(...tint);
+      const tints = tintsFor(slot, this.tintOptions[slot]);
+      for (const tint of tints) this._setFinish(...tint);
+      // Fehlt das übliche Teil: gleiche Farbe auf das Ersatzteil (z. B. Kompressorunterteil statt Saugbrücke)
+      if (!this.tinted(slot) && TINT_ALT[slot] && tints.length && this.parts.some((p) => TINT_ALT[slot].test(p.obj.userData.partId))) {
+        const [, color, metal, rough] = tints[0];
+        this._setFinish(TINT_ALT[slot], color, metal, rough);
+        this.fallbackBuilt.add(slot);
+      }
+      // Kein passendes Teil im Modell: Ersatz-Anbauteil bauen
+      if (!this.tinted(slot) && TINT_FALLBACK[slot]) {
+        const built = buildBoltOn(TINT_FALLBACK[slot], this.tintOptions[slot], this, baseCtx);
+        if (built) {
+          for (const o of built.meshes) this._add(o);
+          this.fallbackBuilt.add(slot);
+        }
+      }
     }
     this.setTransparent(this.transparent);
     return this.added.map((p) => p.obj);
@@ -342,7 +437,11 @@ export class EngineModel {
     if (!this.stock) return;
     for (const { obj } of this.added) this.root.remove(obj);
     this.added = [];
-    for (const resource of this.scrap) resource.dispose();
+    for (const resource of this.scrap) {
+      // Schilder tragen eine eigene Canvas-Textur
+      if (resource.isMaterial && resource.map && resource.map.isCanvasTexture) resource.map.dispose();
+      resource.dispose();
+    }
     this.housingMats = this.housingMats.filter((m) => !this.scrap.has(m));
     this.hotMats = this.hotMats.filter((m) => !this.scrap.has(m));
     for (const map of [this.housing, this.hot]) for (const [key, m] of map) if (this.scrap.has(m)) map.delete(key);
@@ -435,8 +534,9 @@ export class EngineModel {
     }
   }
 
-  // Zeigt das Modell diesen Umbau durch Einfärben?
+  // Zeigt das Modell diesen Umbau durch Einfärben (oder ein Ersatz-Anbauteil)?
   tinted(slot) {
+    if (this.fallbackBuilt && this.fallbackBuilt.has(slot)) return true;
     const tints = tintsFor(slot, (this.tintOptions || {})[slot]);
     return tints.length > 0 && tints.some(([match]) => this.parts.some((p) => match.test(p.obj.userData.partId)));
   }

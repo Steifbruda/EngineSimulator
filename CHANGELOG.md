@@ -2,6 +2,19 @@
 
 ## Unveröffentlicht
 
+### 🧩 Jedes Werkstatt-Teil im 3D-Modell
+- **Keine „nicht dargestellt“-Hinweise mehr:** Alle Teile aller 63 Detailmodelle werden jetzt dreidimensional gezeigt – geprüft mit über 14.000 Umbau-Kombinationen (jede Option einzeln und mit nachgerüstetem Turbo).
+- **Zylinderkopf-Bauart:** OHV, SOHC 2V/3V, DOHC 4V/5V, Desmo und Freevalve bekommen eigene Ventildeckel auf der vermessenen Grundfläche, inklusive Spulenschächten, Nockenbuckeln, Typenschild; Freevalve mit Aktuator je Ventil ohne Nockenwellen, Sternmotoren mit Königswelle.
+- **Variable Ventilsteuerung:** Nockenwellenversteller mit Ölsteuerventil (Einlass-/Dual-VVT), VTEC-Schieberventil mit Öldruckschalter, Valvetronic-Stellmotor.
+- **Abgasanlage hinter dem Kat:** Mittelschalldämpfer (Serie, Sport, H-Pipe, X-Pipe, Ersatzrohr) und alle Endschalldämpfer (Touring, Twin-Loop, Sport, Klappe, Titan, Side-Pipes, TDI-Eule, 5"-Stacks, Hood-Exit, Akrapovič), bei V-Motoren zweiflutig.
+- **Antriebsstrang:** Getriebe je Bauart (H-Schaltung, Dogleg, sequenziell, F1-Paddle, DSG, Wandlerautomatik, LKW, CVT, Powerglide) mit Typenschild, Kardanwelle und Differential mit Übersetzungsschild, Drehmomentwandler statt Kupplung; Motorräder mit Ritzel, Kette und Schalthebel, Sternmotoren mit Untersetzungsschild.
+- **Kühlung:** Wasserkühler (Serie, Alu, Dual-Pass) mit Lüftern, Schläuchen, E-Wasserpumpe und Ausgleichsbehälter; Motorrad-Kühler; NACA-Haube und Leitbleche am Sternmotor.
+- **Aufladung ohne Umbausatz:** Turbolader-Nachrüstung an Zweitaktern, Motorrad und Sternmotoren mit den echten Lader-Einheiten, Ölleitung, Filter und Ladeluftrohr; Ladeluftkühler neu, vergrößert, als Wasser/Luft-Kühler mit Wärmetauscher, mit Wasser-Methanol-Einspritzung oder als direktes Ladeluftrohr ohne Kühler.
+- **Gemischaufbereitung:** Blow-Through-Vergaser mit Druckhaube unter Ladedruck, Vergaser ohne Umbausatz, Einspritzung statt Vergaser am Motorrad und Sternmotor, größere Motorrad-/Zweitaktvergaser, Einzeldrosseln an Wankel und Motorrad sowie Druckplenum für Turbo-ITB.
+- **Diesel:** CP3/CP4-Hochdruckpumpen, Dual-CP3, P7100-Reihenpumpe mit Einspritzleitungen, Bosio/Firad-Düsen und Tandempumpe.
+- **Zweitakt & Wankel:** Resonanzbirne (Form und Oberfläche) mit passendem Endschalldämpfer, Drehschieber-Einlass, Membranen und Porting; Peripheralport-Trichter, Bridgeport-Gehäuse und Apex-Dichtleisten.
+- **Weitere Fälle:** Downpipe mit Kat bzw. Testrohr am Turbinenauslass (W16, Triturbo-Diesel), Lachgasflasche bei Vergasermotoren, Ölkühler/Trockensumpf ohne Ölfilter/Ölwanne, Druckregler ohne Benzinverteiler, Rutschkupplung am Sternmotor, Einspritzdüsen- und Zündanlagen-Farben für alle Größen.
+
 ### 🧊 3D-Modelle für alle Motoren
 - **63 Detailmodelle, 17.120 Einzelteile:** Jedes Motorteil ist ein eigener, benannter Knoten mit Explosionsrichtung und Werkstatt-Kategorie. Geladen wird nur das Modell des gewählten Motors (0,2–1,6 MB).
 - **Bewegung aus der Simulation:** Kurbeltrieb, Ventiltrieb, Drosselklappen, Lader und Wankelläufer werden direkt aus dem Kurbelwinkel berechnet, inkl. Nebenpleuel beim Sternmotor.

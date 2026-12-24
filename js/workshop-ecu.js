@@ -282,12 +282,13 @@
           if (parsed.parts && typeof parsed.parts === 'object' && !Array.isArray(parsed.parts)) {
             const safeParts = {};
             const hasOwn = Object.prototype.hasOwnProperty;
-            const slotCatalog = EngineSim.PARTS_CATALOG || {};
+            const slotDefs = new Map();
+            for (const cat of EngineSim.PART_CATEGORIES || []) for (const s of cat.slots) slotDefs.set(s.slotId, s);
             for (const [slotId, optId] of Object.entries(parsed.parts)) {
               if (slotId === '__proto__' || slotId === 'constructor' || slotId === 'prototype') continue;
               if (!hasOwn.call(this.physics.parts, slotId) || typeof optId !== 'string') continue;
-              const slotDef = hasOwn.call(slotCatalog, slotId) ? slotCatalog[slotId] : null;
-              if (slotDef && Array.isArray(slotDef.options) && !slotDef.options.some((o) => o && o.id === optId)) continue;
+              const slotDef = slotDefs.get(slotId);
+              if (slotDef && !slotDef.options.some((o) => o && o.id === optId)) continue;
               safeParts[slotId] = optId;
             }
             Object.assign(this.physics.parts, safeParts);

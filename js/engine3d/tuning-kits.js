@@ -145,7 +145,9 @@ const CARBS = {
   carb_nikki4: ['carb-plenum', 'holley', 1],
   carb_weber48ida: ['carb-plenum', 'ida48-single', 1],
   carb_quad_itb: ['itb', null],
-  mfi_kugelfischer: ['itb', null]
+  mfi_kugelfischer: ['itb', null],
+  // Ohne Ladedruck ist der Blow-Through-Vergaser ein Holley-Vierfachvergaser auf der Brücke
+  carb_blowthrough: ['carb-plenum', 'holley', 1]
 };
 export const CARB_UNITS = Object.fromEntries(
   Object.values(CARBS).filter(([, unit]) => unit).map(([, unit]) => [unit, `units/${unit}`])
@@ -176,14 +178,8 @@ const HEADER_FINISH = {
 // Optionen, die das Modell nur sinngemäß zeigt (andere Laderzahl oder Bauart)
 const APPROXIMATE = ['triple_diesel_pro', 'g_lader', 'carb_nikki4', 'carb_single'];
 
-// Optionen, die ein vorhandenes Teil einfärben; Serienausführungen und milde Nockenwellen nicht
-const TINT_OPTIONS = {
-  injectors: /^(?!inj_(120|240|330)$)/,
-  ignitionSystem: /^(?!ign_stock$)/,
-  camshaft: /^cam_(track|race|drag)$/
-};
-
-// Umbauten, die ein vorhandenes Bauteil des Modells in Werkstoff und Farbe ändern (Farben in engine-models.js)
+// Umbauten, die ein vorhandenes Bauteil des Modells in Werkstoff und Farbe ändern (Farben in engine-models.js).
+// Jede Option der Liste wird dargestellt, auch die Serienausführung (Rückbau auf Serie).
 export const MATERIAL_OPTIONS = {
   pistonsRods: ['pr_cast', 'pr_hypereutectic', 'pr_forged', 'pr_billet', 'pr_titanium'],
   valvesprings: ['vs_stock', 'vs_sport', 'vs_heavy', 'vs_titanium', 'vs_pneumatic'],
@@ -193,31 +189,62 @@ export const MATERIAL_OPTIONS = {
   intakeManifold: ['stock', 'long_runner', 'disa_variable', 'ported_runners', 'alu_highflow', 'short_race_ram', 'dual_plenum_race', 'carbon_plenum'],
   throttleBody: ['stock', 'ported_oem', 'bored_15', 'dbw_82mm', 'dual_plenum'],
   oilSystem: ['oil_stock', 'oil_baffled', 'oil_drysump'],
-  downpipe: ['dp_stock', 'dp_300cell', 'dp_200cell', 'dp_100cell']
+  downpipe: ['dp_stock', 'dp_300cell', 'dp_200cell', 'dp_100cell'],
+  injectors: ['inj_120', 'inj_180', 'inj_240', 'inj_330', 'inj_550', 'inj_850', 'inj_1200', 'inj_1700', 'inj_2600'],
+  ignitionSystem: ['ign_stock', 'ign_dual_mag', 'ign_iridium', 'ign_redtop', 'ign_cop', 'ign_cdi', 'ign_magneto'],
+  camshaft: ['cam_stock', 'cam_street', 'cam_sport', 'cam_track', 'cam_race', 'cam_drag'],
+  twoStrokeReeds: ['reed_stock', 'reed_carbon', 'reed_vforce'],
+  twoStrokePorting: ['port_stock', 'port_enduro', 'port_sport', 'port_mx', 'port_gp'],
+  rotaryPorting: ['rport_stock', 'rport_street', 'rport_half_bridge', 'rport_full_bridge', 'rport_peripheral'],
+  rotarySeals: ['apex_stock', 'apex_carbon', 'apex_inconel', 'apex_ceramic']
 };
 
-// Anbauteile, die an den Bauteilen des Modells vermessen und neu gebaut werden (bolt-ons.js)
+// Anbauteile, die an den Bauteilen des Modells vermessen und neu gebaut werden (bolt-ons*.js)
 export const BOLT_ON_OPTIONS = {
-  wastegate: ['forged_diverter', 'open_bov', 'turbo_flutter', 'external_screamer', 'dual_external_wg'],
+  wastegate: ['internal_recirc', 'forged_diverter', 'open_bov', 'turbo_flutter', 'external_screamer', 'dual_external_wg'],
   nitrous: ['nos_50', 'nos_100', 'nos_175', 'nos_250'],
   oilSystem: ['oil_cooler', 'oil_drysump'],
   fuelRegulator: ['reg_40', 'reg_rising', 'reg_race_50'],
-  downpipe: ['dp_catless']
+  downpipe: ['dp_catless'],
+  headValvetrain: ['ohv_2v', 'sohc_2v', 'sohc_3v', 'dohc_4v', 'dohc_5v', 'desmo_4v', 'freevalve'],
+  vvlSystem: ['vvt_intake', 'vvt_dual', 'vtec_2stage', 'valvelift_full'],
+  coolingSystem: ['cool_stock', 'cool_alu', 'cool_ewp', 'cool_endurance'],
+  dieselPump: ['dpump_stock', 'dpump_cp3', 'dpump_bosio_r520', 'dpump_firad80', 'dpump_firad120', 'dpump_dual', 'dpump_p_pump'],
+  clutch: ['cl_converter'],
+  twoStrokeReeds: ['reed_rotary'],
+  twoStrokeCarb: ['2t_carb_12', '2t_carb_16', '2t_carb_19', '2t_carb_21', '2t_carb_24', '2t_carb_28', '2t_carb_30', '2t_carb_34', '2t_carb_38', '2t_carb_40'],
+  rotaryPorting: ['rport_peripheral']
+};
+// Anbauteil -> Bauvorschrift in bolt-ons*.js, wenn sie anders heißt als der Slot
+const BUILDER = { clutch: 'torqueConverter' };
+// Reihenfolge beim Einbau: Lader vor Ladeluftkühler vor Vergaser, Abgasanlage nach dem Kat-Ersatzrohr,
+// Wasserkühler nach Ladeluft- und Ölkühler, Getriebe hinter dem Wandler
+const ORDER = {
+  turboCharger: 0, intercooler: 1, carbSystem: 2, itbPlenum: 3, itbRetro: 3, airFilter: 3, wastegate: 4,
+  downpipe: 5, exhaustSystem: 6, twoStrokeExhaust: 6, coolingSystem: 7, torqueConverter: 8, drivetrain: 9
 };
 
 // Slots ohne sichtbares Bauteil (Tankpumpe sitzt im Tank, Verdichtung ändert nur Dichtungsdicke und Kolbenboden)
 const NO_GEOMETRY = ['fuelType', 'fuelPump', 'compression'];
+// Optionen, deren Aussehen das Serienmodell bereits zeigt (Nockenräder ohne Versteller)
+const AS_MODELED = { vvlSystem: ['vvl_none'] };
 const PLANNED = ['turboCharger', 'superCharger', 'intercooler', 'carbSystem', 'airFilter', 'header'];
+const VTG = ['vtg_turbo', 'gtb1756vk_tdi', 'gtb2260vk_tdi'];
+const unitName = (path) => path.replace(/^units\//, '');
 
 // Vergleicht die verbauten Teile mit dem Serienstand und legt fest, was am Modell zu tauschen ist.
 // kits: Umbausätze in Einbaureihenfolge, missing: geänderte Slots, die das Modell nicht zeigt,
 // approx: geänderte Slots, die es nur sinngemäß zeigt, tints: Slots, die ein vorhandenes Teil nur einfärben,
-// hide: Slots, deren Teil ersatzlos entfällt
+// hide: Slots, deren Teil ersatzlos entfällt, boltOns: neu gebaute Anbauteile, units: zusätzlich zu ladende Einheiten
 export function planTuning(id, parts, stock) {
-  const plan = { kits: [], carb: null, carbCount: 1, filter: null, finish: null, tints: [], tintOptions: {}, hide: [], boltOns: [], missing: [], approx: [] };
+  const plan = {
+    kits: [], carb: null, carbCount: 1, filter: null, finish: null, tints: [], tintOptions: {}, hide: [], boltOns: [],
+    missing: [], approx: [], units: [], ctx: { parts: { ...parts }, stock: { ...stock } }
+  };
   if (!Object.prototype.hasOwnProperty.call(TUNING_KITS, id)) return plan;
   const available = TUNING_KITS[id];
   const changed = (slot) => parts[slot] !== stock[slot];
+  const handled = new Set();
   const need = (slot, ok) => {
     if (!ok) plan.missing.push(slot);
     else if (APPROXIMATE.includes(parts[slot])) plan.approx.push(slot);
@@ -227,10 +254,22 @@ export function planTuning(id, parts, stock) {
     if (!plan.kits.includes(kit)) plan.kits.push(kit);
     return true;
   };
+  const addBoltOn = (slot, option, extra = {}) => {
+    const builder = extra.builder || BUILDER[slot] || slot;
+    plan.boltOns.push({ slot, option, builder, slots: extra.slots || [slot], ctx: extra.ctx || null, order: ORDER[builder] ?? 5 });
+    for (const s of extra.slots || [slot]) handled.add(s);
+  };
+  const addUnit = (name) => {
+    if (name && !plan.units.includes(name)) plan.units.push(name);
+  };
 
   const turbo = parts.turboCharger !== 'tc_none';
   const blower = parts.superCharger !== 'sc_none';
   const stockItb = STOCK_ITB.includes(id);
+  const radial = id.startsWith('radial');
+  const diesel = parts.fuelType === 'diesel_std';
+  let procTurbo = false;
+  const filterUnit = () => unitName(FILTER_UNITS[parts.airFilter] || FILTER_UNITS.open_cone);
 
   if (changed('turboCharger') || changed('superCharger')) {
     let kit = 'na';
@@ -238,23 +277,60 @@ export function planTuning(id, parts, stock) {
     else if (turbo) kit = TURBO_KIT[parts.turboCharger];
     else if (blower) kit = CENTRIFUGAL.includes(parts.superCharger) ? 'sc-centri' : 'sc-screw';
     const single = ['turbo-s', 'turbo-l'].includes(TURBO_KIT[parts.turboCharger]);
-    const reduced = kit === 'turbo-quad' && !available.includes(kit) && available.includes('turbo-twin');
-    const ok = useKit(reduced ? 'turbo-twin' : kit);
-    for (const slot of ['turboCharger', 'superCharger']) if (changed(slot)) need(slot, ok);
-    if (ok && (reduced || (kit === 'twincharged' && !single))) plan.approx.push('turboCharger');
+    // Fehlt der Satz mit mehr Ladern, zeigt der nächstkleinere Satz die Anlage sinngemäß
+    let reduced = null;
+    if (kit === 'turbo-quad' && !available.includes(kit) && available.includes('turbo-twin')) reduced = 'turbo-twin';
+    else if (kit === 'turbo-twin' && !available.includes(kit)) reduced = ['turbo-l', 'turbo-s'].find((k) => available.includes(k)) || null;
+    const ok = Boolean(kit) && useKit(reduced || kit);
+    if (ok) {
+      for (const slot of ['turboCharger', 'superCharger']) if (changed(slot)) need(slot, true);
+      if (reduced || (kit === 'twincharged' && !single)) plan.approx.push('turboCharger');
+    } else if (turbo && changed('turboCharger') && (!blower || !changed('superCharger'))) {
+      // Kein Umbausatz (Zweitakt, Motorrad, Sternmotor): Lader-Einheit an den Auspuff setzen
+      procTurbo = true;
+      const unit = diesel || VTG.includes(parts.turboCharger) ? 'turbo-vtg' : 'turbo';
+      addUnit(unit);
+      addUnit(filterUnit());
+      addBoltOn('turboCharger', parts.turboCharger, { ctx: { turboUnit: unit, filterUnit: filterUnit() } });
+      if (changed('airFilter')) handled.add('airFilter');
+      if (['twin_turbo', 'seq_twin', 'compound_diesel', 'triple_diesel_pro', 'quad_turbo'].includes(parts.turboCharger)) plan.approx.push('turboCharger');
+    } else if (changed('superCharger') && !blower && stock.superCharger !== 'sc_none' && !(turbo && changed('turboCharger'))) {
+      // Sternmotor ohne Lader: das Laufrad entfällt, das Gehäuse bleibt als Gemischverteiler
+      plan.hide.push('superCharger');
+      plan.approx.push('superCharger');
+      handled.add('superCharger');
+    } else {
+      for (const slot of ['turboCharger', 'superCharger']) if (changed(slot)) need(slot, false);
+    }
+    if (changed('superCharger') && procTurbo && !blower && stock.superCharger !== 'sc_none') {
+      plan.hide.push('superCharger');
+      plan.approx.push('superCharger');
+      handled.add('superCharger');
+    }
   }
   const boosted = turbo || blower;
-  // Turbosätze bringen einen Straßen-Ladeluftkühler mit, Sauger- und Kompressorsätze haben keinen
+  const turboShown =
+    turbo &&
+    (procTurbo ||
+      plan.kits.some((k) => k.startsWith('turbo') || k === 'twincharged') ||
+      (!changed('turboCharger') && !changed('superCharger') && stock.turboCharger !== 'tc_none'));
+
+  // Ladeluftkühler: Turbosätze bringen einen Straßen-Frontkühler mit, Sauger-, Kompressor- und Nachrüstsätze keinen
   const kitCooler = plan.kits.some((k) => k.startsWith('turbo') || k === 'twincharged');
-  const showsCooler = kitCooler || (!plan.kits.length && stock.intercooler !== 'none');
+  const showsCooler = kitCooler || (!plan.kits.length && !procTurbo && stock.intercooler !== 'none');
+  const shownType = kitCooler ? 'fmic_street' : stock.intercooler;
   const wantsCooler = parts.intercooler !== 'none' && (boosted || changed('intercooler'));
   if (showsCooler && !wantsCooler) {
-    plan.hide.push('intercooler');
-    plan.approx.push('intercooler');
-  } else if (showsCooler !== wantsCooler) plan.missing.push('intercooler');
-  else if (wantsCooler && changed('intercooler') && !(kitCooler && parts.intercooler === 'fmic_street')) plan.approx.push('intercooler');
+    if (boosted) addBoltOn('intercooler', 'none', { ctx: { boosted } });
+    else {
+      plan.hide.push('intercooler');
+      handled.add('intercooler');
+    }
+  } else if (wantsCooler && (!showsCooler || parts.intercooler !== shownType)) {
+    addBoltOn('intercooler', parts.intercooler, { ctx: { boosted, shown: showsCooler } });
+  } else handled.add('intercooler');
 
-  let openStacks = id.startsWith('radial'); // Ansaugung ohne Platz für einen Luftfilter
+  let openStacks = radial; // Ansaugung ohne Platz für einen Luftfilter
   let itb = false;
   if (changed('carbSystem')) {
     const [kit, unit, count] = CARBS[parts.carbSystem] || [];
@@ -264,65 +340,113 @@ export function planTuning(id, parts, stock) {
       plan.carb = unit;
       plan.carbCount = count || 1;
     }
-    if (ok) openStacks = true;
-    itb = ok && kit === 'itb';
-    need('carbSystem', ok);
+    if (ok) {
+      openStacks = true;
+      itb = kit === 'itb';
+      need('carbSystem', true);
+    } else {
+      // Ohne Umbausatz bzw. unter Ladedruck: Vergaser an der Drosselklappe (Blow-Through) oder am eigenen Vergaserplatz
+      addBoltOn('carbSystem', parts.carbSystem, { ctx: { boosted, stockCarb: stock.carbSystem } });
+      if (parts.carbSystem !== 'efi') openStacks = !boosted;
+    }
   }
 
-  if (changed('airFilter')) {
-    if (parts.airFilter === 'itb') need('airFilter', !boosted && (itb || (!openStacks && (stockItb || useKit('itb')))));
-    else {
+  if (changed('airFilter') && !handled.has('airFilter')) {
+    if (parts.airFilter === 'itb') {
+      if (boosted) {
+        // Unter Ladedruck sitzen die Trichter in einem Druckplenum; ohne Umbausatz werden die Drosseln nachgebaut
+        if (!stockItb) useKit('itb');
+        addBoltOn('airFilter', 'itb', { builder: 'itbPlenum' });
+      } else if (itb || (!openStacks && (stockItb || useKit('itb')))) need('airFilter', true);
+      // Vergaser mit offenen Trichtern entsprechen schon Einzeldrosseln
+      else if (openStacks && !radial) handled.add('airFilter');
+      else addBoltOn('airFilter', 'itb', { builder: 'itbRetro' });
+    } else {
       const ok = !openStacks && parts.airFilter in FILTER_UNITS && (boosted || !stockItb || useKit('plenum'));
-      if (ok) plan.filter = parts.airFilter;
-      need('airFilter', ok);
+      if (ok) {
+        plan.filter = parts.airFilter;
+        need('airFilter', true);
+      } else if (radial && parts.airFilter in FILTER_UNITS) {
+        addUnit(unitName(FILTER_UNITS[parts.airFilter]));
+        addBoltOn('airFilter', parts.airFilter, { ctx: { filterUnit: unitName(FILTER_UNITS[parts.airFilter]) } });
+      } else need('airFilter', false);
     }
   }
 
   if (changed('header')) {
-    const finish = id.startsWith('radial') ? null : HEADER_FINISH[parts.header];
+    const finish = radial ? null : HEADER_FINISH[parts.header];
     if (!turbo && LONG_HEADERS.includes(parts.header)) useKit('header-long');
-    if (finish) plan.finish = finish;
-    need('header', Boolean(finish));
+    if (finish) {
+      plan.finish = finish;
+      need('header', true);
+    } else if (radial && parts.header === 'hdr_stubs') addBoltOn('header', parts.header);
+    else if (radial && parts.header === 'hdr_collector') handled.add('header');
+    else need('header', false);
   }
-
-  // Ohne Kat: bolt-ons.js ersetzt Kat-Gehäuse und Monolith durch ein gerades Testrohr (BOLT_ON_OPTIONS.downpipe)
 
   // Am Vergaser sind Einspritzdüsen und Druckregler ohne Funktion
   const unused = parts.carbSystem === 'efi' ? [] : ['injectors', 'fuelRegulator'];
-  for (const slot of Object.keys(TINT_OPTIONS)) {
-    if (changed(slot) && !unused.includes(slot) && TINT_OPTIONS[slot].test(parts[slot])) plan.tints.push(slot);
-  }
 
   // Werkstoffänderung an vorhandenen Teilen
   for (const [slot, options] of Object.entries(MATERIAL_OPTIONS)) {
-    if (!changed(slot) || !options.includes(parts[slot])) continue;
+    if (!changed(slot) || !options.includes(parts[slot]) || unused.includes(slot)) continue;
     plan.tints.push(slot);
     plan.tintOptions[slot] = parts[slot];
+    handled.add(slot);
+  }
+
+  // Abgasanlage hinter dem Kat (Mittel- und Endschalldämpfer gemeinsam, damit die Rohre zusammenpassen)
+  const exhaustSlots = ['midpipe', 'muffler'].filter(changed);
+  if (exhaustSlots.length) {
+    // Motorräder (Klauengetriebe) haben keinen Mittelschalldämpfer: Endtopf direkt hinter dem Krümmer/Kat
+    const moto = ['moto_5', 'moto_6'].includes(parts.transmission);
+    addBoltOn('exhaust', { midpipe: parts.midpipe, muffler: parts.muffler, moto }, { builder: 'exhaustSystem', slots: exhaustSlots });
+  }
+  const twoStrokeSlots = ['twoStrokePipe', 'twoStrokeSilencer'].filter(changed);
+  if (twoStrokeSlots.length) {
+    addBoltOn('twoStrokeExhaust', {
+      pipe: parts.twoStrokePipe,
+      silencer: parts.twoStrokeSilencer,
+      pipeChanged: changed('twoStrokePipe'),
+      silChanged: changed('twoStrokeSilencer'),
+      stockPipe: stock.twoStrokePipe,
+      stockSilencer: stock.twoStrokeSilencer
+    }, { builder: 'twoStrokeExhaust', slots: twoStrokeSlots });
+  }
+  // Getriebe und Achsübersetzung: das Differential braucht ein Getriebe davor
+  const driveSlots = ['transmission', 'finalDrive'].filter(changed);
+  if (driveSlots.length) {
+    addBoltOn('drivetrain', { transmission: parts.transmission, finalDrive: parts.finalDrive, showDiff: changed('finalDrive') }, { builder: 'drivetrain', slots: driveSlots });
   }
 
   // Anbauteile; Wastegate und Schubumluft brauchen einen dargestellten Turbolader
-  const turboShown =
-    turbo &&
-    (plan.kits.some((k) => k.startsWith('turbo') || k === 'twincharged') ||
-      (!changed('turboCharger') && !changed('superCharger') && stock.turboCharger !== 'tc_none'));
-  const handled = new Set(plan.tints);
   for (const [slot, options] of Object.entries(BOLT_ON_OPTIONS)) {
     if (!changed(slot) || !options.includes(parts[slot])) continue;
-    handled.add(slot);
     // Druckregler am Vergaser ohne Funktion: weder bauen noch als fehlend melden
-    if (unused.includes(slot)) continue;
-    if (slot === 'wastegate' && !turboShown) {
-      plan.missing.push(slot);
+    if (unused.includes(slot)) {
+      handled.add(slot);
       continue;
     }
-    plan.boltOns.push({ slot, option: parts[slot] });
-    if (['forged_diverter', 'oil_drysump'].includes(parts[slot]) && !plan.approx.includes(slot) && !plan.tints.includes(slot)) plan.approx.push(slot);
+    if (slot === 'wastegate' && !turboShown) {
+      // Ohne Abgaslader hat ein Wastegate keine Funktion; am Kompressor bleibt nur das Schubumluftventil
+      const bov = ['internal_recirc', 'forged_diverter', 'open_bov', 'turbo_flutter'].includes(parts[slot]);
+      if (turbo) plan.missing.push(slot);
+      if (turbo || !blower || !bov) {
+        handled.add(slot);
+        continue;
+      }
+    }
+    const ctx = slot === 'twoStrokeCarb' ? { stockOption: stock.twoStrokeCarb } : null;
+    addBoltOn(slot, parts[slot], { ctx });
+    if (['forged_diverter', 'oil_drysump', 'rport_peripheral'].includes(parts[slot]) && !plan.approx.includes(slot) && !plan.tints.includes(slot)) plan.approx.push(slot);
   }
+  for (const [slot, options] of Object.entries(AS_MODELED)) if (changed(slot) && options.includes(parts[slot])) handled.add(slot);
 
   for (const slot of Object.keys(parts)) {
     if (handled.has(slot) || plan.missing.includes(slot) || plan.hide.includes(slot) || unused.includes(slot)) continue;
     if (!PLANNED.includes(slot) && !NO_GEOMETRY.includes(slot) && changed(slot)) plan.missing.push(slot);
   }
+  plan.boltOns.sort((a, b) => a.order - b.order);
   // Reihenfolge: erst die Grundanlage, dann der Krümmer, zuletzt die Vergaserbrücke
   const rank = (k) => (k === 'header-long' ? 1 : /^(carb|itb)/.test(k) ? 2 : 0);
   plan.kits.sort((a, b) => rank(a) - rank(b));
@@ -333,9 +457,9 @@ export function planTuning(id, parts, stock) {
 const FOCUS = {
   turboCharger: [/^turbine_housing/, /^exhaust_manifold/],
   superCharger: [/^supercharger_housing/, /^supercharger_/, /^intake_manifold/],
-  carbSystem: [/^carb_(body|main_body)/, /^velocity_stack/],
+  carbSystem: [/^carb_(body|main_body)/, /^carb_proc/, /^efi_throttle/, /^carburetor_body/, /^velocity_stack/],
   airFilter: [/^filter_/, /^velocity_stack/, /^air_filter/],
-  header: [/^exhaust_manifold/],
+  header: [/^exhaust_manifold/, /^exhaust_stubs/],
   intercooler: [/^intercooler/],
   wastegate: [/^wastegate_/, /^bov_/],
   nitrous: [/^nitrous_/],
@@ -345,10 +469,27 @@ const FOCUS = {
   pistonsRods: [/^piston_\d/],
   valvesprings: [/valve_spring/],
   flywheel: [/^flywheel$/],
-  clutch: [/^pressure_plate$/],
+  clutch: [/^torque_converter/, /^pressure_plate$/, /^clutch_pack/],
   blockMaterial: [/^engine_block$/],
   intakeManifold: [/^intake_manifold/],
-  throttleBody: [/^throttle_body/]
+  throttleBody: [/^throttle_body/],
+  headValvetrain: [/^head_cover/],
+  vvlSystem: [/^vvt_unit/],
+  camshaft: [/camshaft/, /^valve_cover/],
+  coolingSystem: [/^radiator/, /^cowling/],
+  midpipe: [/^exhaust_mid/],
+  muffler: [/^muffler/],
+  transmission: [/^gearbox/, /^reduction_gear/],
+  finalDrive: [/^differential/, /^reduction_gear/, /^gearbox/],
+  dieselPump: [/^injection_pump/],
+  twoStrokePipe: [/^expansion_chamber/],
+  twoStrokeSilencer: [/^silencer/],
+  twoStrokeCarb: [/^carb_body/],
+  twoStrokeReeds: [/^rotary_valve/, /^reed_petals/],
+  rotaryPorting: [/^peripheral_port/, /^side_housing/],
+  rotarySeals: [/^apex_seal/],
+  injectors: [/^fuel_injector/],
+  ignitionSystem: [/^ignition_coil/, /^spark_plug_cap/, /^magneto/]
 };
 
 export function focusPart(slots, partIds) {
@@ -375,6 +516,7 @@ export async function loadTuning(id, plan, load) {
     });
   }
   const units = {};
+  for (const name of plan.units || []) names.add(name);
   await Promise.all(
     [...names].map(async (name) => {
       units[name] = (await load(`${PARTS_BASE}units/${name}.glb`)).scene;

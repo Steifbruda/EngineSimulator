@@ -189,10 +189,11 @@ test('dispose gibt auch ausgebaute Serienteile und ersetzte Materialien frei', a
   }
 });
 
-test('Ladeluftkühler ist nach jedem Turboumbau vorhanden, nach Kompressorumbau nicht', async () => {
+test('Ladeluftkühler ist nach jedem Turboumbau vorhanden, nach Kompressorumbau nur wenn einer verbaut ist', async () => {
   for (const id of ['i4-sport', 'mitsubishi-4g63t', 'v8-40-biturbo', 'w16-80-quad']) {
     assert.ok(has((await build(id, { turboCharger: 'big_turbo', intercooler: 'fmic_street' })).model, /^intercooler/), id);
-    assert.ok(!has((await build(id, { turboCharger: 'tc_none', superCharger: 'supercharger' })).model, /^intercooler/), id);
+    assert.ok(!has((await build(id, { turboCharger: 'tc_none', superCharger: 'supercharger', intercooler: 'none' })).model, /^intercooler/), id);
+    assert.ok(has((await build(id, { turboCharger: 'tc_none', superCharger: 'supercharger', intercooler: 'fmic_race' })).model, /^intercooler/), id);
   }
 });
 

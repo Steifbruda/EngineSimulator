@@ -43,8 +43,9 @@ test('Turbolader und Kompressor zusammen ergeben den Twincharger-Satz', () => {
 
 test('automatisch verbauter Ladeluftkühler gilt als dargestellt, ein ausgebauter nicht', () => {
   assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'fmic_street' }).missing, []);
-  assert.deepEqual(plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'none' }).missing, ['intercooler']);
-  assert.deepEqual(plan('mitsubishi-4g63t', { intercooler: 'none' }).missing, ['intercooler']);
+  for (const p of [plan('i4-sport', { turboCharger: 'single_k04', intercooler: 'none' }), plan('mitsubishi-4g63t', { intercooler: 'none' })]) {
+    assert.deepEqual([p.missing, p.approx, p.hide], [[], ['intercooler'], ['intercooler']]);
+  }
 });
 
 test('Vergaser: Bauart bestimmt Brücke und Vergasermodell', () => {
@@ -140,7 +141,7 @@ test('nur sinngemäß dargestellte Umbauten werden eigens genannt', () => {
   assert.deepEqual(plan('i4-sport', { superCharger: 'g_lader' }).approx, ['superCharger']);
   assert.deepEqual(plan('i4-sport', { superCharger: 'lysholm_16' }).approx, []);
   // Twincharger-Satz hat nur einen Turbolader
-  assert.deepEqual(plan('v8-crossplane', { turboCharger: 'twin_turbo', superCharger: 'supercharger' }).approx, ['turboCharger']);
+  assert.deepEqual(plan('v8-crossplane', { turboCharger: 'twin_turbo', superCharger: 'supercharger', intercooler: 'fmic_street' }).approx, ['turboCharger']);
 });
 
 test('offene Einzeldrosseln ab Werk bleiben offen, ein zusätzlicher Filter wird gemeldet', () => {
@@ -153,7 +154,6 @@ test('offene Einzeldrosseln ab Werk bleiben offen, ein zusätzlicher Filter wird
 test('Ladeluftkühler: gemeldet wird, was das Modell nach dem Umbau wirklich zeigt', () => {
   const race = plan('mitsubishi-4g63t', { intercooler: 'fmic_race' });
   assert.deepEqual([race.missing, race.approx], [[], ['intercooler']]);
-  assert.deepEqual(plan('mitsubishi-4g63t', { intercooler: 'none' }).missing, ['intercooler']);
   assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none', superCharger: 'supercharger' }).missing, ['intercooler']);
   assert.deepEqual(plan('mitsubishi-4g63t', { turboCharger: 'tc_none' }).missing, []);
 });
@@ -180,4 +180,33 @@ test('Einspritzdüsen, Zündung und scharfe Nockenwelle werden eingefärbt statt
   assert.deepEqual(p.tints, ['injectors', 'ignitionSystem', 'camshaft']);
   assert.deepEqual(p.missing, []);
   assert.deepEqual(plan('i4-sport', { camshaft: 'cam_street' }).missing, ['camshaft']);
+});
+
+test('Abrüsten auf Serienteile färbt nichts ein', () => {
+  const p = plan('mitsubishi-4g63t', { ignitionSystem: 'ign_stock', injectors: 'inj_330' });
+  assert.deepEqual(p.tints, []);
+  assert.deepEqual(p.missing.sort(), ['ignitionSystem', 'injectors']);
+});
+
+test('mit Vergaser werden ungenutzte Einspritzteile nicht gemeldet', () => {
+  const p = plan('i4-sport', { carbSystem: 'carb_dcoe45', injectors: 'inj_1200', fuelRegulator: 'reg_40' });
+  assert.deepEqual([p.tints, p.missing], [[], []]);
+});
+
+test('Einzeldrosseln über Vergaser- und Filter-Slot zugleich gelten als dargestellt', () => {
+  for (const id of ['i4-sport', 'bmw-s54b32']) {
+    const stock = stockParts(id);
+    if (stock.airFilter === 'itb') stock.airFilter = 'stock';
+    assert.deepEqual(planTuning(id, { ...stock, carbSystem: 'carb_quad_itb', airFilter: 'itb' }, stock).missing, [], id);
+  }
+  assert.deepEqual(plan('i4-sport', { carbSystem: 'carb_dcoe45', airFilter: 'itb' }).missing, ['airFilter']);
+});
+
+test('nur die Ausführung ohne Kat lässt den Katalysator entfallen', () => {
+  // Ohne Kat baut bolt-ons.js ein Testrohr an Stelle von Kat-Gehäuse und Monolith
+  const catless = plan('mitsubishi-4g63t', { downpipe: 'dp_catless' });
+  assert.deepEqual([catless.boltOns, catless.missing], [[{ slot: 'downpipe', option: 'dp_catless' }], []]);
+  // Sport-Kats bleiben im Modell und ändern nur die Oberfläche
+  const sport = plan('mitsubishi-4g63t', { downpipe: 'dp_100cell' });
+  assert.deepEqual([sport.tints, sport.boltOns, sport.missing], [['downpipe'], [], []]);
 });

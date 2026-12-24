@@ -5,7 +5,7 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
 import { disposeObjectTree } from './materials.js?v=20261224h';
-import { buildBoltOn } from './bolt-ons.js?v=20261224s';
+import { buildBoltOn } from './bolt-ons.js?v=20261224x';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -107,6 +107,8 @@ const TINTS = {
   ignitionSystem: [/^ignition_coil_/, 0xef4444, 0.65, 0.28],
   camshaft: [/^valve_cover/, 0xb91c1c, 0.62, 0.3]
 };
+// Teile, die bei „ohne Ladeluftkühler“ und „ohne Kat“ entfallen
+const HIDDEN = { intercooler: /^intercooler_/, downpipe: /^catalyst/ };
 
 // Teile des Ventiltriebs im Zylinderkopf (bleiben bei jedem Umbau erhalten)
 const VALVETRAIN = /^(intake|exhaust)_(valve|valve_spring|spring_retainer|tappet|rocker|camshaft|cam_cap|cam_sprocket|cam_gear)(_\d+)*$/;
@@ -308,6 +310,7 @@ export class EngineModel {
       }
     }
     if (filter) this._replaceFilters(filter);
+    for (const slot of plan.hide || []) this._take((partId) => HIDDEN[slot].test(partId));
     // Anbauteile vor dem Einfärben bauen: sie übernehmen die unveränderten Werkstoffe des Modells
     this.boltOnMissing = [];
     for (const { slot, option } of plan.boltOns || []) {

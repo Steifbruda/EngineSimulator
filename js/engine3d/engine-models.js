@@ -94,8 +94,16 @@ export function loadGlb(path) {
   return loader.loadAsync(path);
 }
 
+const MODEL_FILE_ALIASES = {
+  'simson-s51-m541': '2t-50-moped',
+  'simson-schwalbe-kr51': '2t-50-moped',
+  'simson-bb130': '2t-250-single',
+  'trabant-601': '2t-500-twin'
+};
+
 export function loadEngineModel(id) {
-  return loadGlb(`${MODEL_BASE}${encodeURIComponent(id)}.glb`);
+  const fileId = MODEL_FILE_ALIASES[id] || id;
+  return loadGlb(`${MODEL_BASE}${encodeURIComponent(fileId)}.glb`);
 }
 
 // Krümmerausführungen aus der Werkstatt: [Farbe, Metall, Rauheit]

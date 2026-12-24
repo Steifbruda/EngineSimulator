@@ -6,6 +6,7 @@ import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
 import { disposeObjectTree } from './materials.js?v=20261224ac';
 import { buildBoltOn } from './bolt-ons.js?v=20261224ac';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261224ah';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -94,14 +95,20 @@ export function loadGlb(path) {
   return loader.loadAsync(path);
 }
 
+const SIMSON_PROCEDURAL_IDS = new Set([
+  'simson-s51-m541',
+  'simson-schwalbe-kr51',
+  'simson-bb130'
+]);
+
 const MODEL_FILE_ALIASES = {
-  'simson-s51-m541': '2t-50-moped',
-  'simson-schwalbe-kr51': '2t-50-moped',
-  'simson-bb130': '2t-250-single',
   'trabant-601': '2t-500-twin'
 };
 
 export function loadEngineModel(id) {
+  if (SIMSON_PROCEDURAL_IDS.has(id)) {
+    return Promise.resolve(buildSimsonEngineModel(id));
+  }
   const fileId = MODEL_FILE_ALIASES[id] || id;
   return loadGlb(`${MODEL_BASE}${encodeURIComponent(fileId)}.glb`);
 }

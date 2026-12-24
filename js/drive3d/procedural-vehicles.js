@@ -21,7 +21,7 @@ import {
   makeTextCanvasMat,
   makeCarWheel,
   makeSpokedWheel
-} from './vehicle-geo.js?v=20261224am';
+} from './vehicle-geo.js?v=20261224an';
 
 // ============================================================================
 // 1. SIMSON S51 B2-4 (Maßstabsgetreu: 1,89 m lang, Radstand 1,21 m, Sitzhöhe 0,80 m)
@@ -180,9 +180,11 @@ function buildSimsonS51() {
   addMesh(body, pipeGeo, chromeM, 0.06, 0.23, -0.17, 0, 0, 0.04);
   addTube(body, [[0.35, 0.375, -0.155], [0.42, 0.26, -0.17]], 0.006, chromeM);
 
-  // Scheinwerfertopf mit Chromring
+  // Scheinwerfertopf mit Chromring & Gabel-Haltestreben + Rücklichthalter hinten
   addMesh(body, new THREE.SphereGeometry(0.076, 22, 16), frameM, -0.455, 0.79, 0);
   addMesh(body, new THREE.TorusGeometry(0.074, 0.009, 10, 26).rotateY(Math.PI / 2), chromeM, -0.522, 0.79, 0);
+  for (const s of [-1, 1]) addTube(body, [[-0.415, 0.77, s * 0.074], [-0.455, 0.785, s * 0.068]], 0.006, frameM);
+  addMesh(body, new THREE.BoxGeometry(0.06, 0.09, 0.06), frameM, 0.81, 0.61, 0);
   root.add(body);
 
   const head = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.016, 22).rotateZ(Math.PI / 2), stdMat(0xffffff, 0.1, 0.1));
@@ -314,7 +316,10 @@ function buildSimsonSchwalbe() {
   ], { longSteps: 18 });
   addMesh(body, seatGeo, seatM);
   addTube(body, [[0.64, 0.71, -0.095], [0.87, 0.68, -0.085], [0.87, 0.68, 0.085], [0.64, 0.71, 0.095]], 0.008, chromeM);
-  addMesh(body, new THREE.BoxGeometry(0.008, 0.085, 0.135), plateM, 0.94, 0.44, 0, 0, 0, -0.2);
+  // Rücklichtgehäuse, Kennzeichen & Spritzschutz sauber hinten am Panzer
+  addMesh(body, new THREE.CylinderGeometry(0.052, 0.056, 0.04, 18).rotateZ(Math.PI / 2), aluM, 0.945, 0.54, 0);
+  addMesh(body, new THREE.BoxGeometry(0.008, 0.085, 0.135), plateM, 0.955, 0.43, 0, 0, 0, -0.15);
+  addMesh(body, new THREE.BoxGeometry(0.014, 0.12, 0.14), rubberM, 0.91, 0.34, 0, 0, 0, -0.25);
 
   // Lenkergriffe (Elfenbein), Ochsenaugen-Blinker & Spiegel
   addMesh(body, new THREE.CylinderGeometry(0.015, 0.015, 0.64, 14).rotateX(Math.PI / 2), creamM, -0.35, 0.9, 0);
@@ -418,10 +423,13 @@ function buildTrabant601() {
     }
     addMesh(body, fenderGeo, papyrusM);
   }
-  // Dunkle Motorraum-Wanne (Unterboden, Spritzwand & Frontmaske) – Motor sichtbar bei geöffneter Haube!
+  // Dunkle Motorraum-Wanne (Unterboden, Spritzwand & geschlossene Frontmaske) – Motor sichtbar bei geöffneter Haube!
   addMesh(body, new THREE.BoxGeometry(1.06, 0.04, 0.92), wellM, -1.2, 0.23, 0);
   addMesh(body, new THREE.BoxGeometry(0.06, 0.54, 0.94), wellM, -0.66, 0.52, 0);
-  addMesh(body, new THREE.BoxGeometry(0.08, 0.44, 0.92), papyrusM, -1.72, 0.48, 0);
+  addMesh(body, new THREE.BoxGeometry(0.09, 0.52, 1.38), papyrusM, -1.70, 0.52, 0); // Volle Frontmaske bis hinter die Lampen!
+  // Geschlossene Heckschürze & Kofferraum-Rückwand (keine Lücke unter der Stoßstange!)
+  addMesh(body, new THREE.BoxGeometry(0.08, 0.44, 1.34), papyrusM, 1.74, 0.51, 0);
+  addMesh(body, new THREE.BoxGeometry(0.03, 0.025, 0.14), chromeM, 1.795, 0.68, 0); // Kofferraumgriff
 
   // 2) MITTEL- & HECKKAROSSERIE (x = -0,68 .. +1,76) MIT ECHTEM HINTEREM RADHAUS-AUSSCHNITT!
   const midRearGeo = makeSymmetricLoft([
@@ -429,24 +437,23 @@ function buildTrabant601() {
     { x: 0.42, profile: [[0.23, 0], [0.25, 0.69], [0.53, 0.76], [0.76, 0.73], [0.82, 0.58], [0.82, 0]] },
     { x: 1.01, profile: [[0.24, 0], [0.26, 0.68], [0.53, 0.755], [0.76, 0.725], [0.81, 0.54], [0.80, 0]] },
     { x: 1.60, profile: [[0.27, 0], [0.29, 0.64], [0.53, 0.725], [0.75, 0.69], [0.78, 0.50], [0.75, 0]] },
-    { x: 1.77, profile: [[0.30, 0], [0.31, 0.56], [0.50, 0.66], [0.70, 0.63], [0.73, 0.46], [0.70, 0]] }
+    { x: 1.77, profile: [[0.30, 0], [0.31, 0.58], [0.51, 0.67], [0.71, 0.64], [0.74, 0.48], [0.71, 0]] }
   ], {
     longSteps: 36,
-    arches: [{ x: 1.01, y: 0.285, r: 0.345, zMin: 0.44 }]
+    arches: [{ x: 1.01, y: 0.285, r: 0.345, zMin: 0.48 }]
   });
   addMesh(body, midRearGeo, papyrusM);
 
-  // Innere dunkle Radhaus-Schalen (streng hinter dem Rad bei z=±0.49!) + erhabene Radlauf-Lippen
+  // Dezente Radlauf-Lippen + innenliegende Radhaus-Rückwände (von hinten unsichtbar!)
   for (const ax of [-1.01, 1.01]) {
     for (const s of [-1, 1]) {
-      addMesh(body, new THREE.CylinderGeometry(0.335, 0.335, 0.14, 24).rotateX(Math.PI / 2), wellM, ax, 0.285, s * 0.49);
       const arch = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.022, 10, 28, Math.PI), papyrusM);
       arch.position.set(ax, 0.285, s * 0.745);
       body.add(arch);
     }
   }
 
-  // Charakteristische Trabant-601-Heckflossen & bündig integrierte Front-Scheinwerferringe!
+  // Charakteristische Trabant-601-Heckflossen, Rückleuchtensockel & bündige Front-Scheinwerfertöpfe!
   for (const s of [-1, 1]) {
     const finGeo = makeSymmetricLoft([
       { x: 1.08, profile: [[0.75, 0], [0.78, 0.042], [0.81, 0.025], [0.815, 0]] },
@@ -454,19 +461,23 @@ function buildTrabant601() {
       { x: 1.76, profile: [[0.68, 0], [0.75, 0.055], [0.83, 0.035], [0.84, 0]] }
     ], { longSteps: 14 });
     addMesh(body, finGeo, papyrusM, 0, 0, s * 0.645);
+    // Verchromter Rückleuchten-Rahmen + oberer Blinker an den Heckflossen
+    addMesh(body, new THREE.BoxGeometry(0.05, 0.24, 0.088), chromeM, 1.78, 0.66, s * 0.645);
+    addMesh(body, new THREE.BoxGeometry(0.045, 0.06, 0.072), amberM, 1.795, 0.585, s * 0.645);
 
-    // Bündig in den Kotflügel integrierte Chrom-Lampenringe (kein Fernglas-Überstand!) + Blinker
-    addMesh(body, new THREE.TorusGeometry(0.105, 0.015, 10, 26).rotateY(Math.PI / 2), chromeM, -1.735, 0.635, s * 0.56);
-    addMesh(body, new THREE.BoxGeometry(0.04, 0.042, 0.105), amberM, -1.755, 0.475, s * 0.56);
+    // Geschlossener Lampentopf + Chrom-Lampenring + Blinker vorne
+    addMesh(body, new THREE.CylinderGeometry(0.112, 0.118, 0.12, 22).rotateZ(Math.PI / 2), papyrusM, -1.70, 0.635, s * 0.56);
+    addMesh(body, new THREE.TorusGeometry(0.105, 0.015, 10, 26).rotateY(Math.PI / 2), chromeM, -1.755, 0.635, s * 0.56);
+    addMesh(body, new THREE.BoxGeometry(0.04, 0.042, 0.105), amberM, -1.765, 0.475, s * 0.56);
   }
 
-  // 3) AUTHENTISCH HOHES TRABANT-GREENHOUSE (1,44 m Gesamthöhe, große luftige Fenster!)
+  // 3) AUTHENTISCH HOHES TRABANT-GREENHOUSE (Glas bleibt streng UNTER der blauen Dachschale!)
   const cabinGlassGeo = makeSymmetricLoft([
-    { x: -0.66, profile: [[0.82, 0], [0.83, 0.63], [0.88, 0.61], [0.90, 0]] },
-    { x: -0.42, profile: [[0.84, 0], [0.85, 0.64], [1.34, 0.545], [1.37, 0]] },
-    { x: 0.25, profile: [[0.84, 0], [0.85, 0.645], [1.38, 0.55], [1.41, 0]] },
-    { x: 0.86, profile: [[0.84, 0], [0.85, 0.63], [1.34, 0.54], [1.37, 0]] },
-    { x: 1.12, profile: [[0.81, 0], [0.82, 0.61], [0.88, 0.59], [0.90, 0]] }
+    { x: -0.65, profile: [[0.82, 0], [0.83, 0.625], [0.87, 0.605], [0.89, 0]] },
+    { x: -0.42, profile: [[0.84, 0], [0.85, 0.635], [1.31, 0.54], [1.325, 0]] },
+    { x: 0.25, profile: [[0.84, 0], [0.85, 0.64], [1.34, 0.545], [1.355, 0]] },
+    { x: 0.86, profile: [[0.84, 0], [0.85, 0.625], [1.305, 0.535], [1.32, 0]] },
+    { x: 1.11, profile: [[0.81, 0], [0.82, 0.605], [0.87, 0.585], [0.89, 0]] }
   ], { longSteps: 20 });
   addMesh(body, cabinGlassGeo, winM);
 
@@ -478,29 +489,29 @@ function buildTrabant601() {
   ], { longSteps: 20, thickness: 0.044 });
   addMesh(body, roofGeo, skyBlueM);
 
-  // Schlanke A-, B- und C-Säulen, Chrom-Regenrinne, Zierleisten, Türgriffe & Spiegel
+  // Schlanke A-, B- und C-Säulen, Chrom-Regenrinne, sauber anliegende Zierleisten, Türgriffe & Spiegel
   for (const s of [-1, 1]) {
     addTube(body, [[-0.65, 0.81, s * 0.645], [-0.42, 1.34, s * 0.555]], 0.026, papyrusM);
     addTube(body, [[0.22, 0.82, s * 0.655], [0.22, 1.37, s * 0.565]], 0.022, papyrusM);
     addTube(body, [[1.09, 0.80, s * 0.635], [0.86, 1.33, s * 0.55]], 0.044, papyrusM);
     addTube(body, [[-0.44, 1.33, s * 0.575], [0.22, 1.365, s * 0.59], [0.89, 1.32, s * 0.56]], 0.011, chromeM);
-    addTube(body, [[-1.62, 0.65, s * 0.745], [0.0, 0.66, s * 0.762], [1.62, 0.65, s * 0.725]], 0.012, chromeM);
+    addTube(body, [[-1.48, 0.65, s * 0.745], [0.0, 0.66, s * 0.76], [1.56, 0.65, s * 0.72]], 0.011, chromeM);
     addMesh(body, new THREE.BoxGeometry(0.11, 0.02, 0.028), chromeM, 0.14, 0.73, s * 0.75);
   }
   addTube(body, [[-0.55, 0.85, 0.68], [-0.52, 0.94, 0.78]], 0.008, chromeM);
   addMesh(body, new THREE.BoxGeometry(0.035, 0.075, 0.125), chromeM, -0.52, 0.96, 0.8);
-  for (const wz of [-0.22, 0.18]) addTube(body, [[-0.65, 0.84, wz], [-0.52, 1.09, wz + 0.18]], 0.007, darkM);
+  for (const wz of [-0.22, 0.18]) addTube(body, [[-0.64, 0.84, wz], [-0.52, 1.08, wz + 0.17]], 0.007, darkM);
 
-  // Innenraum: Sitze mit Kopfstützen, Armaturenbrett & korrekt geneigtes Lenkrad
+  // Innenraum: Sitze mit Kopfstützen, innenliegendes Armaturenbrett (hinter Scheibe!) & Lenkrad
   for (const sz of [-0.3, 0.3]) {
     addMesh(body, new THREE.BoxGeometry(0.42, 0.12, 0.44), interiorM, 0.02, 0.6, sz);
     addMesh(body, new THREE.BoxGeometry(0.14, 0.48, 0.42), interiorM, 0.2, 0.86, sz, 0, 0, -0.2);
     addMesh(body, new THREE.BoxGeometry(0.09, 0.14, 0.2), interiorM, 0.26, 1.14, sz);
   }
-  addMesh(body, new THREE.BoxGeometry(0.28, 0.2, 1.18), darkM, -0.54, 0.85, 0);
+  addMesh(body, new THREE.BoxGeometry(0.22, 0.12, 1.06), darkM, -0.44, 0.80, 0);
   const steer = new THREE.Group();
   steer.name = 'steering_wheel';
-  steer.position.set(-0.34, 0.96, 0.3);
+  steer.position.set(-0.32, 0.96, 0.3);
   addMesh(steer, new THREE.TorusGeometry(0.145, 0.015, 10, 24).rotateY(Math.PI / 2), darkM, 0, 0, 0, 0, 0, -0.38);
   addMesh(steer, new THREE.BoxGeometry(0.02, 0.025, 0.28), chromeM, 0, 0, 0, 0, 0, -0.38);
   root.add(steer);
@@ -516,8 +527,8 @@ function buildTrabant601() {
     addMesh(body, new THREE.BoxGeometry(0.11, 0.15, 0.055), darkM, -1.86, 0.35, s * 0.42);
     addMesh(body, new THREE.BoxGeometry(0.11, 0.15, 0.055), darkM, 1.87, 0.35, s * 0.42);
   }
-  addMesh(body, new THREE.BoxGeometry(0.015, 0.095, 0.42), plateM, -1.83, 0.35, 0);
-  addMesh(body, new THREE.BoxGeometry(0.015, 0.095, 0.42), plateM, 1.805, 0.56, 0);
+  addMesh(body, new THREE.BoxGeometry(0.015, 0.095, 0.42), plateM, -1.9, 0.33, 0); // Sauber VOR der Stoßstange lesbar!
+  addMesh(body, new THREE.BoxGeometry(0.015, 0.095, 0.42), plateM, 1.79, 0.55, 0); // Sauber AUF der Heckwand!
   addMesh(body, new THREE.CylinderGeometry(0.022, 0.022, 0.25, 14).rotateZ(Math.PI / 2), chromeM, 1.72, 0.22, -0.44);
   root.add(body);
 
@@ -781,14 +792,17 @@ function buildMonstertruck() {
   addMesh(body, new THREE.BoxGeometry(1.58, 0.08, 1.54), wellM, 1.44, 1.24, 0); // Tief liegende Ladefläche!
   addMesh(body, new THREE.BoxGeometry(0.1, 0.56, 1.88), paintM, 2.21, 1.45, 0); // Heckklappe
 
-  // 2) KABINE (schräge A-Säule, gewölbtes Dach, abgedunkelte Scheiben, Spiegel & Innenraum!)
+  // 2) KABINE (Glas bleibt streng UNTER der Dachschale, plus Heckstoßstange & Heckklappengriff!)
   const cabGlassGeo = makeSymmetricLoft([
-    { x: -0.96, profile: [[1.73, 0], [1.74, 0.87], [1.80, 0.84], [1.82, 0]] },
-    { x: -0.62, profile: [[1.74, 0], [1.75, 0.88], [2.25, 0.76], [2.30, 0]] },
-    { x: 0.42, profile: [[1.74, 0], [1.75, 0.88], [2.26, 0.76], [2.30, 0]] },
-    { x: 0.62, profile: [[1.73, 0], [1.74, 0.87], [2.20, 0.75], [2.24, 0]] }
+    { x: -0.95, profile: [[1.73, 0], [1.74, 0.865], [1.80, 0.835], [1.82, 0]] },
+    { x: -0.62, profile: [[1.74, 0], [1.75, 0.875], [2.21, 0.755], [2.23, 0]] },
+    { x: 0.42, profile: [[1.74, 0], [1.75, 0.875], [2.22, 0.755], [2.24, 0]] },
+    { x: 0.60, profile: [[1.73, 0], [1.74, 0.865], [2.18, 0.745], [2.20, 0]] }
   ], { longSteps: 16 });
   addMesh(body, cabGlassGeo, winM);
+  // Chrom-Heckstoßstange & Heckklappengriff für saubere Heckansicht!
+  addTube(body, [[2.31, 1.15, -0.94], [2.31, 1.15, 0.94]], 0.048, chromeM);
+  addMesh(body, new THREE.BoxGeometry(0.04, 0.05, 0.26), chromeM, 2.27, 1.66, 0);
 
   const cabRoof = makeNormalShell([
     { x: -0.66, pts: [[2.31, 0], [2.30, 0.4], [2.26, 0.72], [2.22, 0.79]] },
@@ -805,6 +819,7 @@ function buildMonstertruck() {
     addMesh(body, new THREE.BoxGeometry(0.14, 0.032, 0.04), chromeM, 0.22, 1.62, s * 0.97);
   }
   addMesh(body, new THREE.BoxGeometry(0.12, 0.56, 1.64), paintM, 0.58, 2.0, 0);
+  addMesh(body, new THREE.BoxGeometry(0.03, 0.34, 1.16), stdMat(0x111827, 0.08, 0.35), 0.635, 2.04, 0); // Kabinen-Heckscheibe
 
   // Kühlergrill + Rammschutz + Kennzeichen + Überrollbügel + 4 KC-Scheinwerfer + Dual Stacks
   addMesh(body, new THREE.BoxGeometry(0.08, 0.42, 1.72), chromeM, -2.23, 1.44, 0);

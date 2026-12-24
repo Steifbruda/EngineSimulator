@@ -139,6 +139,7 @@ export function makeSymmetricLoft(stations, { longSteps = 36, closedCaps = true,
   }
 
   if (closedCaps) {
+    // Front cap (s = 0, nach -X außen!)
     const cFront = new THREE.Vector3();
     for (const p of sampled[0]) cFront.add(p);
     cFront.divideScalar(ringLen);
@@ -146,9 +147,10 @@ export function makeSymmetricLoft(stations, { longSteps = 36, closedCaps = true,
     positions.push(cFront.x, cFront.y, cFront.z);
     for (let j = 0; j < ringLen; j++) {
       const jn = (j + 1) % ringLen;
-      indices.push(cfIdx, jn, j);
+      indices.push(cfIdx, j, jn);
     }
 
+    // Rear cap (s = longSteps, nach +X außen!)
     const cRear = new THREE.Vector3();
     for (const p of sampled[longSteps]) cRear.add(p);
     cRear.divideScalar(ringLen);
@@ -157,7 +159,7 @@ export function makeSymmetricLoft(stations, { longSteps = 36, closedCaps = true,
     const base = longSteps * ringLen;
     for (let j = 0; j < ringLen; j++) {
       const jn = (j + 1) % ringLen;
-      indices.push(crIdx, base + j, base + jn);
+      indices.push(crIdx, base + jn, base + j);
     }
   }
 
@@ -223,8 +225,8 @@ export function makeSideFender(x0, x1, {
       indices.push(r0 + j, r1 + j, r0 + jn, r1 + j, r1 + jn, r0 + jn);
     }
   }
-  // Kappen vorne & hinten
-  for (const [s, flip] of [[0, true], [stepsX, false]]) {
+  // Kappen vorne (s=0 -> -X außen) & hinten (s=stepsX -> +X außen)
+  for (const [s, isFront] of [[0, true], [stepsX, false]]) {
     const c = new THREE.Vector3();
     for (const p of rings[s]) c.add(p);
     c.divideScalar(ringLen);
@@ -233,8 +235,8 @@ export function makeSideFender(x0, x1, {
     const base = s * ringLen;
     for (let j = 0; j < ringLen; j++) {
       const jn = (j + 1) % ringLen;
-      if (flip) indices.push(ci, base + jn, base + j);
-      else indices.push(ci, base + j, base + jn);
+      if (isFront) indices.push(ci, base + j, base + jn);
+      else indices.push(ci, base + jn, base + j);
     }
   }
   const geo = new THREE.BufferGeometry();

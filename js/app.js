@@ -184,9 +184,12 @@
     const d3 = (id) => document.getElementById(id);
     const drive3dCanvas = d3('drive3dCanvas');
     const d3CamBtns = d3('d3CamBtns');
+    const selD3Vehicle = d3('selD3Vehicle');
     const btnD3Hood = d3('btnD3Hood');
     const btnD3Auto = d3('btnD3Auto');
     const d3HoodLabels = { closed: 'Haube: zu', open: 'Haube: offen', clear: 'Haube: Glas' };
+    let selectedDrive3DVehicle = localStorage.getItem('res_d3_vehicle') || 'auto';
+    let vehicleSelectPopulated = false;
 
     const renderDrive3DTelemetry = (tel) => {
       const time = (t) => (t === null ? '—' : `${t.toFixed(2)} s`);
@@ -218,15 +221,38 @@
       if (drive3DView) drive3DView.setCameraMode(mode);
     };
     const setDrive3DHood = (mode) => {
+      if (drive3DView && drive3DView.car && !drive3DView.car.hasHood) {
+        btnD3Hood.disabled = true;
+        btnD3Hood.textContent = 'Haube: —';
+        return;
+      }
+      btnD3Hood.disabled = false;
       btnD3Hood.textContent = d3HoodLabels[mode];
       if (drive3DView) drive3DView.setHood(mode);
+    };
+    const syncDrive3DVehicleUI = (_spec, car) => {
+      const hasHood = !car || car.hasHood;
+      btnD3Hood.disabled = !hasHood;
+      btnD3Hood.textContent = hasHood ? (d3HoodLabels[drive3DView ? drive3DView.hood : 'closed'] || d3HoodLabels.closed) : 'Haube: —';
+    };
+    const populateVehicleSelect = (vehicles) => {
+      if (vehicleSelectPopulated || !selD3Vehicle) return;
+      vehicleSelectPopulated = true;
+      for (const v of vehicles) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = `${v.isBike ? '🏍️' : '🚘'} ${v.name}`;
+        selD3Vehicle.appendChild(opt);
+      }
+      selD3Vehicle.value = vehicles.some((v) => v.id === selectedDrive3DVehicle) ? selectedDrive3DVehicle : 'auto';
     };
     const next = (list, value) => list[(list.indexOf(value) + 1) % list.length];
     const drive3DAction = (name) => {
       if (!drive3DView) return;
       if (name === 'camera') setDrive3DCamera(next(drive3DModule.CAMERAS, drive3DView.cameraMode));
-      else if (name === 'hood') setDrive3DHood(next(drive3DModule.HOODS, drive3DView.hood));
-      else if (name === 'reset') drive3DView.resetRun(physics);
+      else if (name === 'hood') {
+        if (!drive3DView.car || drive3DView.car.hasHood) setDrive3DHood(next(drive3DModule.HOODS, drive3DView.hood));
+      } else if (name === 'reset') drive3DView.resetRun(physics);
       else if (name === 'auto') {
         physics.autoShift = !physics.autoShift;
         syncTransmissionUI();
@@ -242,13 +268,17 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224x');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224y');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
+        populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
           onTelemetry: renderDrive3DTelemetry,
           onStatus: setDrive3DStatus,
           onAction: drive3DAction,
-          shortcutsEnabled: () => shortcutsEnabled
+          onVehicleChange: syncDrive3DVehicleUI,
+          shortcutsEnabled: () => shortcutsEnabled,
+          vehicleId: selectedDrive3DVehicle,
+          preset: physics.preset
         });
         drive3DView.resetRun(physics); // jede Fahrt beginnt stehend an der Startlinie
         setDrive3DCamera('chase');
@@ -270,6 +300,14 @@
       const btn = e.target.closest('[data-cam]');
       if (btn) setDrive3DCamera(btn.dataset.cam);
     });
+    if (selD3Vehicle) {
+      selD3Vehicle.addEventListener('change', () => {
+        selectedDrive3DVehicle = selD3Vehicle.value || 'auto';
+        localStorage.setItem('res_d3_vehicle', selectedDrive3DVehicle);
+        if (drive3DView) drive3DView.setVehicle(selectedDrive3DVehicle, physics.preset);
+        selD3Vehicle.blur();
+      });
+    }
     btnD3Hood.addEventListener('click', () => drive3DAction('hood'));
     btnD3Auto.addEventListener('click', () => drive3DAction('auto'));
     d3('btnD3Reset').addEventListener('click', () => drive3DAction('reset'));

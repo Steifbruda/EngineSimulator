@@ -15,6 +15,8 @@
 
 ### 🏁 3D-Testfahrt mit Detailfahrzeug (#46)
 - **Sportcoupé aus 186 benannten Einzelteilen** (`assets/models/car.glb`, 0,8 MB): Karosserie, Verglasung, Leuchten, Innenraum, Fahrwerk, Bremsen und Abgasanlage. Räder drehen und lenken, Lenkrad, Schalthebel und Pedale bewegen sich, Bremslichter und glühende Scheiben folgen der Simulation.
+- **11 zusätzliche Fahrzeugmodelle** (`assets/models/vehicles/`: Kompaktsport, Sportwagen, Supersportwagen, Muscle Car, Sport-Coupé, Sportlimousine, Klassiker GT, Performance-SUV, Heavy-Duty Pickup, Schwerlast-LKW und Superbike / Motorrad) mit automatischer Zuordnung zum aktiven Motor-Preset sowie manueller Auswahl im HUD; das bisherige Simulator-Coupé (`car.glb`) bleibt wählbar und dient als Fallback.
+- **16 Rennstrecken-3D-Assets** (`assets/models/track/`: Startbrücke, Startampel, Boxengaragen, Kontrollturm, Tribünen, Beton- und Kunststoffbarrieren, Reifenstapel, Leitkegel, Flutlichtmasten, Werbebanner, Fahnen, Streckenposten, Bäume und Büsche) über `InstancedMesh` asynchron nachgeladen.
 - **Der Motor der Werkstatt sitzt im Motorraum**, inklusive Umbauteilen. Haube schließen, öffnen oder durchsichtig schalten.
 - **Fahrdynamik:** Querkräfte und Schräglauf je Achse, Handbremse, Nicken und Wanken, Schlupfanzeige, unterschiedliche Haftung auf Asphalt, Randstein und Wiese.
 - **Geschlossene Strecke** mit ¼-Meile, Kurven, Randsteinen, Leitplanken und Pylonen.

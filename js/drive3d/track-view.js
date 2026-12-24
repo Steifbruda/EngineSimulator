@@ -1,6 +1,9 @@
-// Sichtbare Teststrecke zur Mittellinie aus track.js
+// Sichtbare Teststrecke zur Mittellinie aus track.js + nachgeladene 3D-Rennstrecken-Assets
 import * as THREE from '../vendor/three/three.module.min.js';
-import { QUARTER_MILE_M } from './track.js';
+import { loadGlb } from '../engine3d/engine-models.js?v=20261224y';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224y';
+import { QUARTER_MILE_M } from './track.js?v=20261224y';
+import { TRACK_PROPS, buildInstancedPropGroup, buildTrackLayout } from './track-props.js?v=20261224y';
 
 function canvasTexture(width, height, draw) {
   const c = document.createElement('canvas');
@@ -60,9 +63,14 @@ const sign = (text, color) => canvasTexture(1024, 128, (ctx, w, h) => {
 });
 
 export class TrackView {
-  constructor(track) {
+  constructor(track, { loadProps = true } = {}) {
     this.track = track;
+    this.disposed = false;
     this.group = new THREE.Group();
+    this.propsGroup = new THREE.Group();
+    this.proceduralArches = new THREE.Group();
+    this.proceduralCones = new THREE.Group();
+    this.proceduralTrees = new THREE.Group();
     this._ground();
     this._road();
     this._barriers();
@@ -70,6 +78,8 @@ export class TrackView {
     this._cones();
     this._trees();
     this._sky();
+    this.group.add(this.proceduralArches, this.proceduralCones, this.proceduralTrees, this.propsGroup);
+    if (loadProps) this._loadProps();
   }
 
   // Band entlang der Strecke zwischen zwei Querabständen
@@ -185,7 +195,7 @@ export class TrackView {
       g.traverse((o) => { o.castShadow = true; });
       g.position.set(p.x, 0, p.z);
       g.rotation.y = p.heading;
-      this.group.add(g);
+      (arch ? this.proceduralArches : this.group).add(g);
       line(s, arch ? 0.5 : 0.18, 0xf1f5f9);
     }
   }
@@ -207,7 +217,7 @@ export class TrackView {
     ]) {
       const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }), spots.length);
       spots.forEach(([x, z], i) => mesh.setMatrixAt(i, m.makeTranslation(x, y, z)));
-      this.group.add(mesh);
+      this.proceduralCones.add(mesh);
     }
   }
 
@@ -230,7 +240,7 @@ export class TrackView {
     const add = (geo, color, y) => {
       const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true }), spots.length);
       spots.forEach(([x, z, s], i) => mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x, y * s, z)));
-      this.group.add(mesh);
+      this.proceduralTrees.add(mesh);
     };
     add(new THREE.CylinderGeometry(0.16, 0.26, 2.4, 6), 0x4b3a2a, 1.2);
     add(new THREE.ConeGeometry(2.1, 4.6, 8), 0x2f5130, 4.1);
@@ -267,5 +277,37 @@ export class TrackView {
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 24), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, depthWrite: false }));
     this.group.add(this.sky);
+  }
+
+  _loadProps() {
+    const layout = buildTrackLayout(this.track, this.bounds);
+    const foliage = new Set(['baum_01', 'baum_02', 'busch_01']);
+    const castShadows = new Set(['startbruecke', 'startampel', 'boxengarage', 'kontrollturm', 'tribuene', 'flutlicht']);
+    for (const prop of TRACK_PROPS) {
+      const matrices = layout[prop.id];
+      if (!matrices || matrices.length === 0) continue;
+      loadGlb(prop.file).then((gltf) => {
+        if (this.disposed) {
+          disposeObjectTree(gltf.scene);
+          return;
+        }
+        const instGroup = buildInstancedPropGroup(gltf.scene, matrices, {
+          castShadow: castShadows.has(prop.id),
+          receiveShadow: true,
+          alphaTest: foliage.has(prop.id) ? 0.45 : 0
+        });
+        this.propsGroup.add(instGroup);
+        if (prop.id === 'startbruecke') this.proceduralArches.visible = false;
+        if (prop.id === 'leitkegel') this.proceduralCones.visible = false;
+        if (prop.id === 'baum_01' || prop.id === 'baum_02') this.proceduralTrees.visible = false;
+      }).catch((err) => {
+        console.warn(`[Teststrecke] Prop ${prop.id} nicht ladbar:`, err);
+      });
+    }
+  }
+
+  dispose() {
+    this.disposed = true;
+    disposeObjectTree(this.group);
   }
 }

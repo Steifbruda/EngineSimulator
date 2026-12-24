@@ -56,6 +56,14 @@ export class Effects {
     }
   }
 
+  clearFlames() {
+    for (const f of this.flames) {
+      if (f.parent) f.parent.remove(f);
+      if (f.geometry) f.geometry.dispose();
+    }
+    this.flames = [];
+  }
+
   puff(position, velocity, { size = 0.5, grow = 1.6, alpha = 0.4, tone = 0.9, life = 1.2 } = {}) {
     if (this.puffs.length >= MAX_PUFFS) this.puffs.shift();
     this.puffs.push({ p: position.clone(), v: velocity.clone(), size, grow, alpha, tone, life, age: 0 });

@@ -1,11 +1,12 @@
-// Fahrzeugmodell der Testfahrt: benannte Einzelteile aus assets/models/car.glb,
-// beweglich über die Angaben in den GLB-extras (Räder, Lenkung, Pedale, Haube)
+// Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
+// als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224y';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
-const HOOD_OPEN = 1.0; // rad
+const HOOD_OPEN = 1.0; // rad (Legacy car.glb)
 const STEERING_RATIO = 4.2;
 
 // Leuchten: [Teile, Farbe, Grundhelligkeit]
@@ -14,6 +15,13 @@ const LIGHTS = {
   tail: [/^tail_light_(l|r|bar)$/, 0xff1a12, 0.7],
   brake: [/^brake_light_/, 0xff1a12, 0.15],
   reverse: [/^reverse_light_/, 0xffffff, 0]
+};
+
+const V1_LIGHT_CONFIG = {
+  light_head: ['head', 0xe8f1ff, 1.6],
+  light_tail: ['tail', 0xff1a12, 0.85],
+  light_brake: ['brake', 0xff1a12, 0.18],
+  light_reverse: ['reverse', 0xffffff, 0]
 };
 
 export class CarModel {
@@ -25,12 +33,30 @@ export class CarModel {
     this.parts = new Map();
     this.wheels = [];
     this.lights = {};
+    this.rest = new Map();
     this.hood = 'closed';
     this.hoodAngle = 0;
-    this.engineBay = new THREE.Box3(new THREE.Vector3(-1.94, 0.15, -0.5), new THREE.Vector3(-0.72, 0.8, 0.5));
+    this.engine = null;
 
     const root = gltf.scene.children[0];
     gltf.scene.updateMatrixWorld(true);
+    this.isV1 = Boolean(root && root.userData && root.userData.format === 'vehicle-v1');
+
+    if (this.isV1) {
+      this._initV1(root);
+    } else {
+      this._initLegacy(root);
+    }
+  }
+
+  _initLegacy(root) {
+    this.hasHood = true;
+    this.isBike = false;
+    this.hoodAxis = AXIS_Y;
+    this.hoodOpenRad = -HOOD_OPEN;
+    this.steerAxis = AXIS_Z.clone();
+    this.engineBay = new THREE.Box3(new THREE.Vector3(-1.94, 0.15, -0.5), new THREE.Vector3(-0.72, 0.8, 0.5));
+
     const meshes = [];
     root.traverse((o) => {
       if (o.isMesh && o.userData.partId) meshes.push(o);
@@ -46,16 +72,123 @@ export class CarModel {
     // Teile vor der Radmitte (Scheibe, Sattel) schwenken beim Lenken um die Radmitte, nicht um sich selbst
     for (const w of this.wheels) w.center = this.parts.get(`tire_${w.o.userData.partId.slice(-2)}`).position.clone();
     this.wheelRadius = root.userData.wheelRadius || 0.32;
-    this._materials();
+    this._materialsLegacy();
 
-    this.rest = new Map();
     for (const id of ['steering_wheel', 'shift_lever', 'handbrake_lever', 'pedal_clutch', 'pedal_brake', 'pedal_gas', 'hood']) {
       const o = this.parts.get(id);
       this.rest.set(id, o.quaternion.clone());
     }
   }
 
-  _materials() {
+  _initV1(root) {
+    const meta = root.userData || {};
+    this.meta = meta;
+    this.hasHood = Boolean(meta.hasHood);
+    this.isBike = Boolean(meta.isBike);
+    this.wheelRadius = meta.wheelRadius || 0.34;
+    this.wheelbase = meta.wheelbase || 2.6;
+    this.hoodAxis = AXIS_Z;
+    this.hoodOpenRad = typeof meta.hoodOpenRad === 'number' ? meta.hoodOpenRad : -0.82;
+    this.steerAxis = new THREE.Vector3(...(meta.steerAxis || [0.92, 0.39, 0])).normalize();
+    this.engineBay = meta.engineBay
+      ? new THREE.Box3(new THREE.Vector3(...meta.engineBay.min), new THREE.Vector3(...meta.engineBay.max))
+      : new THREE.Box3(new THREE.Vector3(-1.85, 0.2, -0.42), new THREE.Vector3(-0.85, 0.85, 0.42));
+
+    const wheelNodes = [];
+    const caliperNodes = [];
+    const children = [...root.children];
+
+    for (const o of children) {
+      const id = o.name;
+      if (!id) continue;
+      this.parts.set(id, o);
+
+      // Schatten konfigurieren; reine Glas-Meshes werfen keine harten Schatten ins Cockpit
+      o.traverse((child) => {
+        if (!child.isMesh) return;
+        const mats = [].concat(child.material || []);
+        const allBlend = mats.length > 0 && mats.every((m) => m && m.transparent && m.opacity < 0.99);
+        child.castShadow = !allBlend;
+        child.receiveShadow = true;
+      });
+
+      if (id.startsWith('wheel_')) {
+        this.axles.attach(o);
+        wheelNodes.push({ id, o });
+      } else if (id.startsWith('caliper_')) {
+        this.axles.attach(o);
+        caliperNodes.push({ id, o });
+      } else {
+        this.body.attach(o);
+      }
+    }
+
+    const wheelCenterBySide = {};
+    for (const { id, o } of wheelNodes) {
+      const side = id.slice(-2);
+      const center = o.position.clone();
+      wheelCenterBySide[side] = center;
+      this.wheels.push({
+        o,
+        spin: true,
+        steer: side === 'fl' || side === 'fr',
+        pos: o.position.clone(),
+        quat: o.quaternion.clone(),
+        center
+      });
+    }
+    for (const { id, o } of caliperNodes) {
+      const side = id.slice(-2);
+      this.wheels.push({
+        o,
+        spin: false,
+        steer: side === 'fl' || side === 'fr',
+        pos: o.position.clone(),
+        quat: o.quaternion.clone(),
+        center: wheelCenterBySide[side] ? wheelCenterBySide[side].clone() : o.position.clone()
+      });
+    }
+
+    if (this.parts.has('hood')) {
+      const hoodObj = this.parts.get('hood');
+      this.rest.set('hood', hoodObj.quaternion.clone());
+      // Eigene Material-Klone für die Haube, um sie unabhängig transparent schalten zu können
+      this.hoodMatRest = [];
+      const cloneMat = (m) => {
+        const c = m.clone();
+        this.hoodMatRest.push({ m: c, transparent: c.transparent, opacity: c.opacity, depthWrite: c.depthWrite });
+        return c;
+      };
+      hoodObj.traverse((child) => {
+        if (!child.isMesh || !child.material) return;
+        child.material = Array.isArray(child.material) ? child.material.map(cloneMat) : cloneMat(child.material);
+      });
+    }
+
+    if (this.parts.has('steering_wheel')) {
+      this.rest.set('steering_wheel', this.parts.get('steering_wheel').quaternion.clone());
+    }
+
+    for (const [partName, [lightKey, color, base]] of Object.entries(V1_LIGHT_CONFIG)) {
+      const obj = this.parts.get(partName);
+      if (!obj) continue;
+      const list = [];
+      const setup = (m) => {
+        const c = m.clone();
+        c.emissive.setHex(color);
+        c.emissiveIntensity = base;
+        list.push(c);
+        return c;
+      };
+      obj.traverse((child) => {
+        if (!child.isMesh || !child.material) return;
+        child.material = Array.isArray(child.material) ? child.material.map(setup) : setup(child.material);
+      });
+      if (list.length > 0) this.lights[lightKey] = { list, base };
+    }
+  }
+
+  _materialsLegacy() {
     const byName = new Map();
     const swap = (o, make) => {
       const name = o.material.name;
@@ -81,7 +214,7 @@ export class CarModel {
       material.emissive.setHex(color);
       material.emissiveIntensity = base;
       for (const [id, o] of this.parts) if (match.test(id)) o.material = material;
-      this.lights[name] = material;
+      this.lights[name] = { list: [material], base };
     }
     this.discs = this.parts.get('brake_disc_fl').material.clone();
     this.discs.emissive.setHex(0xff3c08);
@@ -90,6 +223,12 @@ export class CarModel {
     const display = this.parts.get('center_screen').material;
     display.emissive.setHex(0x1d6fa8);
     display.emissiveIntensity = 0.5;
+  }
+
+  _setLight(key, intensity) {
+    const entry = this.lights[key];
+    if (!entry) return;
+    for (const m of entry.list) m.emissiveIntensity = intensity;
   }
 
   // car: Zustand aus CarDynamics, input: Pedale und Ausstattung
@@ -107,40 +246,129 @@ export class CarModel {
         w.o.position.copy(offset.copy(w.pos).sub(w.center).applyQuaternion(turn).add(w.center));
       }
     }
-    // Bug liegt bei -X: Nicken dreht um Z, Wanken um X
-    this.body.rotation.set(-car.roll, 0, -car.pitch);
+
+    // Bug liegt bei -X: Nicken dreht um Z, Wanken um X (Motorrad legt sich in die Kurve)
+    const lean = this.isBike ? Math.max(-0.48, Math.min(0.48, car.roll * 4.5)) : -car.roll;
+    this.body.rotation.set(lean, 0, -car.pitch);
     this.body.position.y = car.heave;
 
-    const pose = (id, axis, angle) => this.parts.get(id).quaternion.copy(this.rest.get(id)).multiply(q.setFromAxisAngle(axis, angle));
-    pose('steering_wheel', AXIS_Z, car.steerAngle * STEERING_RATIO);
-    pose('shift_lever', AXIS_Y, gear === 0 ? 0 : gear % 2 ? 0.2 : -0.2);
-    pose('handbrake_lever', AXIS_Y, handbrake ? -0.42 : 0);
-    pose('pedal_gas', AXIS_Y, throttle * 0.22);
-    pose('pedal_brake', AXIS_Y, brake * 0.18);
-    pose('pedal_clutch', AXIS_Y, clutch * 0.26);
+    const pose = (id, axis, angle) => {
+      const o = this.parts.get(id);
+      const rest = this.rest.get(id);
+      if (o && rest) o.quaternion.copy(rest).multiply(q.setFromAxisAngle(axis, angle));
+    };
 
-    this.lights.brake.emissiveIntensity = brake > 0.05 ? 3.4 : LIGHTS.brake[2];
-    this.lights.reverse.emissiveIntensity = car.reversing ? 2.6 : 0;
-    // Stahl glüht ab etwa 450 °C sichtbar
-    this.discs.emissiveIntensity = Math.max(0, Math.min(2.4, (car.brakeTemp - 420) / 200));
-    this.parts.get('intercooler').visible = Boolean(intercooler);
+    if (!this.isV1) {
+      pose('steering_wheel', AXIS_Z, car.steerAngle * STEERING_RATIO);
+      pose('shift_lever', AXIS_Y, gear === 0 ? 0 : gear % 2 ? 0.2 : -0.2);
+      pose('handbrake_lever', AXIS_Y, handbrake ? -0.42 : 0);
+      pose('pedal_gas', AXIS_Y, throttle * 0.22);
+      pose('pedal_brake', AXIS_Y, brake * 0.18);
+      pose('pedal_clutch', AXIS_Y, clutch * 0.26);
+      if (this.discs) this.discs.emissiveIntensity = Math.max(0, Math.min(2.4, (car.brakeTemp - 420) / 200));
+      if (this.parts.has('intercooler')) this.parts.get('intercooler').visible = Boolean(intercooler);
+    } else if (this.parts.has('steering_wheel')) {
+      pose('steering_wheel', this.steerAxis, car.steerAngle * STEERING_RATIO);
+    }
+
+    const braking = brake > 0.05;
+    if (this.lights.brake) {
+      this._setLight('brake', braking ? 3.4 : this.lights.brake.base);
+    } else if (this.lights.tail) {
+      this._setLight('tail', braking ? 3.2 : this.lights.tail.base);
+    }
+    this._setLight('reverse', car.reversing ? 2.6 : 0);
   }
 
   // closed | open | clear (durchsichtig)
   setHood(mode) {
     this.hood = mode;
-    const m = this.parts.get('hood').material;
-    m.transparent = mode === 'clear';
-    m.opacity = mode === 'clear' ? 0.16 : 1;
-    m.depthWrite = mode !== 'clear';
-    m.needsUpdate = true;
+    const hoodObj = this.parts.get('hood');
+    if (!hoodObj) return;
+    if (!this.isV1) {
+      const m = hoodObj.material;
+      m.transparent = mode === 'clear';
+      m.opacity = mode === 'clear' ? 0.16 : 1;
+      m.depthWrite = mode !== 'clear';
+      m.needsUpdate = true;
+      return;
+    }
+    for (const entry of this.hoodMatRest || []) {
+      const { m, transparent, opacity, depthWrite } = entry;
+      if (mode === 'clear') {
+        m.transparent = true;
+        m.opacity = Math.min(opacity, 0.16);
+        m.depthWrite = false;
+      } else {
+        m.transparent = transparent;
+        m.opacity = opacity;
+        m.depthWrite = depthWrite;
+      }
+      m.needsUpdate = true;
+    }
   }
 
   animate(dt) {
-    const target = this.hood === 'open' ? HOOD_OPEN : 0;
-    this.hoodAngle += (target - this.hoodAngle) * Math.min(1, dt * 5);
+    if (!this.hasHood) return;
     const o = this.parts.get('hood');
-    o.quaternion.copy(this.rest.get('hood')).multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_Y, -this.hoodAngle));
+    const rest = this.rest.get('hood');
+    if (!o || !rest) return;
+    const target = this.hood === 'open' ? this.hoodOpenRad : 0;
+    this.hoodAngle += (target - this.hoodAngle) * Math.min(1, dt * 5);
+    o.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromAxisAngle(this.hoodAxis, this.hoodAngle));
+  }
+
+  // Radpositionen für Rauch- & Bremsspuren (unterstützt 4-Rad-PKW und 2-Rad-Motorrad)
+  getWheelWorldPositions(axle = 'rear') {
+    const ids = this.isV1
+      ? axle === 'front' ? ['wheel_fl', 'wheel_fr'] : ['wheel_rl', 'wheel_rr']
+      : axle === 'front' ? ['tire_fl', 'tire_fr'] : ['tire_rl', 'tire_rr'];
+    const out = [];
+    for (const id of ids) {
+      const o = this.parts.get(id);
+      if (o) out.push(o.getWorldPosition(new THREE.Vector3()));
+    }
+    return out;
+  }
+
+  // Lokale Endrohr-Positionen in Koordinaten von this.body
+  getExhaustTips() {
+    if (this.isV1) {
+      const tips = this.meta && Array.isArray(this.meta.exhaustTips) ? this.meta.exhaustTips : [[2.1, 0.28, 0.45], [2.1, 0.28, -0.45]];
+      return tips.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    }
+    const out = [];
+    for (const side of ['l', 'r']) {
+      const part = this.parts.get(`exhaust_tip_${side}`);
+      if (!part) continue;
+      const tip = new THREE.Box3().setFromObject(part);
+      const c = tip.getCenter(new THREE.Vector3());
+      out.push(new THREE.Vector3(tip.max.x, c.y, c.z));
+    }
+    return out;
+  }
+
+  // Kamera-Ankerpunkte für Cockpit-, Hauben- und Verfolgerkamera
+  getCameraAnchors() {
+    if (this.isV1 && this.meta && this.meta.cameras) {
+      const c = this.meta.cameras;
+      return {
+        cockpitEye: new THREE.Vector3(...c.cockpitEye),
+        cockpitLook: new THREE.Vector3(...c.cockpitLook),
+        hoodEye: new THREE.Vector3(...c.hoodEye),
+        hoodLook: new THREE.Vector3(...c.hoodLook),
+        chaseDist: c.chaseDist || 5.6,
+        chaseHeight: c.chaseHeight || 1.95
+      };
+    }
+    return {
+      cockpitEye: new THREE.Vector3(0.42, 1.07, 0.37),
+      cockpitLook: new THREE.Vector3(-12, 0.72, 0.3),
+      hoodEye: new THREE.Vector3(-0.55, 1.13, 0),
+      hoodLook: new THREE.Vector3(-12, 0.6, 0),
+      chaseDist: 5.6,
+      chaseHeight: 1.95
+    };
   }
 
   // Motor längs einbauen und nur so weit verkleinern, dass er in den Motorraum passt. Liefert die Außenmaße.
@@ -152,7 +380,7 @@ export class CarModel {
     const box = new THREE.Box3().setFromObject(object, true);
     const size = box.getSize(new THREE.Vector3());
     const room = this.engineBay.getSize(new THREE.Vector3()).multiplyScalar(0.98);
-    const scale = Math.min(1, room.x / size.x, room.y / size.y, room.z / size.z);
+    const scale = Math.min(1, room.x / Math.max(0.01, size.x), room.y / Math.max(0.01, size.y), room.z / Math.max(0.01, size.z));
     holder.scale.setScalar(scale);
     const center = box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
     const bay = this.engineBay.getCenter(new THREE.Vector3());
@@ -165,5 +393,10 @@ export class CarModel {
   removeEngine() {
     if (this.engine) this.body.remove(this.engine);
     this.engine = null;
+  }
+
+  dispose() {
+    this.removeEngine();
+    disposeObjectTree(this.object);
   }
 }

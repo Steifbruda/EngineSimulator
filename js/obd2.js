@@ -302,11 +302,18 @@
       // EGT overtemp
       this._track('P0544', physics.exhaustTempC > 940 && physics.rpm > 1200, physics, dt, 0.6);
 
-      // Catalyst / DPF efficiency (catless triggers emissions monitor, or melted/clogged cat)
+      // Catalyst / DPF efficiency (catless triggers emissions monitor only on engines equipped with a catalyst ab Werk)
+      const downpipeSupported = EngineSim.isSlotCompatible
+        ? EngineSim.isSlotCompatible('downpipe', physics.preset, physics.parts)
+        : true;
+      const stockDefaults = EngineSim.getDefaultPartsForPreset
+        ? EngineSim.getDefaultPartsForPreset(physics.preset)
+        : null;
+      const stockCatless = Boolean(stockDefaults && stockDefaults.downpipe === 'dp_catless');
       this._track(
         'P0420',
-        (physics.parts.downpipe === 'dp_catless' && physics.rpm > 1000 && physics.effectiveThrottle > 0.2) ||
-          (physics.damageEnabled && h.catalyst < 55),
+        (downpipeSupported && !stockCatless && physics.parts.downpipe === 'dp_catless' && physics.rpm > 1000 && physics.effectiveThrottle > 0.2) ||
+          (downpipeSupported && !stockCatless && physics.damageEnabled && h.catalyst < 55),
         physics,
         dt,
         1.4
@@ -352,11 +359,18 @@
     getReadiness(physics) {
       const h = physics.health;
       const dmg = physics.damageEnabled;
+      const downpipeSupported = EngineSim.isSlotCompatible
+        ? EngineSim.isSlotCompatible('downpipe', physics.preset, physics.parts)
+        : true;
+      const stockDefaults = EngineSim.getDefaultPartsForPreset
+        ? EngineSim.getDefaultPartsForPreset(physics.preset)
+        : null;
+      const stockCatless = Boolean(stockDefaults && stockDefaults.downpipe === 'dp_catless');
       return [
         { name: 'Fehlzündungs-Monitor (Misfire)', ok: !this.dtcs.has('P0300') && (!dmg || h.ignition >= 65) },
         { name: 'Kraftstoffsystem-Monitor (Fuel)', ok: !this.dtcs.has('P0171') && !this.dtcs.has('P0087') && physics.fuelEnabled },
         { name: 'Ladedruckregelung (Boost)', ok: !this.dtcs.has('P0234') && !this.dtcs.has('P0299') },
-        { name: 'Katalysator / DPF-Monitor', ok: !this.dtcs.has('P0420') && physics.parts.downpipe !== 'dp_catless' },
+        { name: 'Katalysator / DPF-Monitor', ok: !this.dtcs.has('P0420') && (!downpipeSupported || stockCatless || physics.parts.downpipe !== 'dp_catless') },
         { name: 'Kühlung & Thermomanagement', ok: !this.dtcs.has('P0217') && physics.coolantTempC <= 104 }
       ];
     }

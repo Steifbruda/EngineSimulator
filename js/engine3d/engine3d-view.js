@@ -263,8 +263,8 @@ export class Engine3DView {
 
   async _applyTuning(id, plan, parts, first, changed) {
     const model = this.model;
-    const key = this.tuningKey;
-    const current = () => !this.disposed && this.model === model && this.tuningKey === key;
+    const request = (this.tuningRequest = (this.tuningRequest || 0) + 1);
+    const current = () => !this.disposed && this.model === model && this.tuningRequest === request;
     const visual = JSON.stringify([plan.kits, plan.carb, plan.carbCount, plan.filter, plan.finish, plan.tints, plan.tintOptions, plan.hide, plan.boltOns]);
     if (visual !== (model.tuning || JSON.stringify([[], null, 1, null, null, [], {}, [], []]))) {
       if (!isStockPlan(plan)) this.onLoadStatus('Lädt Umbauteile…');
@@ -281,6 +281,7 @@ export class Engine3DView {
         return;
       }
     }
+    if (!current()) return;
     model.appliedParts = parts;
     this.onLoadStatus(this._tuningHint(plan));
   }

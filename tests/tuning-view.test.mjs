@@ -55,3 +55,38 @@ test('schlägt das Laden fehl, bleibt der alte Stand maßgeblich und der Nutzer 
   assert.match(status[1], /konnten nicht geladen werden/);
   assert.equal(v.model.appliedParts, before);
 });
+
+test('beim schnellen Hin- und Rückwechsel (A → B → A) darf eine überholte Anfrage weder den Umbau doppelt einbauen noch warnen', async () => {
+  const v = view();
+  delete v._applyTuning;
+  const status = [];
+  v.onLoadStatus = (msg) => status.push(msg);
+  v.model.tinted = () => false;
+  v.model.appliedParts = stockParts('i4-sport');
+  const stock = v.model.appliedParts;
+  const bigTurbo = { ...stock, turboCharger: 'single_gt30' };
+  const planA = { kits: ['turbo-l'], carb: null, carbCount: 1, filter: null, finish: null, tints: [], tintOptions: {}, hide: [], boltOns: [], missing: [], approx: [] };
+  const planB = { kits: [], carb: null, carbCount: 1, filter: null, finish: null, tints: [], tintOptions: {}, hide: [], boltOns: [], missing: [], approx: [] };
+
+  const origFetch = globalThis.fetch;
+  const origRequest = globalThis.Request;
+  globalThis.Request = class { constructor(url) { this.url = url; } };
+  globalThis.fetch = () => Promise.reject(new Error('load failed'));
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    // A startet zuerst, wird von B (Serie) überholt und dann erneut durch A ersetzt
+    const req1 = v._applyTuning('i4-sport', planA, bigTurbo, false, ['turboCharger']);
+    const req2 = v._applyTuning('i4-sport', planB, stock, false, ['turboCharger']);
+    const req3 = v._applyTuning('i4-sport', planA, bigTurbo, false, ['turboCharger']);
+    await Promise.all([req1, req2, req3]);
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.Request = origRequest;
+    console.warn = warn;
+  }
+  const errors = status.filter((msg) => /konnten nicht geladen werden/.test(msg));
+  assert.equal(errors.length, 1);
+  assert.equal(v.model.appliedParts, stock);
+  assert.equal(v.tuningRequest, 3);
+});

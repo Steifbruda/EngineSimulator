@@ -4,9 +4,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261224ac';
-import { buildBoltOn } from './bolt-ons.js?v=20261224ac';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261224ak';
+import { disposeObjectTree } from './materials.js?v=20261224ap';
+import { buildBoltOn } from './bolt-ons.js?v=20261224ap';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261224ap';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -124,7 +124,7 @@ const FINISHES = {
 const HIDDEN = { intercooler: /^intercooler_/, downpipe: /^catalyst/, superCharger: /^blower_impeller$/ };
 
 // Teile des Ventiltriebs im Zylinderkopf (bleiben bei jedem Umbau erhalten)
-const VALVETRAIN = /^(intake|exhaust)_(valve|valve_spring|spring_retainer|tappet|rocker|camshaft|cam_cap|cam_sprocket|cam_gear)(_\d+)*$/;
+const VALVETRAIN = /^(intake|exhaust)_(valve|valve_spring|spring_retainer|tappet|lifter|pushrod|rocker|camshaft|cam_cap|cam_sprocket|cam_gear)(_\d+)*$/;
 
 // Werkstoff je Werkstatt-Option: Liste aus [Teile, Farbe, Metall, Rauheit].
 // Die Muster decken auch Zweitakt (Kurbelgehäuse, Magnetrad), Wankel (Läufer, Gehäuse) und Sternmotor ab.
@@ -407,10 +407,27 @@ export class EngineModel {
     // Anbauteile vor dem Einfärben bauen: sie übernehmen die unveränderten Werkstoffe des Modells
     this.boltOnMissing = [];
     this.fallbackBuilt = new Set();
+    this.tintOptions = { ...(plan.tintOptions || {}) };
     const baseCtx = { ...(plan.ctx || {}), units: units || {} };
+    // Downpipe-Fallback vor der Abgasanlage bauen, damit exhaustOutlets() an downpipe_cat_* anknüpfen kann
+    const buildDownpipeFallback = () => {
+      if (this.fallbackBuilt.has('downpipe') || !(plan.tints || []).includes('downpipe')) return;
+      const tints = tintsFor('downpipe', this.tintOptions.downpipe);
+      const hasTarget =
+        tints.some(([match]) => this.parts.some((p) => match.test(p.obj.userData.partId))) ||
+        (TINT_ALT.downpipe && this.parts.some((p) => TINT_ALT.downpipe.test(p.obj.userData.partId)));
+      if (hasTarget) return;
+      const built = buildBoltOn(TINT_FALLBACK.downpipe, this.tintOptions.downpipe, this, baseCtx);
+      if (built) {
+        for (const o of built.meshes) this._add(o);
+        this.fallbackBuilt.add('downpipe');
+      }
+    };
     for (const entry of plan.boltOns || []) {
       const { slot, option } = entry;
-      const built = buildBoltOn(entry.builder || slot, option, this, { ...baseCtx, ...(entry.ctx || {}) });
+      const builder = entry.builder || slot;
+      if (builder === 'exhaustSystem' || (entry.order ?? 5) >= 6) buildDownpipeFallback();
+      const built = buildBoltOn(builder, option, this, { ...baseCtx, ...(entry.ctx || {}) });
       if (!built) {
         this.boltOnMissing.push(...(entry.slots || [slot]));
         continue;
@@ -422,8 +439,8 @@ export class EngineModel {
       for (const o of built.meshes) this._add(o);
     }
     if (plan.finish) this._setFinish(/^exhaust_manifold(_\d+)?$/, ...FINISHES[plan.finish]);
-    this.tintOptions = { ...(plan.tintOptions || {}) };
     for (const slot of plan.tints || []) {
+      if (this.fallbackBuilt.has(slot)) continue;
       const tints = tintsFor(slot, this.tintOptions[slot]);
       for (const tint of tints) this._setFinish(...tint);
       // Fehlt das übliche Teil: gleiche Farbe auf das Ersatzteil (z. B. Kompressorunterteil statt Saugbrücke)
@@ -440,6 +457,18 @@ export class EngineModel {
           this.fallbackBuilt.add(slot);
         }
       }
+    }
+    // Geladene Einheiten und Filter wurden geklont und werden nach dem Einbau sofort freigegeben
+    for (const unit of Object.values(units || {})) disposeObjectTree(unit);
+    if (filter) disposeObjectTree(filter);
+    for (const kit of kits || []) {
+      kit.traverse((o) => {
+        if (o.geometry && !this.scrap.has(o.geometry)) o.geometry.dispose();
+        if (o.material) {
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) if (!this.scrap.has(m)) m.dispose();
+        }
+      });
     }
     this.setTransparent(this.transparent);
     return this.added.map((p) => p.obj);
@@ -474,6 +503,10 @@ export class EngineModel {
   dispose() {
     this._removeTuning();
     disposeObjectTree(this.object);
+    for (const map of [this.housing, this.hot]) {
+      for (const orig of map.keys()) orig.dispose();
+      map.clear();
+    }
   }
 
   // Teile ausbauen; sie bleiben für den Rückbau erhalten
@@ -488,9 +521,11 @@ export class EngineModel {
   }
 
   _add(o) {
+    const origMat = o.material;
     this.root.add(o);
     const part = this._part(o);
     this.scrap.add(o.geometry).add(o.material);
+    if (origMat && origMat !== o.material) this.scrap.add(origMat);
     this.parts.push(part);
     this.added.push(part);
   }
@@ -501,6 +536,8 @@ export class EngineModel {
     unit.traverse((src) => {
       if (!src.isMesh) return;
       const o = src.clone();
+      o.geometry = src.geometry.clone();
+      o.material = Array.isArray(src.material) ? src.material.map((m) => m.clone()) : src.material.clone();
       o.userData = { ...src.userData, partId: src.userData.partId + suffix, label: src.userData.label + label };
       o.position.multiplyScalar(at.scale.x).applyQuaternion(at.quaternion).add(at.position);
       o.quaternion.premultiply(at.quaternion);

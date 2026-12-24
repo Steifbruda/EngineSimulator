@@ -28,7 +28,7 @@
             { id: 'single_gt30', tier: 'sport', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: 'Garrett GT3076R Kugelgelagert', badge: 'Stage 2', isTurbo: true, visualKind: 'single', spoolThreshold: 0.13, maxBoostBar: 1.55, spoolRate: 1.18, turboWhistle: 0.74, flowBonus: 1.07, desc: 'Kugelgelagerter Allround-Lader mit sauberem Ansprechen bis ~1,55 bar.' },
             { id: 'single_gtx35', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_heavy', 'rotary'], name: 'Garrett G35-900 / BorgWarner S366', badge: 'Stage 3', isTurbo: true, visualKind: 'single', spoolThreshold: 0.18, maxBoostBar: 2.15, spoolRate: 0.88, turboWhistle: 0.88, flowBonus: 1.12, desc: 'CNC-Verdichterrad für 800+ PS bei starkem Top-End-Durchzug.' },
             { id: 'big_turbo', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_heavy', 'rotary'], name: 'Precision G42 / BorgWarner S475 Drag-Turbo', badge: 'Stage 4', isTurbo: true, visualKind: 'single', spoolThreshold: 0.25, maxBoostBar: 2.75, spoolRate: 0.62, turboWhistle: 0.96, flowBonus: 1.18, desc: 'Massiver Lader mit spätem Tritt ins Kreuz bis zu 2,75 bar.' },
-            { id: 'twin_turbo', tier: 'race', profiles: ['auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Parallel Twin-Turbo Biturbo-Kit', badge: 'BiTurbo', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.12, maxBoostBar: 1.95, spoolRate: 1.28, turboWhistle: 0.86, flowBonus: 1.13, desc: 'Zwei synchronisierte Lader für frühes Drehmoment & hohe Leistung.' },
+            { id: 'twin_turbo', tier: 'race', profiles: ['auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Parallel Twin-Turbo Biturbo-Kit', badge: 'BiTurbo', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.12, maxBoostBar: 2.2, spoolRate: 1.28, turboWhistle: 0.86, flowBonus: 1.13, desc: 'Zwei synchronisierte Lader für frühes Drehmoment & hohe Leistung.' },
             { id: 'seq_twin', tier: 'race', profiles: ['auto_six', 'auto_v8_plus', 'rotary'], name: 'Sequential Twin-Turbo Register (2JZ/RX7)', badge: 'Seq. Twin', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.08, maxBoostBar: 2.35, spoolRate: 1.55, turboWhistle: 0.9, flowBonus: 1.15, desc: 'Kleiner Primärlader untenrum + großer Sekundärlader für Volllast.' },
             { id: 'compound_diesel', tier: 'pro', profiles: ['diesel_auto', 'diesel_heavy'], name: 'Compound Bi-Turbo (S363 + S480 / VTG+S400)', badge: 'Compound', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.11, maxBoostBar: 3.2, spoolRate: 1.32, turboWhistle: 0.98, flowBonus: 1.17, desc: 'Zweistufige Reihenaufladung für brachiales Diesel-Drehmoment & über 3 bar.' },
             { id: 'triple_diesel_pro', tier: 'pro', profiles: ['diesel_auto', 'diesel_heavy'], name: 'Triple-Turbo Diesel Monster (S475 + Dual S369)', badge: 'Triple', isTurbo: true, visualKind: 'twin', spoolThreshold: 0.10, maxBoostBar: 3.9, spoolRate: 1.25, turboWhistle: 1.0, flowBonus: 1.24, desc: 'Extrem-Pulling & Drag-Diesel-Setup mit knapp 4 bar Ladedruck!' },
@@ -161,7 +161,7 @@
             { id: '2t_carb_19', tier: 'sport', profiles: ['twostroke_moped'], name: '19 mm Dell’Orto PHBG (Tuning 50–80cc)', badge: '19 mm', isCarb: true, venturiMm: 19, mainJet: 88, pilotJet: 38, veBonus: 0.035, responseScale: 1.08, pressureProof: false, desc: 'Beliebter Tuning-Vergaser für sportliche 50–80cc Zweitakter.' },
             { id: '2t_carb_21', tier: 'sport', profiles: ['twostroke_moped'], name: '21 mm Dell’Orto PHBG / Arreche (Race 50–100cc)', badge: '21 mm', isCarb: true, venturiMm: 21, mainJet: 96, pilotJet: 40, veBonus: 0.055, responseScale: 1.14, pressureProof: false, desc: 'Bissiger Vergaser für scharfe 50–100cc Sport- & Midrace-Zylinder.' },
             { id: '2t_carb_24', tier: 'sport', profiles: ['twostroke_kart', 'twostroke_triple', 'twostroke_mx'], name: '24 mm Mikuni VM / Stage6 PWK (80–125cc)', badge: '24 mm', isCarb: true, venturiMm: 24, mainJet: 112, pilotJet: 42, veBonus: 0.07, responseScale: 1.18, pressureProof: false, desc: 'Flachschieber/Rundschieber für sportliche 80–125cc Motoren.' },
-            { id: '2t_carb_28', tier: 'race', profiles: ['twostroke_kart', 'twostroke_triple'], name: '28 mm Keihin PWK Flachstrom (125cc / Triple)', badge: '28 mm', isCarb: true, venturiMm: 28, mainJet: 128, pilotJet: 45, veBonus: 0.085, responseScale: 1.24, pressureProof: false, desc: 'Direktes Flachschieber-Ansprechen mit sauberer Zerstäubung.' },
+            { id: '2t_carb_28', tier: 'race', profiles: ['twostroke_kart', 'twostroke_mx', 'twostroke_triple'], name: '28 mm Keihin PWK Flachstrom (125cc / Twin / Triple)', badge: '28 mm', isCarb: true, venturiMm: 28, mainJet: 128, pilotJet: 45, veBonus: 0.085, responseScale: 1.24, pressureProof: false, desc: 'Direktes Flachschieber-Ansprechen mit sauberer Zerstäubung.' },
             { id: '2t_carb_30', tier: 'race', profiles: ['twostroke_kart', 'twostroke_triple', 'twostroke_mx'], name: '30 mm Dell’Orto VHSH (125cc Kart / GP)', badge: '30 mm', isCarb: true, venturiMm: 30, mainJet: 140, pilotJet: 48, veBonus: 0.1, responseScale: 1.3, pressureProof: false, desc: 'Legendärer Kart- & GP-Rennvergaser mit extrem starkem Durchzug.' },
             { id: '2t_carb_34', tier: 'race', profiles: ['twostroke_kart', 'twostroke_mx', 'twostroke_triple'], name: '34 mm Mikuni TMX Flachstrom (250cc / Twin)', badge: '34 mm', isCarb: true, venturiMm: 34, mainJet: 158, pilotJet: 50, veBonus: 0.115, responseScale: 1.34, pressureProof: false, desc: 'Großer MX/GP-Flachschiebervergaser mit PowerJet-Abstimmung.' },
             { id: '2t_carb_38', tier: 'pro', profiles: ['twostroke_mx'], name: '38 mm Keihin PWK Airstriker (250/500cc Factory)', badge: '38 mm', isCarb: true, venturiMm: 38, mainJet: 175, pilotJet: 52, veBonus: 0.135, responseScale: 1.38, pressureProof: false, desc: 'Maximaler Luftdurchsatz für 250cc–500cc Werks-Zweitakter!' },
@@ -209,7 +209,7 @@
             { id: 'inj_330', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'moto_4t'], name: 'Serie 330 cc/min (Hochohmig)', badge: '330 cc', ccPerMin: 330, desc: 'Ausreichend für Serienleistung bis ~260 PS.' },
             { id: 'inj_550', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Upgrade 550 cc/min Bosch EV14', badge: '550 cc', ccPerMin: 550, desc: 'Ideal für Stage 1–2 und moderate Turbo-Umbauten.' },
             { id: 'inj_850', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Performance 850 cc/min', badge: '850 cc', ccPerMin: 850, desc: 'Hohe Fördermenge bis ~650 PS.' },
-            { id: 'inj_1200', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'diesel_auto', 'diesel_heavy'], name: 'Motorsport 1200 cc/min Injector Dynamics', badge: '1200 cc', ccPerMin: 1200, desc: 'Präzise Dosierung für hohen Boost & E85.' },
+            { id: 'inj_1200', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Motorsport 1200 cc/min Injector Dynamics', badge: '1200 cc', ccPerMin: 1200, desc: 'Präzise Dosierung für hohen Boost & E85.' },
             { id: 'inj_1700', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Drag-Spec 1700 cc/min Dual-Spray', badge: '1700 cc', ccPerMin: 1700, desc: 'Kraftstoffreserve für über 1.000 PS & E85.' },
             { id: 'inj_2600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'diesel_heavy'], name: 'Pro-Mod 2600 cc/min Methanol Billet', badge: '2600 cc', ccPerMin: 2600, desc: 'Maximale Durchflussmenge für Methanol & Top-Drag.' }
           ]
@@ -232,14 +232,14 @@
           slotId: 'fuelType',
           label: 'Kraftstoff & Oktanzahl',
           options: [
-            { id: 'ron95', tier: 'stock', name: 'Super 95 ROZ (E5/E10)', badge: '95 Okt', stoichAfr: 14.7, knockRes: 0.0, energyScale: 0.98, e85Factor: 1.0, desc: 'Alltagskraftstoff – frühere Klopfgrenze.' },
-            { id: 'ron98', tier: 'sport', name: 'Super Plus 98 ROZ', badge: '98 Okt', stoichAfr: 14.7, knockRes: 2.2, energyScale: 1.01, e85Factor: 1.0, desc: 'Saubere Verbrennung für sportliche Serienmotoren.' },
-            { id: 'ron102', tier: 'sport', name: 'Ultimate / V-Power 102 ROZ', badge: '102 Okt', stoichAfr: 14.7, knockRes: 3.8, energyScale: 1.03, e85Factor: 1.0, desc: 'Mehr Frühzündung & höherer Ladedruck ohne Klopfen.' },
-            { id: 'e85', tier: 'race', name: 'E85 Bioethanol (105+ ROZ)', badge: 'E85', stoichAfr: 9.8, knockRes: 6.8, energyScale: 1.09, e85Factor: 1.38, desc: 'Enorme Innenkühlung (+38 % Düsen-Bedarf!).' },
-            { id: 'race110', tier: 'pro', name: 'VP Race Fuel C16 (116 Oktan)', badge: '116 Okt', stoichAfr: 14.5, knockRes: 9.2, energyScale: 1.12, e85Factor: 1.04, desc: 'Bleihaltiger Rennkraftstoff für maximalen Ladedruck.' },
+            { id: 'ron95', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'rotary', 'radial_prop'], name: 'Super 95 ROZ (E5/E10)', badge: '95 Okt', stoichAfr: 14.7, knockRes: 0.0, energyScale: 0.98, e85Factor: 1.0, desc: 'Alltagskraftstoff – frühere Klopfgrenze.' },
+            { id: 'ron98', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'rotary', 'radial_prop'], name: 'Super Plus 98 ROZ', badge: '98 Okt', stoichAfr: 14.7, knockRes: 2.2, energyScale: 1.01, e85Factor: 1.0, desc: 'Saubere Verbrennung für sportliche Serienmotoren.' },
+            { id: 'ron102', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'rotary', 'radial_prop'], name: 'Ultimate / V-Power 102 ROZ', badge: '102 Okt', stoichAfr: 14.7, knockRes: 3.8, energyScale: 1.03, e85Factor: 1.0, desc: 'Mehr Frühzündung & höherer Ladedruck ohne Klopfen.' },
+            { id: 'e85', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'rotary', 'radial_prop'], name: 'E85 Bioethanol (105+ ROZ)', badge: 'E85', stoichAfr: 9.8, knockRes: 6.8, energyScale: 1.09, e85Factor: 1.38, desc: 'Enorme Innenkühlung (+38 % Düsen-Bedarf!).' },
+            { id: 'race110', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'rotary', 'radial_prop'], name: 'VP Race Fuel C16 (116 Oktan)', badge: '116 Okt', stoichAfr: 14.5, knockRes: 9.2, energyScale: 1.12, e85Factor: 1.04, desc: 'Bleihaltiger Rennkraftstoff für maximalen Ladedruck.' },
             { id: 'avgas_100ll', tier: 'sport', profiles: ['radial_prop'], name: 'AvGas 100LL Flugbenzin (Sternmotor)', badge: '100LL', stoichAfr: 14.7, knockRes: 6.2, energyScale: 1.05, e85Factor: 1.0, desc: 'Originales blau gefärbtes Flugbenzin für klassische Sternmotoren.' },
-            { id: 'methanol', tier: 'pro', name: 'M1 Renn-Methanol (Extreme Kühlung)', badge: 'Methanol', stoichAfr: 6.4, knockRes: 11.5, energyScale: 1.16, e85Factor: 1.75, desc: 'Maximaler Klopfschutz & Leistung – braucht sehr große Düsen!' },
-            { id: 'diesel_std', tier: 'stock', name: 'Diesel / B7 / HVO100', badge: 'Diesel', stoichAfr: 14.5, knockRes: 10.0, energyScale: 1.0, e85Factor: 0.92, desc: 'Für Diesel-Selbstzünder (inkl. Rolling Coal fähig).' }
+            { id: 'methanol', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple', 'rotary', 'radial_prop'], name: 'M1 Renn-Methanol (Extreme Kühlung)', badge: 'Methanol', stoichAfr: 6.4, knockRes: 11.5, energyScale: 1.16, e85Factor: 1.75, desc: 'Maximaler Klopfschutz & Leistung – braucht sehr große Düsen!' },
+            { id: 'diesel_std', tier: 'stock', profiles: ['diesel_auto', 'diesel_heavy'], name: 'Diesel / B7 / HVO100', badge: 'Diesel', stoichAfr: 14.5, knockRes: 10.0, energyScale: 1.0, e85Factor: 0.92, desc: 'Für Diesel-Selbstzünder (inkl. Rolling Coal fähig).' }
           ]
         },
         {
@@ -553,7 +553,8 @@
             { id: 'moto_6', tier: 'sport', profiles: ['moto_4t', 'twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple'], name: '6-Gang Moto / Kart-Schaltgetriebe (Close-Ratio)', badge: '6G Moto/Kart', kind: 'sequential', ratios: [0, 2.88, 2.15, 1.72, 1.42, 1.19, 1.0], shiftTimeMs: 55, ignCutOnUpshift: true, revMatchDownshift: false, gearWhine: 0.28, converterStallRpm: 0, desc: 'Eng gestuftes 6-Gang-Getriebe für 50cc, Kart, MX & GP-Zweitakter!' },
             { id: 'prop_direct', tier: 'stock', profiles: ['radial_prop'], name: 'Propeller-Untersetzungsgetriebe (Planeten)', badge: 'Propeller', kind: 'cvt', ratios: [0, 1.5, 1.0], shiftTimeMs: 120, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.15, converterStallRpm: 800, desc: 'Direkte Kraftübertragung an den Verstellpropeller (ohne Pkw-Gänge).' },
             { id: 'truck_12', tier: 'stock', profiles: ['diesel_heavy'], name: '12-Gang Detroit / Eaton AMT LKW-Getriebe', badge: '12G LKW', kind: 'auto', ratios: [0, 11.6, 8.9, 6.8, 5.2, 4.0, 3.1, 2.4, 1.85, 1.42, 1.1, 0.85, 0.68], shiftTimeMs: 320, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.22, converterStallRpm: 1100, desc: 'Schwerlast-LKW-Getriebe mit extrem kurzen Anfahrgängen.' },
-            { id: 'manual_5', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'diesel_auto', 'rotary'], name: '5-Gang Schaltgetriebe (H-Schaltung)', badge: '5G Manuell', kind: 'manual', ratios: [0, 3.55, 2.05, 1.38, 1.02, 0.81], shiftTimeMs: 360, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.0, converterStallRpm: 0, desc: 'Klassische H-Schaltung mit Kupplungsweg.' },
+            { id: 'manual_4', tier: 'stock', profiles: ['auto_compact', 'twostroke_mx'], name: '4-Gang Schaltgetriebe (Klassik / Trabant)', badge: '4G Manuell', kind: 'manual', ratios: [0, 4.08, 2.32, 1.52, 1.03], shiftTimeMs: 390, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.04, converterStallRpm: 0, desc: 'Klassisches 4-Gang-Schaltgetriebe (z. B. Trabant 601 Krückstockschaltung).' },
+            { id: 'manual_5', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'diesel_auto', 'rotary', 'twostroke_mx'], name: '5-Gang Schaltgetriebe (H-Schaltung)', badge: '5G Manuell', kind: 'manual', ratios: [0, 3.55, 2.05, 1.38, 1.02, 0.81], shiftTimeMs: 360, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.0, converterStallRpm: 0, desc: 'Klassische H-Schaltung mit Kupplungsweg.' },
             { id: 'manual_6', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: '6-Gang Sport-Schaltgetriebe', badge: '6G Manuell', kind: 'manual', ratios: [0, 3.62, 2.18, 1.52, 1.16, 0.94, 0.78], shiftTimeMs: 290, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.04, converterStallRpm: 0, desc: 'Knackig gestuftes 6-Gang-Getriebe (Flat-Foot-Shift fähig).' },
             { id: 'manual_6_dog', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: '6-Gang Dog-Leg Close-Ratio Sportgetriebe', badge: '6G Close', kind: 'manual', ratios: [0, 2.9, 2.12, 1.64, 1.32, 1.1, 0.95], shiftTimeMs: 220, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.16, converterStallRpm: 0, desc: 'Eng gestufte Rennübersetzung für minimale Drehzahlsprünge.' },
             { id: 'dct_7', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: '7-Gang Doppelkupplungsgetriebe (DSG/PDK)', badge: '7G DSG', kind: 'dct', ratios: [0, 3.91, 2.38, 1.65, 1.24, 0.98, 0.81, 0.67], shiftTimeMs: 65, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.06, converterStallRpm: 0, desc: 'Ultraschnelle 65ms Schaltvorgänge mit DSG-Schaltknall.' },
@@ -628,7 +629,7 @@
         ? '2t_carb_34'
         : preset.id === '2t-500-twin'
         ? '2t_carb_34'
-        : preset.id === '2t-750-triple'
+        : preset.id === '2t-750-triple' || preset.id === 'trabant-601'
         ? '2t_carb_28'
         : '2t_carb_24';
 
@@ -637,7 +638,7 @@
         preset.id === 'w16-80-quad'
           ? 'quad_turbo'
           : isDiesel
-          ? 'vtg_turbo'
+          ? (preset.maxBoostBar > 2.2 ? 'compound_diesel' : preset.maxBoostBar > 1.85 ? 'twin_turbo' : 'vtg_turbo')
           : preset.id === 'i4-20-wrc'
           ? 'single_gtx35'
           : isTurbo
@@ -649,7 +650,7 @@
           : isSuper
           ? 'supercharger'
           : 'sc_none',
-      intercooler: isTurbo ? (isHeavy ? 'fmic_race' : 'fmic_street') : 'none',
+      intercooler: (isTurbo || isSuper) ? (isHeavy ? 'fmic_race' : 'fmic_street') : 'none',
       wastegate: isTurbo ? (isDiesel ? 'internal_recirc' : 'open_bov') : 'internal_recirc',
       airFilter:
         preset.type === 'radial'
@@ -709,7 +710,7 @@
       ignitionSystem:
         preset.type === 'radial'
           ? 'ign_dual_mag'
-          : isTurbo
+          : isTurbo || isSuper
           ? 'ign_iridium'
           : 'ign_stock',
       nitrous: 'nos_none',
@@ -740,7 +741,12 @@
           : 'vvt_intake',
       camshaft: preset.camOverlap >= 0.42 ? 'cam_sport' : 'cam_stock',
       valvesprings: preset.redlineRpm >= 8500 ? 'vs_heavy' : 'vs_stock',
-      pistonsRods: isHeavy ? 'pr_billet' : isTurbo || preset.redlineRpm >= 8800 ? 'pr_forged' : 'pr_cast',
+      pistonsRods:
+        isHeavy || (isDiesel && preset.maxBoostBar >= 2.5)
+          ? 'pr_billet'
+          : isTurbo || isSuper || preset.redlineRpm >= 8800
+          ? 'pr_forged'
+          : 'pr_cast',
       flywheel: 'fw_stock',
       compression: 'cr_stock',
       coolingSystem: isHeavy ? 'cool_alu' : 'cool_stock',
@@ -756,7 +762,11 @@
           ? 'hdr_topmount'
           : 'hdr_cast',
       downpipe:
-        preset.isTwoStroke || preset.type === 'radial' || preset.redlineRpm >= 12000 || (preset.soundProfile && preset.soundProfile.exhaustOpenness >= 0.96)
+        (EngineSim.isSlotCompatible && !EngineSim.isSlotCompatible('downpipe', preset)) ||
+        preset.isTwoStroke ||
+        preset.type === 'radial' ||
+        preset.redlineRpm >= 12000 ||
+        (preset.soundProfile && preset.soundProfile.exhaustOpenness >= 0.96)
           ? 'dp_catless'
           : preset.soundProfile && preset.soundProfile.exhaustOpenness >= 0.8
           ? 'dp_200cell'
@@ -775,6 +785,8 @@
           ? 'prop_direct'
           : preset.id === 'r6-truck-diesel'
           ? 'truck_12'
+          : preset.id === 'trabant-601'
+          ? 'manual_4'
           : preset.id === 'single-450' || preset.id === '2t-250-single'
           ? 'moto_5'
           : isTwoStroke
@@ -787,7 +799,7 @@
           ? 'auto_8'
           : 'manual_6',
       finalDrive: preset.type === 'radial' || preset.id === 'r6-truck-diesel' ? 'fd_drag' : 'fd_stock',
-      clutch: isHeavy ? 'cl_twin' : isTurbo ? 'cl_sport' : 'cl_stock'
+      clutch: isHeavy ? 'cl_twin' : (isTurbo || isSuper) ? 'cl_sport' : 'cl_stock'
     };
   };
 
@@ -1089,9 +1101,8 @@
           preset.id === '2t-50-moped' ? 54
           : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 72
           : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 140
-          : preset.id === 'trabant-601' ? 115
+          : preset.id === 'trabant-601' || preset.id === '2t-750-triple' ? 128
           : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 158
-          : preset.id === '2t-750-triple' ? 128
           : preset.isTwoStroke ? 112
           : preset.id === 'single-450' ? 168
           : preset.type === 'radial' ? 192
@@ -1100,9 +1111,9 @@
           preset.id === '2t-50-moped' ? 30
           : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 34
           : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 48
-          : preset.id === 'trabant-601' ? 42
+          : preset.id === 'trabant-601' || preset.id === '2t-750-triple' ? 45
           : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 50
-          : preset.id === '2t-750-triple' ? 45
+          : preset.isTwoStroke ? 42
           : preset.type === 'radial' ? 56
           : 45,
         needleClip: 3, // 1 (lean) .. 5 (rich)
@@ -1112,9 +1123,8 @@
           preset.id === '2t-50-moped' ? 12
           : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 16
           : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 30
-          : preset.id === 'trabant-601' ? 28
+          : preset.id === 'trabant-601' || preset.id === '2t-750-triple' ? 28
           : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 34
-          : preset.id === '2t-750-triple' ? 28
           : preset.isTwoStroke ? 24
           : preset.id === 'single-450' ? 39
           : preset.type === 'radial' ? 50

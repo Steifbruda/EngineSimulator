@@ -710,10 +710,14 @@ html, body {
 }
 
 .cutaway-wrap,
-.dyno-wrap,
-.scope-wrap {
+.dyno-wrap {
   flex: 1;
   min-height: 175px;
+}
+
+.scope-wrap {
+  flex: 1;
+  min-height: 110px;
 }
 
 /* Ordered Installed Components List */
@@ -805,6 +809,10 @@ html, body {
   border: 1px solid rgba(34, 197, 94, 0.3);
   padding: 2px 7px;
   border-radius: 99px;
+}
+
+#audioModeBadge {
+  cursor: pointer;
 }
 
 canvas {
@@ -1466,6 +1474,12 @@ input[type="range"] {
   color: #fde68a;
 }
 
+.workshop-sidebar {
+  min-height: 0;
+  max-height: calc(100vh - 165px);
+  overflow-y: auto;
+}
+
 .workshop-main {
   max-height: calc(100vh - 165px);
   overflow-y: auto;
@@ -1548,6 +1562,8 @@ input[type="range"] {
 /* Standalone ECU View */
 .ecu-layout.active {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1602,9 +1618,15 @@ input[type="range"] {
 
 .ecu-grid {
   flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 1.25fr 0.95fr;
   gap: 12px;
+}
+
+.ecu-strategies-panel {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .ecu-grid.carb-mode {
@@ -1760,6 +1782,10 @@ input[type="range"] {
   .ecu-grid,
   .strategy-cards {
     grid-template-columns: 1fr;
+  }
+  .workshop-sidebar,
+  .workshop-main {
+    max-height: none;
   }
 }
 
@@ -2281,6 +2307,9 @@ input[type="range"]:disabled {
   .specs-grid-wide {
     grid-template-columns: minmax(0, 1fr);
   }
+  .installed-parts-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* 3D Engine Controls Bar & Part Inspector Toast */
@@ -2412,12 +2441,8 @@ body.motor-hidden .builder-preview-host {
   display: none !important;
 }
 
-body.motor-hidden .workshop-layout.active {
-  grid-template-columns: 250px minmax(0, 1fr);
-}
-
-body.motor-hidden .builder-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+body.motor-hidden .center-top-grid {
+  grid-template-columns: 1fr;
 }
 
 /* All-View Live Motor Preview Dock (#47) */
@@ -2444,8 +2469,20 @@ body.motor-hidden .builder-grid {
 }
 
 @media (min-width: 1261px) {
+  body.motor-hidden .workshop-layout.active {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+  body.motor-hidden .builder-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   body:not(.motor-hidden) .ecu-grid {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(300px, 0.85fr);
+  }
+  body:not(.motor-hidden) .ecu-grid.carb-mode {
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+  }
+  body.motor-hidden .ecu-grid.carb-mode {
+    grid-template-columns: 1fr;
   }
   body:not(.motor-hidden) .obd-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(300px, 0.85fr);

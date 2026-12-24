@@ -107,13 +107,12 @@ export function createValve(boreR, isIntake, mats) {
 export function createFlywheel(radius, mats) {
   const g = new THREE.Group();
   const diskGeo = new THREE.CylinderGeometry(radius, radius, radius * 0.18, 32);
-  diskGeo.rotateZ(Math.PI / 2);
+  diskGeo.rotateX(Math.PI / 2);
   const disk = new THREE.Mesh(diskGeo, mats.flywheel);
   g.add(disk);
 
-  // Starter ring gear rim
+  // Starter ring gear rim (TorusGeometry lies in XY plane around Z by default)
   const rimGeo = new THREE.TorusGeometry(radius * 1.02, radius * 0.06, 8, 32);
-  rimGeo.rotateY(Math.PI / 2);
   const rim = new THREE.Mesh(rimGeo, mats.brass);
   g.add(rim);
 

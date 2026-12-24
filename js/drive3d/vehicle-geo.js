@@ -105,7 +105,7 @@ export function makeSymmetricLoft(stations, { longSteps = 36, closedCaps = true,
       for (const p of ring) {
         const az = Math.abs(p.z);
         for (const arch of arches) {
-          if (az < (arch.zMin || 0.35)) continue;
+          if (az < (arch.zMin ?? 0.35)) continue;
           const dx = p.x - arch.x;
           if (Math.abs(dx) < arch.r) {
             const archTop = arch.y + Math.sqrt(arch.r * arch.r - dx * dx);
@@ -486,18 +486,30 @@ export function makeCarWheel(name, x, y, z, radius, width, {
   g.add(sw);
 
   if (chevron) {
-    // Sanft gerundete V-Chevron-Stollen, die bündig um die Reifenkrone laufen
+    // Sanft gerundete V-Chevron-Stollen, die bündig in der Tangential-Axial-Ebene um die Reifenkrone laufen
     const nLugs = 18;
-    const lugGeo = new THREE.CylinderGeometry(0.024, 0.032, width * 0.46, 8);
-    lugGeo.rotateX(Math.PI / 2);
+    const lugGeo = new THREE.CylinderGeometry(0.024, 0.024, width * 0.46, 8);
+    const rLug = rBase - 0.004;
+    const radial = new THREE.Vector3();
+    const tangent = new THREE.Vector3();
+    const lugDir = new THREE.Vector3();
+    const sideAxis = new THREE.Vector3();
+    const basis = new THREE.Matrix4();
     for (let i = 0; i < nLugs; i++) {
       const a = (i / nLugs) * Math.PI * 2;
       for (const side of [-1, 1]) {
         const lug = new THREE.Mesh(lugGeo, tireM);
         const aOff = a + side * 0.055;
-        lug.position.set(Math.cos(aOff) * (rBase - 0.002), Math.sin(aOff) * (rBase - 0.002), side * width * 0.21);
-        lug.rotation.z = aOff + Math.PI / 2;
-        lug.rotation.y = side * 0.42;
+        const ca = Math.cos(aOff);
+        const sa = Math.sin(aOff);
+        const ang = side * 0.42;
+        radial.set(ca, sa, 0);
+        tangent.set(-sa, ca, 0);
+        lugDir.set(tangent.x * Math.sin(ang), tangent.y * Math.sin(ang), Math.cos(ang));
+        sideAxis.crossVectors(lugDir, radial);
+        basis.makeBasis(sideAxis, lugDir, radial);
+        lug.position.set(ca * rLug, sa * rLug, side * width * 0.21);
+        lug.quaternion.setFromRotationMatrix(basis);
         g.add(lug);
       }
     }
@@ -590,15 +602,18 @@ export function makeSpokedWheel(name, x, y, z, radius = 0.29, tireHalfW = 0.038)
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.098, 20).rotateX(Math.PI / 2), aluM));
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.14, 12).rotateX(Math.PI / 2), chromeM));
 
-  const spokeLen = rRim - 0.062;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const rimInnerR = rRim - 0.008;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     const side = i % 2 === 0 ? 1 : -1;
-    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, spokeLen, 5), chromeM);
-    const midR = 0.058 + spokeLen * 0.5;
-    sp.position.set(Math.cos(a) * midR, Math.sin(a) * midR, side * 0.017);
-    sp.rotation.z = a + Math.PI / 2 + side * 0.16;
-    sp.rotation.x = side * 0.12;
+    const p0 = new THREE.Vector3(Math.cos(a) * 0.056, Math.sin(a) * 0.056, side * 0.022);
+    const p1 = new THREE.Vector3(Math.cos(a + side * 0.18) * rimInnerR, Math.sin(a + side * 0.18) * rimInnerR, 0);
+    const dir = p1.clone().sub(p0);
+    const len = dir.length();
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, len, 5), chromeM);
+    sp.position.copy(p0).add(p1).multiplyScalar(0.5);
+    sp.quaternion.setFromUnitVectors(UP, dir.normalize());
     g.add(sp);
   }
 

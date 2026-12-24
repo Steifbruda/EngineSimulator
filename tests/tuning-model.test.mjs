@@ -2,12 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EngineSim, fileExists, loadGlb, stockParts } from './helpers.mjs';
 import { EngineModel } from '../js/engine3d/engine-models.js';
+import { buildSimsonEngineModel } from '../js/engine3d/simson-engine.js';
 import { CARB_UNITS, FILTER_UNITS, TUNING_KITS, loadTuning, planTuning } from '../js/engine3d/tuning-kits.js';
 
+const SIMSON_PROCEDURAL_IDS = new Set([
+  'simson-s51-m541',
+  'simson-schwalbe-kr51',
+  'simson-bb130'
+]);
+
+const MODEL_FILE_ALIASES = {
+  'trabant-601': '2t-500-twin'
+};
+
 const load = (path) => loadGlb(path.replace(/^\.\//, ''));
+const loadEngine = (id) => (
+  SIMSON_PROCEDURAL_IDS.has(id)
+    ? Promise.resolve(buildSimsonEngineModel(id))
+    : loadGlb(`assets/models/engines/${MODEL_FILE_ALIASES[id] || id}.glb`)
+);
 
 async function build(id, changes) {
-  const model = new EngineModel(await loadGlb(`assets/models/engines/${id}.glb`));
+  const model = new EngineModel(await loadEngine(id));
   const stock = stockParts(id);
   const apply = async (c) => {
     const plan = planTuning(id, { ...stock, ...c }, stock);
@@ -114,8 +130,9 @@ test('alle Umbausätze sind vorhanden und passen zu ihrem Motor', async (t) => {
   }
   for (const [id, kits] of Object.entries(TUNING_KITS)) {
     await t.test(id, async () => {
-      const engine = new EngineModel(await loadGlb(`assets/models/engines/${id}.glb`));
+      const engine = new EngineModel(await loadEngine(id));
       const stockIds = new Set(ids(engine));
+      assert.ok(stockIds.size > 0, `${id}: keine Teile`);
       const naIds = kits.includes('na') ? ids({ object: (await loadGlb(`assets/models/parts/${id}/na.glb`)).scene }) : [];
       for (const kit of kits) {
         const gltf = await loadGlb(`assets/models/parts/${id}/${kit}.glb`);

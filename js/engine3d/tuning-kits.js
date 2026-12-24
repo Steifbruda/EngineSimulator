@@ -348,7 +348,7 @@ export function planTuning(id, parts, stock) {
     } else {
       // Ohne Umbausatz bzw. unter Ladedruck: Vergaser an der Drosselklappe (Blow-Through) oder am eigenen Vergaserplatz
       addBoltOn('carbSystem', parts.carbSystem, { ctx: { boosted, stockCarb: stock.carbSystem } });
-      if (parts.carbSystem !== 'efi') openStacks = !boosted;
+      if (parts.carbSystem in CARBS) openStacks = !boosted;
     }
   }
 

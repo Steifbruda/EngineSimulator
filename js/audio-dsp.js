@@ -333,7 +333,8 @@
           for (let c = 0; c < cyls; c++) {
             const bank = banks[c] || 0;
             const delayDeg = ((bankDelayMs[bank] || 0) * 0.001) * (rpm / 60) * 360;
-            const basePhase = (this.crankDeg - (offsets[c] || 0) - delayDeg + cycleDeg * 2) % cycleDeg;
+            const rawBasePhase = this.crankDeg - (offsets[c] || 0) - delayDeg;
+            const basePhase = ((rawBasePhase % cycleDeg) + cycleDeg) % cycleDeg;
 
             if (basePhase < this.cylPrevPhase[c]) {
               this.cylJitterAmp[c] = 1.0 + white * dispScale * (st.isDiesel ? 1.2 : 1.0);
@@ -344,7 +345,8 @@
             }
             this.cylPrevPhase[c] = basePhase;
 
-            const phase = (basePhase + this.cylJitterPhase[c] + cycleDeg) % cycleDeg;
+            const rawPhase = basePhase + this.cylJitterPhase[c];
+            const phase = ((rawPhase % cycleDeg) + cycleDeg) % cycleDeg;
             const cAmp = this.cylJitterAmp[c];
 
             if (firingActive) {

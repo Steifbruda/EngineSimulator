@@ -661,8 +661,8 @@ export function buildSimsonEngineModel(id) {
       fg.translate(0, 0, fz);
       parts.push(fg);
     }
-    const inStub = new THREE.CylinderGeometry(0.0125, 0.0135, 0.026, 16);
-    inStub.translate(0, -(finD * 0.5 + 0.003), cylBaseZ + cylH * 0.38);
+    const inStub = new THREE.CylinderGeometry(0.0125, 0.0135, 0.016, 16);
+    inStub.translate(0, -(finD * 0.5 - 0.002), cylBaseZ + cylH * 0.38);
     parts.push(inStub);
     const outStub = new THREE.CylinderGeometry(0.015, 0.016, 0.022, 16);
     outStub.translate(0, finD * 0.5 + 0.003, cylBaseZ + cylH * 0.44);
@@ -724,7 +724,7 @@ export function buildSimsonEngineModel(id) {
     partId: 'cylinder_head_1',
     label: isBB130 ? 'Racing-Zylinderkopf (Fächerrippen)' : 'Simson Zylinderkopf (Fächerrippen)',
     group: 'Zylinderkopf',
-    workshopGroup: 'head',
+    workshopGroup: 'internals',
     housing: true,
     explode: [0, 0, 0.18]
   });
@@ -739,9 +739,11 @@ export function buildSimsonEngineModel(id) {
       nutPts.push(nut);
     }
   }
-  addPart(root, merge(nutPts), M.chrom, { partId: 'head_bolts_1', label: 'Zylinderkopf-Hutmuttern (4×)', group: 'Zylinderkopf', workshopGroup: 'head', explode: [0, 0, 0.23] });
+  addPart(root, merge(nutPts), M.chrom, { partId: 'head_bolts_1', label: 'Zylinderkopf-Hutmuttern (4×)', group: 'Zylinderkopf', workshopGroup: 'internals', explode: [0, 0, 0.23] });
 
   // Zündkerze + gewinkelter Kerzenstecker + Zündkabel zum Limadeckel!
+  const plugPos = new THREE.Vector3(0, -0.004, headBaseZ + 0.03);
+  const plugEuler = new THREE.Euler(-0.2, 0, 0);
   const plugBase = new THREE.CylinderGeometry(0.007, 0.007, 0.01, 6).rotateX(Math.PI / 2);
   plugBase.translate(0, 0, 0.005);
   const plugIns = new THREE.CylinderGeometry(0.0048, 0.0054, 0.02, 14).rotateX(Math.PI / 2);
@@ -751,8 +753,8 @@ export function buildSimsonEngineModel(id) {
     label: 'Isolator Spezial Zündkerze (M14-260)',
     group: 'Zündung',
     workshopGroup: 'ignition',
-    pos: [0, -0.004, headBaseZ + 0.03],
-    rot: [-0.2, 0, 0],
+    pos: [plugPos.x, plugPos.y, plugPos.z],
+    rot: [plugEuler.x, plugEuler.y, plugEuler.z],
     explode: [0, 0, 0.27]
   });
   const boot1 = new THREE.CylinderGeometry(0.0076, 0.007, 0.022, 12).rotateX(Math.PI / 2);
@@ -760,17 +762,20 @@ export function buildSimsonEngineModel(id) {
   const bootElbow = new THREE.CylinderGeometry(0.0062, 0.0062, 0.018, 10).rotateZ(Math.PI / 2);
   bootElbow.translate(0.009, 0, 0.041);
   addPart(root, merge([boot1, bootElbow]), M.gummi, {
-    partId: 'spark_plug_boot_1',
+    partId: 'spark_plug_cap_1',
     label: 'NGK Kerzenstecker',
     group: 'Zündung',
     workshopGroup: 'ignition',
-    pos: [0, -0.004, headBaseZ + 0.03],
-    rot: [-0.2, 0, 0],
+    pos: [plugPos.x, plugPos.y, plugPos.z],
+    rot: [plugEuler.x, plugEuler.y, plugEuler.z],
     explode: [0, 0, 0.31]
   });
+  const wireStart = new THREE.Vector3(0.016, 0, 0.041).applyEuler(plugEuler).add(plugPos);
+  const wireExit = new THREE.Vector3(0.034, 0, 0.041).applyEuler(plugEuler).add(plugPos);
   const wireCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.017, -0.011, headBaseZ + 0.068),
-    new THREE.Vector3(0.064, -0.026, headBaseZ + 0.048),
+    wireStart,
+    wireExit,
+    new THREE.Vector3(0.064, -0.018, headBaseZ + 0.048),
     new THREE.Vector3(0.076, -0.042, cylBaseZ + 0.02),
     new THREE.Vector3(0.076, -0.036, 0.026)
   ]);
@@ -783,10 +788,91 @@ export function buildSimsonEngineModel(id) {
   });
 
   // =========================================================================
-  // 7. BVF 16N1 / PWK VERGASER (abgerundete Schwimmerkammer, Messing-Schrauben, animierter Schieber)
+  // 7. MEMBRANKASTEN, ANSAUGGUMMI & BVF 16N1 / PWK VERGASER
   // =========================================================================
-  const carbY = -(finD * 0.5 + 0.034);
   const carbZ = cylBaseZ + cylH * 0.38;
+  const reedStartY = -(finD * 0.5 + 0.001);
+  const reedDepth = isBB130 ? 0.017 : 0.011;
+  const reedW = isBB130 ? 0.044 : 0.034;
+  const reedH = isBB130 ? 0.036 : 0.026;
+  const reedCenterY = reedStartY - reedDepth * 0.5;
+  const reedEndY = reedStartY - reedDepth;
+
+  const makeReedCageGeo = () => {
+    const bodyShape = makeRoundedRectShape(reedW, reedH, 0.004);
+    const body = new THREE.ExtrudeGeometry(bodyShape, { depth: reedDepth, bevelEnabled: false });
+    body.translate(0, 0, -reedDepth * 0.5);
+    body.rotateX(Math.PI / 2);
+    const parts = [body];
+    const boltXs = isBB130 ? [-reedW * 0.36, reedW * 0.36] : [-reedW * 0.38, reedW * 0.38];
+    const boltZs = isBB130 ? [-reedH * 0.34, reedH * 0.34] : [0];
+    for (const bx of boltXs) {
+      for (const bz of boltZs) {
+        const bolt = new THREE.CylinderGeometry(0.0028, 0.0028, 0.004, 6);
+        bolt.translate(bx, -reedDepth * 0.5 - 0.0015, bz);
+        parts.push(bolt);
+      }
+    }
+    return merge(parts);
+  };
+  addPart(root, makeReedCageGeo(), isBB130 ? M.alu_glatt : M.alu_guss, {
+    partId: 'reed_cage_1',
+    label: isBB130 ? 'BB130 Membrankasten (V-Force Aufnahme)' : 'Einlass-Membranblock',
+    group: 'Ansaugung',
+    workshopGroup: 'intake',
+    pos: [0, reedCenterY, carbZ],
+    explode: [0, -0.055, 0]
+  });
+
+  const makeReedPetalsGeo = () => {
+    const topLeaf = new THREE.BoxGeometry(reedW * 0.64, reedDepth * 0.85, 0.0016);
+    topLeaf.rotateX(0.32);
+    topLeaf.translate(0, 0.001, reedH * 0.15);
+    const botLeaf = new THREE.BoxGeometry(reedW * 0.64, reedDepth * 0.85, 0.0016);
+    botLeaf.rotateX(-0.32);
+    botLeaf.translate(0, 0.001, -reedH * 0.15);
+    const rimShape = makeRoundedRectShape(reedW + 0.0022, reedH + 0.0022, 0.0045);
+    const rimHole = new THREE.Path();
+    rimHole.absarc(0, 0, 0.0105, 0, Math.PI * 2, true);
+    rimShape.holes.push(rimHole);
+    const rim = new THREE.ExtrudeGeometry(rimShape, { depth: 0.0016, bevelEnabled: false });
+    rim.translate(0, 0, -0.0008);
+    rim.rotateX(Math.PI / 2);
+    rim.translate(0, -reedDepth * 0.5 - 0.0008, 0);
+    return merge([topLeaf, botLeaf, rim]);
+  };
+  addPart(root, makeReedPetalsGeo(), M.stahl, {
+    partId: 'reed_petals_1',
+    label: 'Einlass-Membranzungen',
+    group: 'Ansaugung',
+    workshopGroup: 'intake',
+    pos: [0, reedCenterY, carbZ],
+    explode: [0, -0.032, 0]
+  });
+
+  const rubberLen = 0.012;
+  const rubberY = reedEndY - 0.0016 - rubberLen * 0.5;
+  const makeIntakeRubberGeo = () => {
+    const flShape = makeRoundedRectShape(reedW * 0.96, reedH * 0.88, 0.0045);
+    const fl = new THREE.ExtrudeGeometry(flShape, { depth: 0.004, bevelEnabled: false });
+    fl.translate(0, 0, -0.002);
+    fl.rotateX(Math.PI / 2);
+    fl.translate(0, rubberLen * 0.5 - 0.002, 0);
+    const sleeve = new THREE.CylinderGeometry(0.0155, 0.015, rubberLen, 20);
+    const rib = new THREE.TorusGeometry(0.016, 0.0016, 8, 20).rotateX(Math.PI / 2);
+    rib.translate(0, -0.001, 0);
+    return merge([fl, sleeve, rib]);
+  };
+  addPart(root, makeIntakeRubberGeo(), M.gummi, {
+    partId: 'intake_rubber_1',
+    label: 'Ansauggummi / Vergaserflansch',
+    group: 'Ansaugung',
+    workshopGroup: 'intake',
+    pos: [0, rubberY, carbZ],
+    explode: [0, -0.082, 0]
+  });
+
+  const carbY = reedEndY - 0.0016 - rubberLen - 0.0185;
 
   const makeCarbBodyGeo = () => {
     const venturi = new THREE.CylinderGeometry(0.0135, 0.0135, 0.038, 18);

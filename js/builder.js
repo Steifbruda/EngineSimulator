@@ -540,65 +540,13 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
-          if (!parsed || typeof parsed !== 'object') {
-            throw new Error('Ungültige JSON-Struktur');
+          const sanitized = CustomEngineBuilder.sanitizePreset(parsed);
+          if (!sanitized) {
+            throw new Error('Ungültige JSON-Struktur oder Pflichtfelder fehlen (cylinders, boreMm, strokeMm)');
           }
-          const cyls = Math.max(1, Math.min(16, Math.round(Number(parsed.cylinders) || 0)));
-          const bore = Number(parsed.boreMm);
-          const stroke = Number(parsed.strokeMm);
-          if (!cyls || !(bore > 10) || !(stroke > 10)) {
-            throw new Error('Pflichtfelder fehlen (cylinders, boreMm, strokeMm)');
+          if (!String(sanitized.id || '').startsWith('custom-')) {
+            sanitized.id = `custom-${Date.now()}`;
           }
-          // Sanitize text fields & fill missing defaults safely (fixes #16 & #17!)
-          const safeType = ['inline', 'v', 'boxer', 'radial', 'rotary'].includes(parsed.type) ? parsed.type : 'inline';
-          const cycleDeg = safeType === 'rotary' || parsed.isTwoStroke ? 360 : 720;
-          const sanitized = Object.assign({
-            id: `custom-${Date.now()}`,
-            category: 'Eigene Motoren',
-            description: 'Importierter Custom-Motor',
-            bankAngleDeg: safeType === 'v' ? 90 : safeType === 'boxer' ? 180 : 0,
-            rodLengthMm: Math.round(stroke * 1.65),
-            compressionRatio: 10.5,
-            idleRpm: 850,
-            redlineRpm: 7000,
-            maxRpm: 7500,
-            flywheelInertia: 0.2,
-            peakTorqueNm: Math.max(10, Math.round((Math.PI / 4) * bore * bore * stroke * cyls / 10000)),
-            torquePeakRpm: 4500,
-            camOverlap: 0.3,
-            fuelType: 'gasoline',
-            aspiration: 'na',
-            maxBoostBar: 0.0
-          }, parsed, {
-            name: String(parsed.name || 'Importierter Motor').slice(0, 48),
-            shortName: String(parsed.shortName || parsed.name || 'Custom').slice(0, 20),
-            category: String(parsed.category || 'Eigene Motoren').slice(0, 28),
-            type: safeType,
-            cylinders: cyls,
-            boreMm: bore,
-            strokeMm: stroke,
-            firingOffsetsDeg: Array.isArray(parsed.firingOffsetsDeg) && parsed.firingOffsetsDeg.length === cyls
-              ? parsed.firingOffsetsDeg.map(Number)
-              : Array.from({ length: cyls }, (_, i) => (i * cycleDeg) / cyls),
-            crankThrowsDeg: Array.isArray(parsed.crankThrowsDeg) && parsed.crankThrowsDeg.length === cyls
-              ? parsed.crankThrowsDeg.map(Number)
-              : Array.from({ length: cyls }, (_, i) => (i * 360) / cyls),
-            bankIndices: Array.isArray(parsed.bankIndices) && parsed.bankIndices.length === cyls
-              ? parsed.bankIndices.map(Number)
-              : new Array(cyls).fill(0),
-            bankPhaseOffsetMs: Array.isArray(parsed.bankPhaseOffsetMs) && parsed.bankPhaseOffsetMs.length >= 2
-              ? [Number(parsed.bankPhaseOffsetMs[0]) || 0, Number(parsed.bankPhaseOffsetMs[1]) || 0]
-              : [0, 0],
-            soundProfile: Object.assign({
-              exhaustResonanceHz: 135,
-              exhaustOpenness: 0.72,
-              bassGain: 0.75,
-              rasp: 0.55,
-              mechanicalNoise: 0.35,
-              crackleIntensity: 0.45,
-              turboWhistle: 0.0
-            }, parsed.soundProfile || {})
-          });
           this.loadFromPreset(sanitized);
         } catch (err) {
           alert(`Motor-Import fehlgeschlagen: ${err && err.message ? err.message : 'Ungültige JSON-Datei'}`);
@@ -710,6 +658,9 @@
 
     buildPresetCopy() {
       const d = this._clonePreset(this.draft);
+      if (!String(d.id || '').startsWith('custom-')) {
+        d.id = 'custom-draft-' + Date.now();
+      }
       d.description = `${d.cylinders}-Zylinder Custom-Motor (${EngineSim.getPresetDisplacementLiters(d).toFixed(2)} L)`;
       d.maxRpm = Math.max(d.redlineRpm + 500, d.maxRpm || d.redlineRpm + 500);
       d.isCustom = true;
@@ -728,60 +679,128 @@
     }
 
     static sanitizePreset(parsed) {
-      if (!parsed || typeof parsed !== 'object') return null;
-      const cyls = Math.max(1, Math.min(24, Math.round(Number(parsed.cylinders) || 0)));
-      const bore = Number(parsed.boreMm);
-      const stroke = Number(parsed.strokeMm);
-      if (!cyls || !(bore >= 10) || !(stroke >= 5)) return null;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      const num = (val, fallback, min, max) => {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.max(min, Math.min(max, n));
+      };
+      const rawCyls = Number(parsed.cylinders);
+      const rawBore = Number(parsed.boreMm);
+      const rawStroke = Number(parsed.strokeMm);
+      if (!Number.isFinite(rawCyls) || rawCyls < 1 || !Number.isFinite(rawBore) || rawBore < 10 || !Number.isFinite(rawStroke) || rawStroke < 5) {
+        return null;
+      }
       const safeType = ['inline', 'v', 'boxer', 'radial', 'rotary'].includes(parsed.type) ? parsed.type : 'inline';
-      const cycleDeg = safeType === 'rotary' || parsed.isTwoStroke ? 360 : 720;
-      return Object.assign({
-        id: `custom-${Date.now()}`,
-        category: 'Eigene Motoren',
-        description: 'Eigener Custom-Motor',
-        bankAngleDeg: safeType === 'v' ? 90 : safeType === 'boxer' ? 180 : 0,
-        rodLengthMm: Math.round(stroke * 1.65),
-        compressionRatio: 10.5,
-        idleRpm: 850,
-        redlineRpm: 7000,
-        maxRpm: 7500,
-        flywheelInertia: 0.2,
-        peakTorqueNm: Math.max(10, Math.round((Math.PI / 4) * bore * bore * stroke * cyls / 10000)),
-        torquePeakRpm: 4500,
-        camOverlap: 0.3,
-        fuelType: 'gasoline',
-        aspiration: 'na',
-        maxBoostBar: 0.0
-      }, parsed, {
+      let cyls = Math.max(1, Math.min(24, Math.round(rawCyls)));
+      if (safeType === 'rotary') cyls = Math.max(1, Math.min(6, cyls));
+      const bore = num(rawBore, 86, 10, 500);
+      const stroke = num(rawStroke, 86, 5, 500);
+      const isTwoStroke = safeType === 'rotary' ? false : Boolean(parsed.isTwoStroke);
+      const cycleDeg = safeType === 'rotary' || isTwoStroke ? 360 : 720;
+
+      const defaultBankAngle = safeType === 'v' ? 90 : safeType === 'boxer' ? 180 : 0;
+      const bankAngleDeg =
+        safeType === 'boxer'
+          ? 180
+          : safeType === 'inline' || safeType === 'rotary'
+          ? 0
+          : num(parsed.bankAngleDeg, defaultBankAngle, 5, 180);
+      const rodLengthMm = num(parsed.rodLengthMm, Math.round(stroke * 1.65), Math.max(15, stroke * 0.6), 1000);
+      const compressionRatio = num(parsed.compressionRatio, 10.5, 3.0, 40.0);
+      const idleRpm = Math.round(num(parsed.idleRpm, 850, 100, 10000));
+      const redlineRpm = Math.round(Math.max(idleRpm + 300, num(parsed.redlineRpm, 7000, 500, 30000)));
+      const maxRpm = Math.round(Math.max(redlineRpm + 400, num(parsed.maxRpm, redlineRpm + 500, 900, 32000)));
+      const flywheelInertia = num(parsed.flywheelInertia, 0.2, 0.005, 15.0);
+      const defaultTorque = Math.max(10, Math.round(((Math.PI / 4) * bore * bore * stroke * cyls) / 10000));
+      const peakTorqueNm = num(parsed.peakTorqueNm, defaultTorque, 1, 25000);
+      const torquePeakRpm = Math.round(
+        num(
+          parsed.torquePeakRpm,
+          Math.min(redlineRpm - 200, Math.max(idleRpm + 200, Math.round(redlineRpm * 0.65))),
+          200,
+          28000
+        )
+      );
+      const camOverlap = num(parsed.camOverlap, 0.3, 0, 1.0);
+      const safeFuel = ['gasoline', 'diesel'].includes(parsed.fuelType) ? parsed.fuelType : 'gasoline';
+      const safeAsp = ['na', 'turbo', 'supercharger'].includes(parsed.aspiration) ? parsed.aspiration : 'na';
+      const maxBoostBar = safeAsp === 'na' ? 0.0 : num(parsed.maxBoostBar, 0.8, 0.0, 5.0);
+
+      const sp = parsed.soundProfile && typeof parsed.soundProfile === 'object' ? parsed.soundProfile : {};
+      const safeSoundProfile = {
+        exhaustResonanceHz: num(sp.exhaustResonanceHz, 135, 25, 600),
+        exhaustOpenness: num(sp.exhaustOpenness, 0.72, 0.1, 1.0),
+        bassGain: num(sp.bassGain, 0.75, 0, 1.5),
+        rasp: num(sp.rasp, 0.55, 0, 1.5),
+        mechanicalNoise: num(sp.mechanicalNoise, 0.35, 0, 1.5),
+        crackleIntensity: num(sp.crackleIntensity, 0.45, 0, 1.5),
+        turboWhistle: num(sp.turboWhistle, 0.0, 0, 1.5)
+      };
+
+      const safeFiring =
+        Array.isArray(parsed.firingOffsetsDeg) &&
+        parsed.firingOffsetsDeg.length === cyls &&
+        parsed.firingOffsetsDeg.every((v) => Number.isFinite(Number(v)))
+          ? parsed.firingOffsetsDeg.map((v) => ((Number(v) % cycleDeg) + cycleDeg) % cycleDeg)
+          : Array.from({ length: cyls }, (_, i) => (i * cycleDeg) / cyls);
+      const safeThrows =
+        Array.isArray(parsed.crankThrowsDeg) &&
+        parsed.crankThrowsDeg.length === cyls &&
+        parsed.crankThrowsDeg.every((v) => Number.isFinite(Number(v)))
+          ? parsed.crankThrowsDeg.map((v) => ((Number(v) % 360) + 360) % 360)
+          : Array.from({ length: cyls }, (_, i) => (i * 360) / cyls);
+      const safeBanks =
+        Array.isArray(parsed.bankIndices) &&
+        parsed.bankIndices.length === cyls &&
+        parsed.bankIndices.every((v) => Number.isFinite(Number(v)))
+          ? parsed.bankIndices.map((v) => (Number(v) === 1 ? 1 : 0))
+          : new Array(cyls).fill(0);
+      const safeBankOffset =
+        Array.isArray(parsed.bankPhaseOffsetMs) && parsed.bankPhaseOffsetMs.length >= 2
+          ? [num(parsed.bankPhaseOffsetMs[0], 0, 0, 25), num(parsed.bankPhaseOffsetMs[1], 0, 0, 25)]
+          : [0, 0];
+
+      const safeId =
+        typeof parsed.id === 'string' && parsed.id.trim()
+          ? parsed.id.trim().slice(0, 64)
+          : `custom-${Date.now()}`;
+
+      const result = {
+        id: safeId,
         name: String(parsed.name || 'Custom-Motor').slice(0, 48),
         shortName: String(parsed.shortName || parsed.name || 'Custom').slice(0, 20),
         category: String(parsed.category || 'Eigene Motoren').slice(0, 28),
+        description: String(parsed.description || 'Eigener Custom-Motor').slice(0, 200),
         type: safeType,
+        isTwoStroke,
         cylinders: cyls,
+        bankAngleDeg,
         boreMm: bore,
         strokeMm: stroke,
-        firingOffsetsDeg: Array.isArray(parsed.firingOffsetsDeg) && parsed.firingOffsetsDeg.length === cyls
-          ? parsed.firingOffsetsDeg.map(Number)
-          : Array.from({ length: cyls }, (_, i) => (i * cycleDeg) / cyls),
-        crankThrowsDeg: Array.isArray(parsed.crankThrowsDeg) && parsed.crankThrowsDeg.length === cyls
-          ? parsed.crankThrowsDeg.map(Number)
-          : Array.from({ length: cyls }, (_, i) => (i * 360) / cyls),
-        bankIndices: Array.isArray(parsed.bankIndices) && parsed.bankIndices.length === cyls
-          ? parsed.bankIndices.map(Number)
-          : new Array(cyls).fill(0),
-        bankPhaseOffsetMs: Array.isArray(parsed.bankPhaseOffsetMs) && parsed.bankPhaseOffsetMs.length >= 2
-          ? [Number(parsed.bankPhaseOffsetMs[0]) || 0, Number(parsed.bankPhaseOffsetMs[1]) || 0]
-          : [0, 0],
-        soundProfile: Object.assign({
-          exhaustResonanceHz: 135,
-          exhaustOpenness: 0.72,
-          bassGain: 0.75,
-          rasp: 0.55,
-          mechanicalNoise: 0.35,
-          crackleIntensity: 0.45,
-          turboWhistle: 0.0
-        }, parsed.soundProfile || {})
-      });
+        rodLengthMm,
+        compressionRatio,
+        crankThrowsDeg: safeThrows,
+        firingOffsetsDeg: safeFiring,
+        bankIndices: safeBanks,
+        bankPhaseOffsetMs: safeBankOffset,
+        idleRpm,
+        redlineRpm,
+        maxRpm,
+        flywheelInertia,
+        peakTorqueNm,
+        torquePeakRpm,
+        camOverlap,
+        fuelType: safeFuel,
+        aspiration: safeAsp,
+        maxBoostBar,
+        isCustom: true,
+        soundProfile: safeSoundProfile
+      };
+      if (parsed.customRotaryLiters !== undefined && parsed.customRotaryLiters !== null && Number.isFinite(Number(parsed.customRotaryLiters))) {
+        result.customRotaryLiters = num(parsed.customRotaryLiters, 1.3, 0.05, 50);
+      }
+      return result;
     }
 
     static loadSavedEngines() {
@@ -890,9 +909,13 @@
         const inp = wrap.querySelector('input');
         inp.addEventListener('change', () => {
           const val = ((Number(inp.value) || 0) % cycleDeg + cycleDeg) % cycleDeg;
+          inp.value = val;
           d.firingOffsetsDeg[i] = val;
           this.selCrankPattern.value = 'custom';
           this._renderCrankDiagram();
+          if (this.callbacks && typeof this.callbacks.onDraftChanged === 'function') {
+            this.callbacks.onDraftChanged(this._clonePreset(d));
+          }
         });
         this.firingGrid.appendChild(wrap);
       }

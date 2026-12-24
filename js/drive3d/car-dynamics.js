@@ -44,10 +44,10 @@ export class CarDynamics {
   }
 
   // physics: EnginePhysics nach step(dt). grip: Haftwert des Untergrunds relativ zu Asphalt
-  update(dt, physics, { steer = 0, handbrake = false, reverse = false, grip = 1, bump = 0, wheelbase = WHEELBASE, wheelRadius: wheelRadiusOverride } = {}) {
+  update(dt, physics, { steer = 0, handbrake = false, reverse = false, grip = 1, bump = 0, wheelbase = WHEELBASE, wheelRadius: wheelRadiusOverride, massKg: massOverride } = {}) {
     const simDt = Math.min(dt, 0.05) * (physics.timeScale || 1);
     const veh = physics.vehicle || { massKg: 1420, wheelRadius: 0.32, tireMu: 1.02 };
-    const massKg = veh.massKg;
+    const massKg = massOverride > 0 ? massOverride : veh.massKg;
     const wheelRadius = wheelRadiusOverride > 0 ? wheelRadiusOverride : veh.wheelRadius;
     const tireMu = veh.tireMu;
     const wb = wheelbase > 0.5 ? wheelbase : WHEELBASE;
@@ -68,7 +68,7 @@ export class CarDynamics {
     this._body(simDt, accel, bump);
 
     // Schlupf nur, wenn die Simulation mehr Kraft auf die Räder gibt, als die Reifen übertragen
-    const limit = (physics.maxTractionN || 0) * grip;
+    const limit = (massOverride > 0 ? massKg * G * tireMu : (physics.maxTractionN || 0)) * grip;
     this.slip = limit > 0 ? clamp(((physics.rawWheelForceN || 0) - limit) / limit, 0, 1) : 0;
     const slide = Math.abs(speed) > 4 ? clamp((Math.abs(this.slipAngle) - 0.12) * 4, 0, 1) : 0;
     const locked = handbrake && speed > 4 ? 0.7 : 0;
@@ -96,7 +96,7 @@ export class CarDynamics {
     const rearDist = wb - frontDist;
     const weightFront = (mass * G * rearDist) / wb;
     const weightRear = (mass * G * frontDist) / wb;
-    const inertia = mass * 1.55;
+    const inertia = mass * 1.55 * clamp((wb / WHEELBASE) ** 2, 0.25, 4.0);
     const fwd = Math.abs(speed);
     // Antriebskraft verbraucht einen Teil der Haftung der Hinterräder
     const drive = clamp(Math.abs(physics.rawWheelForceN || 0) / Math.max(1, mu * mass * G), 0, 1);

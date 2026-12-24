@@ -1,7 +1,7 @@
 // Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ac';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ap';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -51,6 +51,7 @@ export class CarModel {
 
   _initLegacy(root) {
     this.hasHood = true;
+    this.hasOpenEngine = false;
     this.isBike = false;
     this.hoodAxis = AXIS_Y;
     this.hoodOpenRad = -HOOD_OPEN;
@@ -72,7 +73,20 @@ export class CarModel {
     // Teile vor der Radmitte (Scheibe, Sattel) schwenken beim Lenken um die Radmitte, nicht um sich selbst
     for (const w of this.wheels) w.center = this.parts.get(`tire_${w.o.userData.partId.slice(-2)}`).position.clone();
     this.wheelRadius = root.userData.wheelRadius || 0.32;
+    this.wheelbase = root.userData.wheelbase || 2.6;
     this._materialsLegacy();
+
+    this.body.updateMatrixWorld(true);
+    this._legacyExhaustTips = [];
+    for (const side of ['l', 'r']) {
+      const part = this.parts.get(`exhaust_tip_${side}`);
+      if (!part) continue;
+      const tip = new THREE.Box3().setFromObject(part);
+      const c = tip.getCenter(new THREE.Vector3());
+      const pt = new THREE.Vector3(tip.max.x, c.y, c.z);
+      this.body.worldToLocal(pt);
+      this._legacyExhaustTips.push(pt);
+    }
 
     for (const id of ['steering_wheel', 'shift_lever', 'handbrake_lever', 'pedal_clutch', 'pedal_brake', 'pedal_gas', 'hood']) {
       const o = this.parts.get(id);
@@ -84,6 +98,7 @@ export class CarModel {
     const meta = root.userData || {};
     this.meta = meta;
     this.hasHood = Boolean(meta.hasHood);
+    this.hasOpenEngine = Boolean(meta.hasOpenEngine);
     this.isBike = Boolean(meta.isBike);
     this.wheelRadius = meta.wheelRadius || 0.34;
     this.wheelbase = meta.wheelbase || 2.6;
@@ -247,10 +262,11 @@ export class CarModel {
       }
     }
 
-    // Bug liegt bei -X: Nicken dreht um Z, Wanken um X (Motorrad legt sich in die Kurve)
+    // Bug liegt bei -X: Nicken dreht um Z, Wanken um X (Motorrad legt sich inkl. Rädern in die Kurve)
     const lean = this.isBike ? Math.max(-0.48, Math.min(0.48, car.roll * 4.5)) : -car.roll;
     this.body.rotation.set(lean, 0, -car.pitch);
     this.body.position.y = car.heave;
+    this.axles.rotation.x = this.isBike ? lean : 0;
 
     const pose = (id, axis, angle) => {
       const o = this.parts.get(id);
@@ -337,15 +353,32 @@ export class CarModel {
       const tips = this.meta && Array.isArray(this.meta.exhaustTips) ? this.meta.exhaustTips : [[2.1, 0.28, 0.45], [2.1, 0.28, -0.45]];
       return tips.map(([x, y, z]) => new THREE.Vector3(x, y, z));
     }
+    if (this._legacyExhaustTips) {
+      return this._legacyExhaustTips.map((p) => p.clone());
+    }
+    this.body.updateMatrixWorld(true);
     const out = [];
     for (const side of ['l', 'r']) {
       const part = this.parts.get(`exhaust_tip_${side}`);
       if (!part) continue;
       const tip = new THREE.Box3().setFromObject(part);
       const c = tip.getCenter(new THREE.Vector3());
-      out.push(new THREE.Vector3(tip.max.x, c.y, c.z));
+      const pt = new THREE.Vector3(tip.max.x, c.y, c.z);
+      this.body.worldToLocal(pt);
+      out.push(pt);
     }
     return out;
+  }
+
+  // Lokale Ausströmrichtungen der Endrohre in Koordinaten von this.body (Standard: +X nach hinten)
+  getExhaustDirs() {
+    const tips = this.getExhaustTips();
+    const dirs = this.isV1 && this.meta && Array.isArray(this.meta.exhaustDirs) ? this.meta.exhaustDirs : null;
+    return tips.map((_, i) => {
+      const d = dirs && dirs[i];
+      const v = d ? new THREE.Vector3(d[0], d[1], d[2]) : new THREE.Vector3(1, 0, 0);
+      return v.lengthSq() > 1e-6 ? v.normalize() : new THREE.Vector3(1, 0, 0);
+    });
   }
 
   // Kamera-Ankerpunkte für Cockpit-, Hauben- und Verfolgerkamera
@@ -371,13 +404,21 @@ export class CarModel {
     };
   }
 
-  // Motor längs einbauen und nur so weit verkleinern, dass er in den Motorraum passt. Liefert die Außenmaße.
+  // Motor einbauen und nur so weit verkleinern, dass er in den Motorraum passt. Liefert die Außenmaße.
   mountEngine(object) {
     this.removeEngine();
     const holder = new THREE.Group();
-    holder.add(object);
-    object.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(object, true);
+    const rotY = this.meta && typeof this.meta.engineRotY === 'number' ? this.meta.engineRotY : 0;
+    if (rotY) {
+      const pivot = new THREE.Group();
+      pivot.rotation.y = rotY;
+      pivot.add(object);
+      holder.add(pivot);
+    } else {
+      holder.add(object);
+    }
+    holder.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(holder, true);
     const size = box.getSize(new THREE.Vector3());
     const room = this.engineBay.getSize(new THREE.Vector3()).multiplyScalar(0.98);
     const scale = Math.min(1, room.x / Math.max(0.01, size.x), room.y / Math.max(0.01, size.y), room.z / Math.max(0.01, size.z));

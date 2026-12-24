@@ -2,18 +2,18 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224ak';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224ag';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ac';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224ac';
-import { CarModel } from './car-model.js?v=20261224ac';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224ac';
-import { Effects } from './effects.js?v=20261224ac';
-import { RunTimer } from './run-timer.js?v=20261224ac';
-import { Track } from './track.js?v=20261224ac';
-import { TrackView } from './track-view.js?v=20261224ac';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224af';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224an';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224ap';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224ap';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261224ap';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224ap';
+import { CarModel } from './car-model.js?v=20261224ap';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261224ap';
+import { Effects } from './effects.js?v=20261224ap';
+import { RunTimer } from './run-timer.js?v=20261224ap';
+import { Track } from './track.js?v=20261224ap';
+import { TrackView } from './track-view.js?v=20261224ap';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224ap';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224ap';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -125,25 +125,28 @@ export class Drive3DView {
 
   async _loadVehicleSpec(spec) {
     const token = ++this.carLoadToken;
-    this.activeVehicleSpec = spec;
+    const prevSpec = this.activeVehicleSpec;
+    let loadedSpec = spec;
     this.onStatus(`Lädt ${spec.name}…`);
 
     let gltf = null;
     try {
       gltf = spec.procedural ? buildProceduralVehicle(spec.id) : await loadGlb(spec.file);
+      if (!gltf) throw new Error(`Fahrzeugmodell ${spec.id} leer`);
     } catch (err) {
       console.warn(`[Testfahrt] Fahrzeugmodell ${spec.id} nicht ladbar:`, err);
       if (spec.id !== LEGACY_VEHICLE_ID && !this.disposed && token === this.carLoadToken) {
         const fallback = getVehicleById(LEGACY_VEHICLE_ID);
-        this.activeVehicleSpec = fallback;
         try {
           gltf = await loadGlb(fallback.file);
+          if (gltf) loadedSpec = fallback;
         } catch (err2) {
           console.warn('[Testfahrt] Fallback-Fahrzeug nicht ladbar:', err2);
         }
       }
       if (!gltf) {
         if (!this.disposed && token === this.carLoadToken) {
+          this.activeVehicleSpec = this.car ? prevSpec : null;
           this.onStatus('⚠️ Fahrzeugmodell konnte nicht geladen werden');
         }
         return;
@@ -155,6 +158,7 @@ export class Drive3DView {
       return;
     }
 
+    this.activeVehicleSpec = loadedSpec;
     this._dropEngine();
     this.effects.clearFlames();
     if (this.car) {
@@ -166,8 +170,10 @@ export class Drive3DView {
     this.car = new CarModel(gltf);
     this.car.setHood(this.hood);
     this.scene.add(this.car.object);
-    for (const tip of this.car.getExhaustTips()) {
-      this.effects.addFlame(this.car.body, tip);
+    const tips = this.car.getExhaustTips();
+    const dirs = this.car.getExhaustDirs();
+    for (let i = 0; i < tips.length; i++) {
+      this.effects.addFlame(this.car.body, tips[i], dirs[i]);
     }
     this.engineKey = '';
     this.onStatus('');
@@ -190,7 +196,7 @@ export class Drive3DView {
   // Motor der Werkstatt in den Motorraum setzen; eigene Motoren zeigen das Modell der nächstliegenden Bauart
   _syncEngine(physics) {
     if (!this.car) return;
-    if (!this.car.hasHood) {
+    if (!this.car.hasHood && !this.car.hasOpenEngine) {
       if (this.engine) this._dropEngine();
       return;
     }
@@ -223,7 +229,7 @@ export class Drive3DView {
       console.warn(`[Testfahrt] Motor ${id} nicht ladbar:`, err);
       return;
     }
-    if (this.disposed || this.engineKey !== key || !this.car || !this.car.hasHood) {
+    if (this.disposed || this.engineKey !== key || !this.car || (!this.car.hasHood && !this.car.hasOpenEngine)) {
       model.dispose();
       return;
     }
@@ -231,6 +237,9 @@ export class Drive3DView {
     this.engine = model;
     model.pose(0);
     this.car.mountEngine(model.object);
+    if (this.car.engine) {
+      this.car.engine.visible = this.car.hasOpenEngine || this.hood !== 'closed' || Math.abs(this.car.hoodAngle) > 0.02;
+    }
   }
 
   _dropEngine() {
@@ -305,7 +314,10 @@ export class Drive3DView {
     const bump = surface === 'asphalt' ? 0 : Math.sin(d.x * 2.1 + d.z * 1.7) * Math.min(1, speed / 12) * (surface === 'curb' ? 0.012 : 0.022);
     const carWheelbase = this.car && this.car.wheelbase > 0 ? this.car.wheelbase : undefined;
     const carWheelRadius = this.car && this.car.wheelRadius > 0 ? this.car.wheelRadius : undefined;
-    d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump, wheelbase: carWheelbase, wheelRadius: carWheelRadius });
+    const carMassKg = this.selectedVehicleId !== 'auto' && this.activeVehicleSpec && this.activeVehicleSpec.fallbackMassKg > 0
+      ? this.activeVehicleSpec.fallbackMassKg
+      : undefined;
+    d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump, wheelbase: carWheelbase, wheelRadius: carWheelRadius, massKg: carMassKg });
     this.track.constrain(d, physics);
     this.place = this.track.locate(d.x, d.z);
     this.timer.update(simStep, physics.vehicleSpeedMs, d.reversing ? 0 : d.distance);
@@ -350,8 +362,8 @@ export class Drive3DView {
 
   _animateEngine(physics) {
     if (!this.engine || !this.car || !this.car.engine) return;
-    // Unter der geschlossenen Haube nicht zeichnen und nicht bewegen
-    const visible = this.hood !== 'closed' || this.car.hoodAngle > 0.02;
+    // Unter der geschlossenen Haube nicht zeichnen und nicht bewegen (offene Motoren bleiben sichtbar)
+    const visible = this.car.hasOpenEngine || this.hood !== 'closed' || Math.abs(this.car.hoodAngle) > 0.02;
     this.car.engine.visible = visible;
     const cycle = physics.getCycleDegrees();
     this.crankDeg += (((physics.crankAngleDeg - this.lastCrankDeg) % cycle) + cycle) % cycle;
@@ -392,10 +404,12 @@ export class Drive3DView {
     if (soot > 0.12) {
       const black = physics.smokeTint === 'coal';
       const tips = this.car.getExhaustTips();
-      for (const tip of tips) {
+      const dirs = this.car.getExhaustDirs();
+      for (let i = 0; i < tips.length; i++) {
         if (!chance(46 * soot)) continue;
-        const p = tip.clone().applyMatrix4(this.car.body.matrixWorld);
-        this.effects.puff(p, drift().addScaledVector(forward, speed * 0.25 - 1.4), { size: 0.3, grow: 5, alpha: Math.min(0.75, soot * 0.8), tone: black ? 0.03 : 0.6, life: 1.5 });
+        const p = tips[i].clone().applyMatrix4(this.car.body.matrixWorld);
+        const exhaustVel = dirs[i].clone().transformDirection(this.car.body.matrixWorld).multiplyScalar(1.4);
+        this.effects.puff(p, drift().addScaledVector(forward, speed * 0.25).add(exhaustVel), { size: 0.3, grow: 5, alpha: Math.min(0.75, soot * 0.8), tone: black ? 0.03 : 0.6, life: 1.5 });
       }
     }
   }

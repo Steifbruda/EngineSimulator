@@ -11,14 +11,32 @@
   const AMBIENT_BAR = 1.013;
 
   /**
-   * Sinusoidal valve-lift approximation over the 4-stroke cycle (0..720 deg),
-   * ported from EngineCalculator-1.0.18 ValveLiftModel.
+   * Physically smooth dual-lobe (exhaust + intake) raised-cosine valve-lift curve
+   * over the 4-stroke cycle (0..720 deg), centered at ELC = 250° and ILC = 470° (LSA = 110°).
+   * Eliminates the artificial V-kink at 360° overlap TDC and step discontinuities at 180°/540°.
    */
   function valveLiftAt(crankDeg, overlapLiftMm, maxLiftMm) {
+    if (maxLiftMm <= 0) return 0;
     const cycle = ((crankDeg % 720) + 720) % 720;
-    const phi = Math.abs(cycle - 360);
-    if (phi > 180) return 0;
-    return overlapLiftMm + (maxLiftMm - overlapLiftMm) * Math.sin((Math.PI * phi) / 180);
+    const lsaDeg = 110;
+    const clampedOverlap = Math.max(0, Math.min(maxLiftMm * 0.95, overlapLiftMm));
+    const halfDur =
+      clampedOverlap > 1e-4
+        ? Math.min(168, (Math.PI * lsaDeg) / (2 * Math.acos(Math.sqrt(clampedOverlap / maxLiftMm))))
+        : lsaDeg;
+
+    let lift = 0;
+    const exhaustDist = Math.abs(cycle - (360 - lsaDeg));
+    if (exhaustDist < halfDur) {
+      const c = Math.cos((Math.PI * exhaustDist) / (2 * halfDur));
+      lift = Math.max(lift, maxLiftMm * c * c);
+    }
+    const intakeDist = Math.abs(cycle - (360 + lsaDeg));
+    if (intakeDist < halfDur) {
+      const c = Math.cos((Math.PI * intakeDist) / (2 * halfDur));
+      lift = Math.max(lift, maxLiftMm * c * c);
+    }
+    return lift;
   }
 
   /**
@@ -199,7 +217,7 @@
     if (!isTwoStroke && !isRotary) {
       const deckPlusGasketMm = 1.15;
       const pocketDepthMm = cr > 11.5 ? 2.4 : 1.6;
-      const overlapLiftMm = 0.8 + camOverlap * 3.8;
+      const overlapLiftMm = 0.45 + camOverlap * 3.0;
       const maxLiftMm = 8.2 + camOverlap * 4.6;
       const tdc = l + r;
       let minC = Infinity;

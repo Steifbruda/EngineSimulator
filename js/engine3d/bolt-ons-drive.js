@@ -4,11 +4,12 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, find, has, engineFrame, frame, lathe, cyl, hex, torus, box, sphere,
   Assembly, addTag, optName, optData
-} from './bolt-on-core.js?v=20261224ac';
+} from './bolt-on-core.js?v=20261224ap';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const GEARBOX = {
+  manual_4: { len: 0.24, mat: 'aluguss', kind: 'manual', tag: '4-GANG' },
   manual_5: { len: 0.27, mat: 'aluguss', kind: 'manual', tag: '5-GANG' },
   manual_6: { len: 0.3, mat: 'aluguss', kind: 'manual', tag: '6-GANG' },
   manual_6_dog: { len: 0.27, mat: 'alu', kind: 'manual', tag: '6 DOGLEG' },
@@ -140,36 +141,55 @@ function bikeDrive(model, opt) {
   const cb = cases.length ? boxOf(cases) : fr.core;
   const cc = centerOf(cb);
   const cs = sizeOf(cb);
+  const covers = find(model, /^(crankcase_left|crankcase_right|crankcase|engine_block|clutch_cover|alternator_cover|stator_cover)(_\d+)?$/);
+  const hull = covers.length ? boxOf(covers) : cb;
   // Fahrtrichtung: Auspuff/Vergaser zeigen nach hinten
   const back = find(model, /^(silencer|carb_body|air_filter|expansion_chamber)(_\d+)?$/);
   const rearSign = back.length ? Math.sign(centerOf(boxOf(back)).y - cc.y) || -1 : -1;
-  const sideX = cb.min.x - 0.004;
+  // Ritzel- & Schalthebelseite erkennen (z. B. Simson: Ritzel +X, Kupplungsdeckel & Schalthebel -X)
+  const existingSprocket = find(model, /^drive_sprocket(_\d+)?$/);
+  const existingShift = find(model, /^shift_lever(_\d+)?$/);
+  const clutchCover = find(model, /^clutch_cover(_\d+)?$/);
+  let spSign = -1;
+  if (existingSprocket.length) spSign = centerOf(boxOf(existingSprocket)).x >= cc.x ? 1 : -1;
+  else if (clutchCover.length && centerOf(boxOf(clutchCover)).x < cc.x) spSign = 1;
+  const shSign = existingShift.length ? (centerOf(boxOf(existingShift)).x >= cc.x ? 1 : -1) : spSign;
+  const spX = spSign > 0 ? hull.max.x + 0.004 : hull.min.x - 0.004;
+  const shX = shSign > 0 ? hull.max.x + 0.004 : hull.min.x - 0.004;
+  const spOut = X.clone().multiplyScalar(spSign);
+  const shOut = X.clone().multiplyScalar(shSign);
   const k = Math.max(0.6, fr.k);
-  const asm = new Assembly(model, 'gearbox', optName('transmission', opt.transmission, 'Motorradgetriebe'), 'drivetrain', 'Antrieb', V(-0.08, 0, 0));
-  // Ritzel hinten unten am Gehäuse, frei von Riemenscheibe und Lichtmaschine an der Kurbelwelle
-  const sp = V(sideX, cc.y + rearSign * (cs.y / 2 + 0.02), cb.min.z + 0.03);
+  const asm = new Assembly(model, 'gearbox', optName('transmission', opt.transmission, 'Motorradgetriebe'), 'drivetrain', 'Antrieb', V(spSign * 0.08, 0, 0));
+  // Ritzel hinten unten am Gehäuse bzw. auf der vorhandenen Abtriebswelle, außerhalb der Seitendeckel
+  const esC = existingSprocket.length ? centerOf(boxOf(existingSprocket)) : null;
+  const sp = esC
+    ? V(spX, esC.y, esC.z)
+    : V(spX, cc.y + rearSign * (cs.y / 2 + 0.02), cb.min.z + 0.03);
   const ratio = (optData('finalDrive', opt.finalDrive) || { ratio: 3.73 }).ratio;
   const teeth = Math.round(THREE.MathUtils.clamp((15 * 3.73) / ratio, 11, 19));
   const R = 0.022 * k * (teeth / 15);
-  const out = X.clone().negate();
-  asm.add(cyl(R, R, 0.008, 32), 'stahl', frame(sp, out));
+  const spBaseX = spSign > 0 ? cb.max.x : cb.min.x;
+  if (Math.abs(spX - spBaseX) > 0.008) asm.rod(V(spBaseX, sp.y, sp.z), sp, 0.007, 'stahl', 16);
+  asm.add(cyl(R, R, 0.008, 32), 'stahl', frame(sp, spOut));
   for (let i = 0; i < teeth; i++) {
     const a = (i / teeth) * Math.PI * 2;
-    asm.add(box(0.004, 0.008, 0.005), 'stahl', frame(sp.clone().add(V(-0.004, Math.cos(a) * R, Math.sin(a) * R)), out, V(0, Math.cos(a), Math.sin(a))));
+    asm.add(box(0.004, 0.008, 0.005), 'stahl', frame(sp.clone().add(V(spSign * 0.004, Math.cos(a) * R, Math.sin(a) * R)), spOut, V(0, Math.cos(a), Math.sin(a))));
   }
-  asm.add(hex(0.008, 0.006), 'stahl', frame(sp.clone().add(V(-0.008, 0, 0)), out));
+  asm.add(hex(0.008, 0.006), 'stahl', frame(sp.clone().add(V(spSign * 0.008, 0, 0)), spOut));
   // Kette zum Hinterrad (angedeutet)
   for (const s of [-1, 1]) {
-    asm.rod(sp.clone().add(V(-0.004, 0, s * R)), sp.clone().add(V(-0.004, rearSign * 0.16 * k, s * R * 1.25)), 0.0035, 'dunkel', 8);
+    asm.rod(sp.clone().add(V(spSign * 0.004, 0, s * R)), sp.clone().add(V(spSign * 0.004, rearSign * 0.16 * k, s * R * 1.25)), 0.0035, 'dunkel', 8);
   }
-  // Schalthebel vorne unten am Gehäuse
-  const pivot = V(sideX - 0.006, cc.y - rearSign * (cs.y / 2 - 0.012), cb.min.z + 0.015);
-  asm.add(cyl(0.006, 0.006, 0.012), 'stahl', frame(pivot, out));
-  asm.add(box(0.008, 0.07 * k, 0.012), 'alu', frame(pivot.clone().add(V(-0.012, -rearSign * 0.03 * k, -0.012)), V(0, -rearSign, -0.4).normalize(), out));
-  asm.add(cyl(0.006, 0.006, 0.03), 'gummi', frame(pivot.clone().add(V(-0.012, -rearSign * 0.065 * k, -0.026)), out));
+  // Schalthebel unten am Gehäuse, außerhalb des Seitendeckels
+  const pivot = V(shX + shSign * 0.006, cc.y - rearSign * (cs.y / 2 - 0.012), cb.min.z + 0.015);
+  const shBaseX = shSign > 0 ? cb.max.x : cb.min.x;
+  if (Math.abs(pivot.x - shBaseX) > 0.01) asm.rod(V(shBaseX, pivot.y, pivot.z), pivot, 0.0055, 'stahl', 14);
+  asm.add(cyl(0.006, 0.006, 0.012), 'stahl', frame(pivot, shOut));
+  asm.add(box(0.008, 0.07 * k, 0.012), 'alu', frame(pivot.clone().add(V(shSign * 0.012, -rearSign * 0.03 * k, -0.012)), V(0, -rearSign, -0.4).normalize(), shOut));
+  asm.add(cyl(0.006, 0.006, 0.03), 'gummi', frame(pivot.clone().add(V(shSign * 0.012, -rearSign * 0.065 * k, -0.026)), shOut));
   const tagN = V(0, rearSign, 0);
   addTag(asm, `${(GEARBOX[opt.transmission] || {}).tag || (opt.transmission === 'moto_5' ? '5-GANG' : '6-GANG')} Z${teeth}`, V(cc.x, cc.y + rearSign * (cs.y / 2 + 0.001), cb.min.z + 0.03), tagN, UP, Math.min(0.06 * k, cs.x * 0.8));
-  return { meshes: asm.meshes() };
+  return { meshes: asm.meshes(), hide: /^(drive_sprocket|shift_lever)(_\d+)?$/ };
 }
 
 // ---------- Sternmotor: Propeller-Untersetzung ----------
@@ -202,6 +222,7 @@ function torqueConverter(model) {
   let c;
   let R;
   let x0;
+  let dirSign = 1;
   if (has(model, /^pressure_plate$/) || (!clutchParts.length && fly.length)) {
     const fb = boxOf(fly.length ? fly : clutchParts);
     c = centerOf(fb);
@@ -212,22 +233,24 @@ function torqueConverter(model) {
     c = centerOf(cb);
     R = Math.max(sizeOf(cb).y, sizeOf(cb).z) / 2;
     x0 = cb.min.x;
+    if (c.x < centerOf(fr.core).x) dirSign = -1;
   } else {
     c = V(fr.core.max.x, fr.crankY, fr.crankZ);
     R = 0.12 * fr.k;
     x0 = fr.core.max.x + 0.004;
   }
+  const dir = dirSign > 0 ? X : X.clone().negate();
   const T = Math.max(0.04, R * 0.62);
-  const asm = new Assembly(model, 'torque_converter', optName('clutch', 'cl_converter', 'Drehmomentwandler'), 'drivetrain', 'Antrieb', V(0.12, 0, 0));
+  const asm = new Assembly(model, 'torque_converter', optName('clutch', 'cl_converter', 'Drehmomentwandler'), 'drivetrain', 'Antrieb', V(dirSign * 0.12, 0, 0));
   const at = V(x0, c.y, c.z);
-  asm.add(lathe([[R * 0.18, 0], [R * 0.86, 0], [R, T * 0.18], [R, T * 0.55], [R * 0.84, T * 0.92], [R * 0.3, T], [R * 0.18, T]], 48), 'stahl', frame(at, X));
-  asm.add(torus(R * 0.995, 0.003, 48), 'stahl', frame(at.clone().add(V(T * 0.36, 0, 0)), X));
+  asm.add(lathe([[R * 0.18, 0], [R * 0.86, 0], [R, T * 0.18], [R, T * 0.55], [R * 0.84, T * 0.92], [R * 0.3, T], [R * 0.18, T]], 48), 'stahl', frame(at, dir));
+  asm.add(torus(R * 0.995, 0.003, 48), 'stahl', frame(at.clone().addScaledVector(dir, T * 0.36), dir));
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    asm.add(hex(0.007, 0.01), 'stahl', frame(at.clone().add(V(-0.008, Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7)), X));
+    asm.add(hex(0.007, 0.01), 'stahl', frame(at.clone().addScaledVector(dir, -0.008).add(V(0, Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7)), dir));
   }
-  asm.add(cyl(R * 0.17, R * 0.17, 0.04, 24), 'stahl', frame(at.clone().add(V(T, 0, 0)), X));
-  addTag(asm, 'HIGH-STALL', at.clone().add(V(T * 0.36, 0, R + 0.001)), UP, X, Math.min(0.07, R * 0.8));
+  asm.add(cyl(R * 0.17, R * 0.17, 0.04, 24), 'stahl', frame(at.clone().addScaledVector(dir, T), dir));
+  addTag(asm, 'HIGH-STALL', at.clone().addScaledVector(dir, T * 0.36).add(V(0, 0, R + 0.001)), UP, dir, Math.min(0.07, R * 0.8));
   return { meshes: asm.meshes(), hide: /^(pressure_plate|clutch_disc|clutch_basket|clutch_drum|clutch_shoes|clutch_plate(_\d+)?)$/ };
 }
 
@@ -236,19 +259,20 @@ function clutchPack(model, option) {
   const fr = engineFrame(model);
   const nose = find(model, /^nose_case$/);
   const hub = find(model, /^propeller_hub$/);
+  const onNose = nose.length && hub.length;
   let at;
   let R;
-  if (nose.length && hub.length) {
+  if (onNose) {
     const nb = boxOf(nose);
     const hb = boxOf(hub);
     at = V((nb.min.x + hb.max.x) / 2 - 0.012, centerOf(nb).y, centerOf(nb).z);
     R = Math.max(sizeOf(hb).y, sizeOf(hb).z) * 0.62;
   } else {
-    at = V(fr.core.max.x + 0.01, fr.crankY, fr.crankZ);
+    at = V(Math.max(fr.core.max.x + 0.01, fr.rear + 0.004), fr.crankY, fr.crankZ);
     R = 0.11 * fr.k;
   }
   const colors = { cl_stock: ['dunkel', 'kupfer'], cl_sport: ['orange', 'kupfer'], cl_twin: ['dunkel', 'gelb'], cl_triple: ['stahl', 'carbon'] }[option] || ['dunkel', 'kupfer'];
-  const asm = new Assembly(model, 'clutch_pack', optName('clutch', option, 'Kupplung'), 'drivetrain', 'Antrieb', V(-0.08, 0, 0));
+  const asm = new Assembly(model, 'clutch_pack', optName('clutch', option, 'Kupplung'), 'drivetrain', 'Antrieb', V(onNose ? -0.08 : 0.1, 0, 0));
   const plates = option === 'cl_triple' ? 3 : option === 'cl_twin' ? 2 : 1;
   for (let i = 0; i < plates; i++) asm.add(cyl(R * 0.82, R * 0.82, 0.004, 40), colors[1], frame(at.clone().add(V(i * 0.008, 0, 0)), X));
   asm.add(cyl(R, R, 0.01, 40), colors[0], frame(at.clone().add(V(plates * 0.008, 0, 0)), X));

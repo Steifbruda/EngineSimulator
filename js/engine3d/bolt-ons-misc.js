@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, basis, lathe, cyl, hex,
   torus, box, roundBox, Assembly, addTag, optName, obstacles, overlapVolume, radiatorCore, fan, clamp
-} from './bolt-on-core.js?v=20261224ac';
+} from './bolt-on-core.js?v=20261224ap';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -127,7 +127,7 @@ function bikeRadiator(model, option) {
   const asm = new Assembly(model, 'radiator', label, 'coolingOil', 'Kühlung', V(0, -rearSign * 0.15, 0), false, { housing: true });
   const n = V(0, -rearSign, 0);
   radiatorCore(asm, c, n, X, w, h, st.t * k * 0.8);
-  for (const s of [-1, 1]) asm.add(roundBox(0.03, h * 1.04, st.t * k * 0.9, 0.006), st.tank, basis(c.clone().add(V(s * (w / 2 + 0.016), 0, 0)), V(0, 1, 0), UP));
+  for (const s of [-1, 1]) asm.add(roundBox(st.t * k * 0.9, h * 1.04, 0.03, 0.006), st.tank, basis(c.clone().add(V(s * (w / 2 + 0.016), 0, 0)), V(0, 1, 0), UP));
   const top = V(c.x + w / 2, y + rearSign * 0.02, c.z + h * 0.35);
   const bottom = V(c.x - w / 2, y + rearSign * 0.02, c.z - h * 0.35);
   const head = V(centerOf(cb).x, rearSign < 0 ? cb.max.y : cb.min.y, cb.max.z - 0.02);
@@ -266,7 +266,7 @@ function dieselPump(model, option) {
       V(core.min.x + 0.02, fr.crankY + side * (sy + 0.09 * k), fr.crankZ - 0.04),
       V(core.min.x + 0.02, fr.crankY - side * (sy + 0.06 * k), fr.crankZ)
     ].map((c) => c.add(V(len / 2, 0, 0))), V(len / 2, 0.05 * k, 0.06 * k)).sub(V(len / 2, 0, 0));
-    asm.add(box(len, 0.07 * k, 0.1 * k), 'aluguss', basis(base.clone().add(V(len / 2, 0, 0)), X, UP));
+    asm.add(box(len, 0.1 * k, 0.07 * k), 'aluguss', basis(base.clone().add(V(len / 2, 0, 0)), X, UP));
     asm.add(cyl(0.05 * k, 0.05 * k, 0.08 * k, 28), 'aluguss', frame(base.clone().add(V(len, 0, 0)), X));
     asm.add(cyl(0.025 * k, 0.025 * k, 0.04 * k, 20), 'dunkel', frame(base.clone().add(V(len + 0.04 * k, 0, 0.05 * k)), UP));
     asm.add(cyl(0.045 * k, 0.045 * k, 0.025 * k, 28), 'stahl', frame(base.clone().add(V(-0.025 * k, 0, 0)), X));

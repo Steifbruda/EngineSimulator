@@ -15,6 +15,8 @@
       this.selectedCells = new Set(['4,4']);
       this._isDraggingCells = false;
       this._dragAnchor = null;
+      this._lastPresetId = null;
+      this._lastEcuRef = null;
       this.ecuSelectAllBtn = document.getElementById('ecuSelectAllBtn');
 
       this._bindElements();
@@ -280,6 +282,7 @@
             }
           }
           if (parsed.parts && typeof parsed.parts === 'object' && !Array.isArray(parsed.parts)) {
+            const p = this.physics.preset;
             const safeParts = {};
             const hasOwn = Object.prototype.hasOwnProperty;
             const slotDefs = new Map();
@@ -288,15 +291,58 @@
               if (slotId === '__proto__' || slotId === 'constructor' || slotId === 'prototype') continue;
               if (!hasOwn.call(this.physics.parts, slotId) || typeof optId !== 'string') continue;
               const slotDef = slotDefs.get(slotId);
-              if (slotDef && !slotDef.options.some((o) => o && o.id === optId)) continue;
+              if (!slotDef) continue;
+              const opt = slotDef.options.find((o) => o && o.id === optId);
+              if (!opt) continue;
+              if (EngineSim.isSlotCompatible && !EngineSim.isSlotCompatible(slotId, p)) continue;
+              if (EngineSim.isOptionCompatible && !EngineSim.isOptionCompatible(slotId, opt, p)) continue;
               safeParts[slotId] = optId;
             }
             Object.assign(this.physics.parts, safeParts);
-            this.physics.recomputeHardwareStats();
           }
           if (nextEcu) {
             this.physics.ecu = nextEcu;
           }
+          this.physics.recomputeHardwareStats();
+
+          // Synchronize physics.tuning, gear & autoShift from imported hardware & ECU
+          const hwNow = this.physics.hw;
+          const ecuNow = this.physics.ecu;
+          if (hwNow && (hwNow.hasTurbo || hwNow.hasSuper)) {
+            let mapPeakBoost = 0;
+            if (Array.isArray(ecuNow.boostMap)) {
+              for (let r = 0; r < ecuNow.boostMap.length; r++) {
+                for (let c = 0; c < ecuNow.boostMap[r].length; c++) {
+                  const v = Number(ecuNow.boostMap[r][c]);
+                  if (Number.isFinite(v) && v > mapPeakBoost) mapPeakBoost = v;
+                }
+              }
+            }
+            const hwMaxBoost = Number.isFinite(hwNow.maxBoostBar) ? hwNow.maxBoostBar : (hwNow.hardwareMaxBoostBar || 0);
+            const allowCap = hwMaxBoost + (ecuNow.overboostAllow || 0);
+            const targetMaxBoost = mapPeakBoost > 0 ? Math.min(allowCap, mapPeakBoost) : allowCap;
+            this.physics.tuning.maxBoostBar = Number(Math.max(0, targetMaxBoost).toFixed(2));
+          } else {
+            this.physics.tuning.maxBoostBar = 0;
+          }
+          if (Number.isFinite(ecuNow.revLimiterRpm)) {
+            this.physics.tuning.redlineRpm = ecuNow.revLimiterRpm;
+          }
+          if (ecuNow.overrun && Number.isFinite(ecuNow.overrun.crackleIntensity)) {
+            this.physics.tuning.crackleIntensity = ecuNow.overrun.crackleIntensity;
+          } else if (Number.isFinite(ecuNow.crackleIntensity)) {
+            this.physics.tuning.crackleIntensity = ecuNow.crackleIntensity;
+          }
+          if (typeof ecuNow.revLimiterType === 'string') {
+            this.physics.tuning.revLimiterType = ecuNow.revLimiterType === 'soft' ? 'soft' : 'hard';
+          }
+          const maxG = this.physics.getMaxGear();
+          if (this.physics.gear > maxG) this.physics.gear = maxG;
+          if (hwNow && hwNow.transmission) {
+            this.physics.autoShift = hwNow.transmission.kind === 'auto' || hwNow.transmission.kind === 'cvt';
+          }
+          if (this.physics.shiftState) this.physics.shiftState.active = false;
+
           this.renderAll();
           if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
         } catch (err) {
@@ -500,6 +546,9 @@
           if (recompute) this.physics.recomputeHardwareStats();
           fmtFn(val);
           updateCarbUiBadge();
+          if (this.carbPresetSelect) this.carbPresetSelect.value = '';
+          this._syncWorkshopCarbUI();
+          if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
         });
       };
 
@@ -522,6 +571,7 @@
         this.carbPresetSelect.addEventListener('change', () => {
           const c = this.physics.ecu.carb;
           const mode = this.carbPresetSelect.value;
+          if (!mode) return;
           const ideal = this.physics.getIdealJets();
           const scale = ideal.main / 138;
           const pilotScale = ideal.pilot / 45;
@@ -553,8 +603,8 @@
             c.chokePct = 0;
             c.mechAdvanceDeg = 18;
           } else if (mode === 'lean_bog') {
-            c.mainJet = 94;
-            c.pilotJet = 30;
+            c.mainJet = Math.max(30, Math.round(ideal.main * 0.72));
+            c.pilotJet = Math.max(15, Math.round(ideal.pilot * 0.72));
             c.needleClip = 1;
             c.mixtureTurns = 0.7;
             c.accelPumpPct = 0;
@@ -563,6 +613,8 @@
             c.mechAdvanceDeg = 12;
           }
           this.renderEcuStrategies();
+          this._syncWorkshopCarbUI();
+          if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
         });
       }
     }
@@ -572,7 +624,48 @@
       this.renderWorkshop();
     }
 
+    _syncWorkshopCarbUI() {
+      const c = this.physics && this.physics.ecu ? this.physics.ecu.carb : null;
+      const block = document.getElementById('slotBlock_carbJetting');
+      if (!c || !block) return;
+      const pill = block.querySelector('.part-equipped-pill');
+      if (pill) {
+        pill.textContent = `HD #${c.mainJet} • LD #${c.pilotJet} • ${c.venturiMm} mm`;
+      }
+      const idealMain = this.physics.getIdealJets().main;
+      block.querySelectorAll('.part-card[data-kit-main]').forEach((card) => {
+        const kitMain = Number(card.dataset.kitMain);
+        const isMatch = Math.abs(c.mainJet - Math.round((kitMain * idealMain) / 138)) <= 4;
+        card.classList.toggle('equipped', isMatch);
+      });
+      const fmtMap = {
+        mainJet: (v) => `#${v}`,
+        pilotJet: (v) => `#${v}`,
+        needleClip: (v) => `Pos ${v}`,
+        mixtureTurns: (v) => `${Number(v).toFixed(1)} Umdr.`,
+        accelPumpPct: (v) => `${v} %`,
+        venturiMm: (v) => `${v} mm`,
+        floatLevelMm: (v) => `${v > 0 ? '+' : ''}${Number(v).toFixed(1)} mm`,
+        chokePct: (v) => `${v} %`,
+        mechAdvanceDeg: (v) => `${v}° v.OT`
+      };
+      block.querySelectorAll('input[data-carb-key]').forEach((inp) => {
+        const k = inp.dataset.carbKey;
+        if (k in c) {
+          if (document.activeElement !== inp) inp.value = c[k];
+          const lbl = inp.parentElement && inp.parentElement.querySelector('.slider-header span');
+          if (lbl && fmtMap[k]) lbl.textContent = fmtMap[k](c[k]);
+        }
+      });
+    }
+
     renderAll() {
+      const curPresetId = this.physics.preset ? this.physics.preset.id : null;
+      if (curPresetId !== this._lastPresetId || this.physics.ecu !== this._lastEcuRef) {
+        this._lastPresetId = curPresetId;
+        this._lastEcuRef = this.physics.ecu;
+        if (this.carbPresetSelect) this.carbPresetSelect.value = '';
+      }
       this.renderWorkshop();
       this.renderEcuPresets();
       this.renderEcuTable();
@@ -704,6 +797,7 @@
           const isMatch = Math.abs(c.mainJet - Math.round((k.main * this.physics.getIdealJets().main) / 138)) <= 4;
           const card = document.createElement('button');
           card.className = 'part-card' + (isMatch ? ' equipped' : '');
+          card.dataset.kitMain = String(k.main);
           card.innerHTML = `
             <div class="part-card-top">
               <span class="part-name">${k.name}</span>
@@ -721,6 +815,9 @@
             c.floatLevelMm = k.fl;
             c.chokePct = k.choke;
             c.mechAdvanceDeg = k.ign;
+            if (this.carbPresetSelect) {
+              this.carbPresetSelect.value = ['eco', 'street', 'race'].includes(k.id) ? k.id : '';
+            }
             this.renderWorkshop();
             this.renderEcuStrategies();
             if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
@@ -733,8 +830,8 @@
         const sliderBox = document.createElement('div');
         sliderBox.className = 'strategy-card ecu-carb-card';
         const sliders = [
-          { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 40, max: 240, step: 1, fmt: (v) => `#${v}` },
-          { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 20, max: 85, step: 0.5, fmt: (v) => `#${v}` },
+          { key: 'mainJet', label: 'Hauptdüse (Main Jet)', min: 30, max: 240, step: 1, fmt: (v) => `#${v}` },
+          { key: 'pilotJet', label: 'Leerlaufdüse (Pilot Jet)', min: 15, max: 85, step: 0.5, fmt: (v) => `#${v}` },
           { key: 'needleClip', label: 'Nadelclip-Position', min: 1, max: 5, step: 1, fmt: (v) => `Pos ${v}` },
           { key: 'mixtureTurns', label: 'Gemischschraube', min: 0.5, max: 3.5, step: 0.1, fmt: (v) => `${v.toFixed(1)} Umdr.` },
           { key: 'accelPumpPct', label: 'Beschleunigerpumpe', min: 0, max: 100, step: 2, fmt: (v) => `${v} %` },
@@ -754,7 +851,7 @@
               <label>${s.label}</label>
               <span>${s.fmt(cur)}</span>
             </div>
-            <input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${cur}" />
+            <input type="range" data-carb-key="${s.key}" min="${s.min}" max="${s.max}" step="${s.step}" value="${cur}" />
           `;
           const inp = item.querySelector('input');
           const lbl = item.querySelector('span');
@@ -763,8 +860,11 @@
             c[s.key] = val;
             lbl.textContent = s.fmt(val);
             if (s.recompute) this.physics.recomputeHardwareStats();
+            if (this.carbPresetSelect) this.carbPresetSelect.value = '';
+            this._syncWorkshopCarbUI();
             this.renderEcuStrategies();
             this.renderBuildHealth();
+            if (this.callbacks.onHardwareChanged) this.callbacks.onHardwareChanged();
           });
           sGrid.appendChild(item);
         }
@@ -1041,18 +1141,26 @@
       const ecu = this.physics.ecu;
       const hw = this.physics.hw;
       const family = this.physics.getEngineFamily();
+      const isTwoStroke = family === 'twostroke';
       const auxKind = ecu.auxKind || EngineSim.getAuxKindForFamily(family);
       ecu.auxKind = auxKind;
       const hasBooster = hw.hasTurbo || hw.hasSuper;
 
-      // Adapt map tab labels cleanly to the active engine
+      // Adapt map tab labels & visibility cleanly to the active engine (2-strokes edit CDI Ign + Power-Valve alongside 2T carb)
       if (this.ecuTabAfr) {
+        this.ecuTabAfr.style.display = isTwoStroke ? 'none' : '';
         this.ecuTabAfr.textContent = family === 'diesel' ? 'Diesel-AFR (Ruß-Grenze)' : 'Ziel-AFR';
       }
       if (this.ecuTabIgn) {
-        this.ecuTabIgn.textContent = family === 'diesel' ? 'Spritzbeginn (SOI °)' : 'Zündwinkel (°)';
+        this.ecuTabIgn.style.display = '';
+        this.ecuTabIgn.textContent = family === 'diesel'
+          ? 'Spritzbeginn (SOI °)'
+          : isTwoStroke
+          ? 'CDI-Zündung (°)'
+          : 'Zündwinkel (°)';
       }
       if (this.ecuTabBoost) {
+        this.ecuTabBoost.style.display = isTwoStroke && !hasBooster ? 'none' : '';
         this.ecuTabBoost.textContent = hasBooster
           ? family === 'diesel'
             ? 'VTG / Ladedruck (bar)'
@@ -1060,6 +1168,7 @@
           : 'Ladedruck (Sauger)';
       }
       if (this.ecuTabAux) {
+        this.ecuTabAux.style.display = '';
         this.ecuTabAux.textContent =
           auxKind === 'rail'
             ? 'Raildruck (bar)'
@@ -1070,7 +1179,12 @@
             : 'VVT Nockenwelle (°)';
       }
       if (this.ecuTabPedal) {
+        this.ecuTabPedal.style.display = '';
         this.ecuTabPedal.textContent = 'Gaspedal (%)';
+      }
+
+      if (isTwoStroke && (this.activeMapTab === 'afr' || (this.activeMapTab === 'boost' && !hasBooster))) {
+        this.activeMapTab = 'ign';
       }
 
       const map = this._getCurrentMap();
@@ -1149,8 +1263,8 @@
           const cCur = Number(td.dataset.c);
           let nr = rCur;
           let nc = cCur;
-          if (e.key === 'ArrowUp') nr = Math.max(0, rCur - 1);
-          else if (e.key === 'ArrowDown') nr = Math.min(7, rCur + 1);
+          if (e.key === 'ArrowUp') nr = Math.min(7, rCur + 1);
+          else if (e.key === 'ArrowDown') nr = Math.max(0, rCur - 1);
           else if (e.key === 'ArrowLeft') nc = Math.max(0, cCur - 1);
           else if (e.key === 'ArrowRight') nc = Math.min(7, cCur + 1);
           else if (e.key === 'Enter' || e.key === ' ') {
@@ -1823,11 +1937,13 @@
       const hasBooster = hw.hasTurbo || hw.hasSuper;
 
       const isCarb = Boolean(hw.isCarbureted);
+      const hideEfiWorkbench = isCarb && !isTwoStroke;
 
-      // Cleanly hide EFI-only 8x8 ECU map workbench & presets when Carburetor is selected
-      if (this.ecuGrid) this.ecuGrid.classList.toggle('carb-mode', isCarb);
-      if (this.ecuPresetSelect) this.ecuPresetSelect.style.display = isCarb ? 'none' : '';
-      if (this.ecuApplyPresetBtn) this.ecuApplyPresetBtn.style.display = isCarb ? 'none' : '';
+      // Hide EFI-only 8x8 ECU map workbench & presets for 4-stroke carbureted engines,
+      // while keeping 2-stroke CDI/Power-Valve 8x8 maps & all 9 two-stroke ECU presets visible!
+      if (this.ecuGrid) this.ecuGrid.classList.toggle('carb-mode', hideEfiWorkbench);
+      if (this.ecuPresetSelect) this.ecuPresetSelect.style.display = hideEfiWorkbench ? 'none' : '';
+      if (this.ecuApplyPresetBtn) this.ecuApplyPresetBtn.style.display = hideEfiWorkbench ? 'none' : '';
 
       if (this.ecuIdleRpm) {
         const curIdle = ecu.idleRpm !== undefined ? ecu.idleRpm : this.physics.preset.idleRpm;
@@ -2009,7 +2125,7 @@
         this.ecuLiveIgn.textContent = `${p.currentTimingDeg.toFixed(1)}° v.OT`;
         this.ecuLiveAfr.textContent = `${p.afr.toFixed(1)} AFR`;
         if (this.ecuLiveAux && this.ecuLiveAuxLabel) {
-          if (p.hw.isCarbureted && ecu.carb) {
+          if (p.hw.isCarbureted && family !== 'twostroke' && ecu.carb) {
             this.ecuLiveAuxLabel.textContent = 'Venturi / Choke';
             this.ecuLiveAux.textContent = `${ecu.carb.venturiMm}mm / ${ecu.carb.chokePct}%`;
           } else if (auxKind === 'rail') {

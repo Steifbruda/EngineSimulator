@@ -21,7 +21,7 @@ import {
   makeTextCanvasMat,
   makeCarWheel,
   makeSpokedWheel
-} from './vehicle-geo.js?v=20261224an';
+} from './vehicle-geo.js?v=20261224ap';
 
 // ============================================================================
 // 1. SIMSON S51 B2-4 (Maßstabsgetreu: 1,89 m lang, Radstand 1,21 m, Sitzhöhe 0,80 m)
@@ -32,6 +32,7 @@ function buildSimsonS51() {
     format: 'vehicle-v1',
     id: 'simson-s51',
     hasHood: false,
+    hasOpenEngine: true,
     isBike: true,
     wheelRadius: 0.285,
     wheelbase: 1.21,
@@ -45,7 +46,8 @@ function buildSimsonS51() {
       chaseDist: 3.6,
       chaseHeight: 1.36
     },
-    engineBay: { min: [-0.36, 0.25, -0.22], max: [0.22, 0.64, 0.22] }
+    engineRotY: Math.PI / 2,
+    engineBay: { min: [-0.32, 0.24, -0.22], max: [0.24, 0.64, 0.22] }
   };
 
   const frameM = stdMat(0x16191f, 0.38, 0.62);
@@ -90,7 +92,7 @@ function buildSimsonS51() {
     addTube(body, [[-0.51, 0.525, s * 0.074], [-0.39, 0.85, s * 0.074]], 0.015, chromeM);
     for (let b = 0; b < 6; b++) {
       const t = b / 5;
-      addMesh(body, new THREE.TorusGeometry(0.021, 0.006, 6, 14).rotateX(Math.PI / 2), rubberM, -0.52 + t * 0.055, 0.495 + t * 0.135, s * 0.074, 0, 0, 0.38);
+      addMesh(body, new THREE.TorusGeometry(0.021, 0.006, 6, 14).rotateX(Math.PI / 2), rubberM, -0.52 + t * 0.055, 0.495 + t * 0.135, s * 0.074, 0, 0, -0.365);
     }
     // Schutzblech-Streben sauber an Gabel-Tauchrohr verschraubt
     addTube(body, [[-0.565, 0.38, s * 0.074], [-0.79, 0.45, s * 0.055]], 0.005, chromeM);
@@ -108,11 +110,11 @@ function buildSimsonS51() {
   }
 
   // Gabelbrücken, Doppel-Cockpit, Lenker, Hebel & Spiegel
-  addMesh(body, new THREE.BoxGeometry(0.065, 0.022, 0.19), aluM, -0.4, 0.84, 0, 0, 0, 0.38);
-  addMesh(body, new THREE.BoxGeometry(0.065, 0.022, 0.19), aluM, -0.46, 0.68, 0, 0, 0, 0.38);
+  addMesh(body, new THREE.BoxGeometry(0.065, 0.022, 0.19), aluM, -0.4, 0.84, 0, 0, 0, -0.365);
+  addMesh(body, new THREE.BoxGeometry(0.065, 0.022, 0.19), aluM, -0.46, 0.68, 0, 0, 0, -0.365);
   for (const dz of [-0.045, 0.045]) {
-    addMesh(body, new THREE.CylinderGeometry(0.032, 0.03, 0.034, 18), frameM, -0.42, 0.89, dz, 0, 0, 0.42);
-    addMesh(body, new THREE.CylinderGeometry(0.029, 0.029, 0.005, 18), dialM, -0.412, 0.908, dz, 0, 0, 0.42);
+    addMesh(body, new THREE.CylinderGeometry(0.032, 0.03, 0.034, 18), frameM, -0.42, 0.89, dz, 0, 0, -0.42);
+    addMesh(body, new THREE.CylinderGeometry(0.029, 0.029, 0.005, 18), dialM, -0.42 + Math.sin(0.42) * 0.0175, 0.89 + Math.cos(0.42) * 0.0175, dz, 0, 0, -0.42);
   }
   addTube(body, [[-0.39, 0.86, -0.04], [-0.35, 0.94, -0.17], [-0.3, 0.93, -0.34]], 0.011, chromeM);
   addTube(body, [[-0.39, 0.86, 0.04], [-0.35, 0.94, 0.17], [-0.3, 0.93, 0.34]], 0.011, chromeM);
@@ -302,7 +304,7 @@ function buildSimsonSchwalbe() {
     { x: 0.96, profile: [[0.44, 0], [0.46, 0.055], [0.52, 0.065], [0.57, 0.042], [0.59, 0]] }
   ], {
     longSteps: 32,
-    arches: [{ x: 0.6, y: 0.275, r: 0.295, zMin: 0.06 }]
+    arches: [{ x: 0.6, y: 0.275, r: 0.31, zMin: 0 }]
   });
   addMesh(body, panzerGeo, paintM);
   addTube(body, [[0.62, 0.705, 0], [0.85, 0.665, 0], [0.955, 0.58, 0]], 0.007, paintM);
@@ -467,7 +469,7 @@ function buildTrabant601() {
 
     // Geschlossener Lampentopf + Chrom-Lampenring + Blinker vorne
     addMesh(body, new THREE.CylinderGeometry(0.112, 0.118, 0.12, 22).rotateZ(Math.PI / 2), papyrusM, -1.70, 0.635, s * 0.56);
-    addMesh(body, new THREE.TorusGeometry(0.105, 0.015, 10, 26).rotateY(Math.PI / 2), chromeM, -1.755, 0.635, s * 0.56);
+    addMesh(body, new THREE.TorusGeometry(0.105, 0.015, 10, 26).rotateY(Math.PI / 2), chromeM, -1.760, 0.635, s * 0.56);
     addMesh(body, new THREE.BoxGeometry(0.04, 0.042, 0.105), amberM, -1.765, 0.475, s * 0.56);
   }
 
@@ -512,8 +514,8 @@ function buildTrabant601() {
   const steer = new THREE.Group();
   steer.name = 'steering_wheel';
   steer.position.set(-0.32, 0.96, 0.3);
-  addMesh(steer, new THREE.TorusGeometry(0.145, 0.015, 10, 24).rotateY(Math.PI / 2), darkM, 0, 0, 0, 0, 0, -0.38);
-  addMesh(steer, new THREE.BoxGeometry(0.02, 0.025, 0.28), chromeM, 0, 0, 0, 0, 0, -0.38);
+  addMesh(steer, new THREE.TorusGeometry(0.145, 0.015, 10, 24).rotateY(Math.PI / 2), darkM, 0, 0, 0, 0, 0, 0.401);
+  addMesh(steer, new THREE.BoxGeometry(0.02, 0.025, 0.28), chromeM, 0, 0, 0, 0, 0, 0.401);
   root.add(steer);
 
   // Frontgrill mit Chromrahmen, horizontalen Lamellen, Sachsenring-S, Chromstoßstangen & DDR-Kennzeichen!
@@ -548,8 +550,8 @@ function buildTrabant601() {
   // Beleuchtung
   const head = new THREE.Group();
   head.name = 'light_head';
-  addMesh(head, new THREE.CylinderGeometry(0.098, 0.098, 0.025, 22).rotateZ(Math.PI / 2), stdMat(0xffffff, 0.1, 0.1), -1.745, 0.635, 0.56);
-  addMesh(head, new THREE.CylinderGeometry(0.098, 0.098, 0.025, 22).rotateZ(Math.PI / 2), stdMat(0xffffff, 0.1, 0.1), -1.745, 0.635, -0.56);
+  addMesh(head, new THREE.CylinderGeometry(0.098, 0.098, 0.025, 22).rotateZ(Math.PI / 2), stdMat(0xffffff, 0.1, 0.1), -1.762, 0.635, 0.56);
+  addMesh(head, new THREE.CylinderGeometry(0.098, 0.098, 0.025, 22).rotateZ(Math.PI / 2), stdMat(0xffffff, 0.1, 0.1), -1.762, 0.635, -0.56);
   root.add(head);
   const tail = new THREE.Group();
   tail.name = 'light_tail';
@@ -699,7 +701,8 @@ function buildMonstertruck() {
     wheelbase: 2.86,
     hoodOpenRad: -0.78,
     steerAxis: [0.92, 0.39, 0],
-    exhaustTips: [[0.66, 2.58, -0.94], [0.66, 2.58, 0.94]],
+    exhaustTips: [[0.66, 2.71, -0.97], [0.66, 2.71, 0.97]],
+    exhaustDirs: [[0, 1, 0], [0, 1, 0]],
     cameras: {
       cockpitEye: [-0.22, 2.08, 0.44],
       cockpitLook: [-12.2, 1.72, 0.44],

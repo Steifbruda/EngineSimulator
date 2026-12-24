@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224ak';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224ag';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224ac';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224ap';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224ap';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261224ap';
 import {
   createPiston,
   createConrod,
@@ -11,7 +11,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261224ac';
+} from './parts-core.js?v=20261224ap';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
@@ -24,6 +24,7 @@ function tagGroup(obj, partId, label, group, dims = '') {
   obj.userData.workshopGroup = group;
   obj.userData.dims = dims;
   obj.traverse((ch) => {
+    if (ch !== obj && ch.userData && ch.userData.partId) return;
     ch.userData.partId = partId;
     ch.userData.label = label;
     ch.userData.workshopGroup = group;
@@ -272,7 +273,12 @@ export class Engine3DView {
       if (!isStockPlan(plan)) this.onLoadStatus('Lädt Umbauteile…');
       try {
         const tuning = await loadTuning(id, plan, loadGlb);
-        if (!current()) return;
+        if (!current()) {
+          for (const kit of tuning.kits || []) disposeObjectTree(kit);
+          for (const unit of Object.values(tuning.units || {})) disposeObjectTree(unit);
+          if (tuning.filter) disposeObjectTree(tuning.filter);
+          return;
+        }
         model.pose(this.crankDeg);
         model.applyTuning(tuning);
         model.tuning = visual;
@@ -613,12 +619,12 @@ export class Engine3DView {
     plenum.rotation.x = Math.PI / 2;
     plenum.position.set(-boreR * 2.25, headY + 0.52, 0);
     intakeGroup.add(plenum);
+    tagGroup(intakeGroup, 'intake', 'Ansaugbrücke & Luftfilter', 'intake');
 
     const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, blockLen * 0.9, 10), mats.fuelRail);
     rail.rotation.x = Math.PI / 2;
     rail.position.set(-boreR * 1.25, headY + 0.55, 0);
     intakeGroup.add(tagGroup(rail, 'fuel_rail', 'Einspritzleiste / Fuel-Rail', 'fuel'));
-    tagGroup(intakeGroup, 'intake', 'Ansaugbrücke & Luftfilter', 'intake');
     addExplode(intakeGroup, -1.65, 0, 0);
 
     // Supercharger blower housing on top of intake/valley if installed
@@ -744,7 +750,7 @@ export class Engine3DView {
         flameMat,
         crankR,
         rodLen,
-        throwDeg: (bankAngle * 180) / Math.PI,
+        throwDeg: 0,
         headY: crankR + rodLen + pistonH * 0.65,
         bankAngle,
         fireOffset: p.firingOffsetsDeg[i] || 0
@@ -790,7 +796,7 @@ export class Engine3DView {
     // Animate reciprocating pistons, rods, valves, flames
     for (const c of a.cylinders) {
       const st = physics.cylinderStates[c.idx];
-      const ang = ((physics.crankAngleDeg - c.throwDeg) * Math.PI) / 180;
+      const ang = ((physics.crankAngleDeg + c.throwDeg) * Math.PI) / 180 - (c.bankAngle || 0);
       const pinX = Math.sin(ang) * c.crankR;
       const pinY = Math.cos(ang) * c.crankR;
       const pistonY = pinY + Math.sqrt(Math.max(0.01, c.rodLen * c.rodLen - pinX * pinX));
@@ -874,9 +880,13 @@ export class Engine3DView {
   }
 
   setPartVisibility(partId, visible) {
+    const show = Boolean(visible);
     this.root.traverse((obj) => {
       if (obj.userData && obj.userData.partId === partId) {
-        obj.visible = Boolean(visible);
+        obj.visible = show;
+        if (show) {
+          for (let p = obj.parent; p && p !== this.root; p = p.parent) p.visible = true;
+        }
       }
     });
   }
@@ -884,7 +894,11 @@ export class Engine3DView {
   isolatePart(partId) {
     this.root.traverse((obj) => {
       if (obj.isMesh && obj.userData && obj.userData.partId) {
-        obj.visible = obj.userData.partId === partId;
+        const match = obj.userData.partId === partId;
+        obj.visible = match;
+        if (match) {
+          for (let p = obj.parent; p && p !== this.root; p = p.parent) p.visible = true;
+        }
       }
     });
   }

@@ -41,9 +41,15 @@ export class Effects {
   }
 
   // Flammen hängen an den Endrohren und bewegen sich mit der Karosserie
-  addFlame(parent, position) {
+  addFlame(parent, position, direction) {
     const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.6, 14, 1, true).rotateZ(-Math.PI / 2).translate(0.3, 0, 0), this.flameMat);
     mesh.position.copy(position);
+    if (direction) {
+      const dir = direction.clone().normalize();
+      if (dir.lengthSq() > 1e-6) {
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+      }
+    }
     mesh.visible = false;
     parent.add(mesh);
     this.flames.push(mesh);

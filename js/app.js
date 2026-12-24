@@ -3,6 +3,23 @@
 
   const EngineSim = global.EngineSim;
 
+  function storageGet(key, fallback = null) {
+    try {
+      const val = global.localStorage.getItem(key);
+      return val === null ? fallback : val;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function storageSet(key, value) {
+    try {
+      global.localStorage.setItem(key, value);
+    } catch (_) {
+      // Ignore storage access/quota restrictions
+    }
+  }
+
   function initApp() {
     const savedCustom = EngineSim.CustomEngineBuilder ? EngineSim.CustomEngineBuilder.loadSavedEngines() : [];
     for (const ce of savedCustom) {
@@ -34,11 +51,14 @@
     let engine3DView = null;
     let loading3D = false;
     let animPaused = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let needsStaticRender = true;
     if (btnAnimPause) {
       btnAnimPause.textContent = animPaused ? '▶' : '⏸';
       btnAnimPause.classList.toggle('active', animPaused);
+      btnAnimPause.title = animPaused ? 'Animation fortsetzen' : 'Animation pausieren';
       btnAnimPause.addEventListener('click', () => {
         animPaused = !animPaused;
+        needsStaticRender = true;
         btnAnimPause.textContent = animPaused ? '▶' : '⏸';
         btnAnimPause.classList.toggle('active', animPaused);
         btnAnimPause.title = animPaused ? 'Animation fortsetzen' : 'Animation pausieren';
@@ -76,6 +96,7 @@
         glbLoadStatusEl.append(textEl, closeBtn);
       }
       renderGlbStatus();
+      needsStaticRender = true;
     };
 
     const show3DPartToast = (info) => {
@@ -99,6 +120,7 @@
       if (hideBtn) {
         hideBtn.onclick = () => {
           if (engine3DView) engine3DView.setPartVisibility(info.partId, false);
+          needsStaticRender = true;
           part3dToast.style.display = 'none';
         };
       }
@@ -106,6 +128,7 @@
       if (isoBtn) {
         isoBtn.onclick = () => {
           if (engine3DView) engine3DView.isolatePart(info.partId);
+          needsStaticRender = true;
         };
       }
       const closeBtn = part3dToast.querySelector('[data-act="close"]');
@@ -127,6 +150,7 @@
 
     const setCutawayMode = async (use3D) => {
       view3DMode = Boolean(use3D);
+      needsStaticRender = true;
       if (btnView2D) btnView2D.classList.toggle('active', !view3DMode);
       if (btnView3D) btnView3D.classList.toggle('active', view3DMode);
       if (cutawayCanvas) cutawayCanvas.style.display = view3DMode ? 'none' : '';
@@ -137,8 +161,9 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261224ak');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261224ap');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
+          needsStaticRender = true;
         } catch (err) {
           console.error('3D load error:', err);
           setGlbStatus('');
@@ -152,21 +177,40 @@
     if (btnView3D) btnView3D.addEventListener('click', () => setCutawayMode(true));
     if (sliderExplode3D) sliderExplode3D.addEventListener('input', () => {
       if (engine3DView) engine3DView.setExplode(Number(sliderExplode3D.value) / 100);
+      needsStaticRender = true;
     });
     if (chkTrans3D) chkTrans3D.addEventListener('change', () => {
       if (engine3DView) engine3DView.setTransparent(chkTrans3D.checked);
+      needsStaticRender = true;
     });
     if (chkClip3D) chkClip3D.addEventListener('change', () => {
       if (engine3DView && engine3DView.setClipping) engine3DView.setClipping(chkClip3D.checked);
+      needsStaticRender = true;
     });
     if (btnShowAll3D) btnShowAll3D.addEventListener('click', () => {
       if (engine3DView) engine3DView.showAllParts();
+      needsStaticRender = true;
     });
     if (btnResetCam3D) btnResetCam3D.addEventListener('click', () => {
       if (engine3DView) engine3DView.resetView();
+      needsStaticRender = true;
+    });
+    if (cutawayCanvas3D) {
+      cutawayCanvas3D.addEventListener('pointerdown', () => { needsStaticRender = true; });
+      cutawayCanvas3D.addEventListener('pointermove', () => { needsStaticRender = true; });
+      cutawayCanvas3D.addEventListener('wheel', () => { needsStaticRender = true; }, { passive: true });
+    }
+    window.addEventListener('resize', () => {
+      needsStaticRender = true;
+      if (engine3DView && view3DMode) engine3DView.resize();
     });
     const gaugeRenderer = new EngineSim.GaugeRenderer(document.getElementById('gaugeCanvas'));
-    const dynoRenderer = new EngineSim.DynoRenderer(document.getElementById('dynoCanvas'));
+    const dynoCanvasEl = document.getElementById('dynoCanvas');
+    const dynoRenderer = new EngineSim.DynoRenderer(dynoCanvasEl);
+    if (dynoCanvasEl) {
+      dynoCanvasEl.addEventListener('mousemove', () => { needsStaticRender = true; });
+      dynoCanvasEl.addEventListener('mouseleave', () => { needsStaticRender = true; });
+    }
     const scopeCanvasEl = document.getElementById('scopeCanvas');
     const scopeRenderer = new EngineSim.ScopeRenderer(scopeCanvasEl);
     const kinematicsRenderer = EngineSim.KinematicsRenderer ? new EngineSim.KinematicsRenderer(scopeCanvasEl) : null;
@@ -183,6 +227,7 @@
     let scopeMode = 'specs';
     const setScopeTab = (mode) => {
       scopeMode = mode;
+      needsStaticRender = true;
       if (btnScopeSpecs) btnScopeSpecs.classList.toggle('active', mode === 'specs');
       if (btnScopeParts) btnScopeParts.classList.toggle('active', mode === 'parts');
       if (btnScopeAudio) btnScopeAudio.classList.toggle('active', mode === 'audio');
@@ -228,7 +273,7 @@
     const btnD3Hood = d3('btnD3Hood');
     const btnD3Auto = d3('btnD3Auto');
     const d3HoodLabels = { closed: 'Haube: zu', open: 'Haube: offen', clear: 'Haube: Glas' };
-    let selectedDrive3DVehicle = localStorage.getItem('res_d3_vehicle') || 'auto';
+    let selectedDrive3DVehicle = storageGet('res_d3_vehicle', 'auto') || 'auto';
     let vehicleSelectPopulated = false;
 
     const renderDrive3DTelemetry = (tel) => {
@@ -308,7 +353,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224an');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261224ap');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -343,7 +388,7 @@
     if (selD3Vehicle) {
       selD3Vehicle.addEventListener('change', () => {
         selectedDrive3DVehicle = selD3Vehicle.value || 'auto';
-        localStorage.setItem('res_d3_vehicle', selectedDrive3DVehicle);
+        storageSet('res_d3_vehicle', selectedDrive3DVehicle);
         if (drive3DView) drive3DView.setVehicle(selectedDrive3DVehicle, physics.preset);
         selD3Vehicle.blur();
       });
@@ -373,60 +418,87 @@
     const btnToggleMotorView = document.getElementById('btnToggleMotorView');
     const btnUndoAction = document.getElementById('btnUndoAction');
 
-    let shortcutsEnabled = localStorage.getItem('res_shortcuts') !== 'off';
+    let shortcutsEnabled = storageGet('res_shortcuts') !== 'off';
     if (btnShortcutsToggle) {
       btnShortcutsToggle.textContent = shortcutsEnabled ? '⌨️ Shortcuts: EIN' : '⌨️ Shortcuts: AUS';
       btnShortcutsToggle.addEventListener('click', () => {
         shortcutsEnabled = !shortcutsEnabled;
-        localStorage.setItem('res_shortcuts', shortcutsEnabled ? 'on' : 'off');
+        storageSet('res_shortcuts', shortcutsEnabled ? 'on' : 'off');
         btnShortcutsToggle.textContent = shortcutsEnabled ? '⌨️ Shortcuts: EIN' : '⌨️ Shortcuts: AUS';
       });
     }
 
     if (btnThemeToggle) {
-      const savedLight = localStorage.getItem('res_theme') === 'light';
+      const savedLight = storageGet('res_theme') === 'light';
       if (savedLight) document.body.classList.add('light-mode');
       btnThemeToggle.textContent = savedLight ? '☀️ Hell' : '🌙 Dunkel';
       btnThemeToggle.addEventListener('click', () => {
         const isLight = document.body.classList.toggle('light-mode');
-        localStorage.setItem('res_theme', isLight ? 'light' : 'dark');
+        storageSet('res_theme', isLight ? 'light' : 'dark');
         btnThemeToggle.textContent = isLight ? '☀️ Hell' : '🌙 Dunkel';
       });
     }
 
-    let motorViewVisible = localStorage.getItem('res_motor_view') !== 'off';
+    let motorViewVisible = storageGet('res_motor_view') !== 'off';
     if (!motorViewVisible) document.body.classList.add('motor-hidden');
     if (btnToggleMotorView) {
       btnToggleMotorView.textContent = motorViewVisible ? '🧊 Motor: EIN' : '🧊 Motor: AUS';
       btnToggleMotorView.addEventListener('click', () => {
         motorViewVisible = !motorViewVisible;
-        localStorage.setItem('res_motor_view', motorViewVisible ? 'on' : 'off');
+        storageSet('res_motor_view', motorViewVisible ? 'on' : 'off');
         document.body.classList.toggle('motor-hidden', !motorViewVisible);
         btnToggleMotorView.textContent = motorViewVisible ? '🧊 Motor: EIN' : '🧊 Motor: AUS';
         if (motorViewVisible && engine3DView && view3DMode) engine3DView.resize();
+        needsStaticRender = true;
       });
     }
 
     let _undoState = null;
     const saveUndoState = () => {
       _undoState = {
+        presetId: physics.preset.id,
         parts: JSON.parse(JSON.stringify(physics.parts)),
-        ecu: JSON.parse(JSON.stringify(physics.ecu))
+        ecu: JSON.parse(JSON.stringify(physics.ecu)),
+        tuning: JSON.parse(JSON.stringify(physics.tuning)),
+        userExhaustOpenness: physics._userExhaustOpenness
       };
       if (btnUndoAction) btnUndoAction.style.display = '';
     };
     if (btnUndoAction) {
       btnUndoAction.addEventListener('click', () => {
         if (!_undoState) return;
-        Object.assign(physics.parts, _undoState.parts);
-        physics.recomputeHardwareStats();
-        physics.ecu = _undoState.ecu;
+        if (_undoState.presetId !== physics.preset.id) {
+          _undoState = null;
+          btnUndoAction.style.display = 'none';
+          return;
+        }
+        const snap = _undoState;
         _undoState = null;
         btnUndoAction.style.display = 'none';
+        physics._userExhaustOpenness = snap.userExhaustOpenness;
+        Object.assign(physics.parts, snap.parts);
+        physics.ecu = snap.ecu;
+        physics.recomputeHardwareStats();
+        Object.assign(physics.tuning, snap.tuning);
+        if (typeof physics._userExhaustOpenness === 'number' && Number.isFinite(physics._userExhaustOpenness)) {
+          physics.hw.exhaustOpenness = physics._userExhaustOpenness;
+          physics.tuning.exhaustOpenness = physics._userExhaustOpenness;
+        }
+        const maxG = physics.getMaxGear();
+        if (physics.gear > maxG) physics.gear = maxG;
+        if (physics.hw && physics.hw.transmission) {
+          physics.autoShift = physics.hw.transmission.kind === 'auto' || physics.hw.transmission.kind === 'cvt';
+        }
+        if (physics.shiftState) physics.shiftState.active = false;
         renderSpecs();
         renderInstalledPartsList();
         syncTuningUI();
+        buildGearButtons();
+        populateQuickTransSelect();
+        syncTransmissionUI();
         workshopEcu.renderAll();
+        workshopEcu.renderEcuPresets();
+        needsStaticRender = true;
       });
     }
 
@@ -488,6 +560,7 @@
       }
       if (viewName === 'drive3d') openDrive3D();
       else closeDrive3D();
+      needsStaticRender = true;
     }
 
     mainNav.addEventListener('click', (e) => {
@@ -606,7 +679,7 @@
       const t = e.target;
       if (!t || !t.closest) return;
       if (t.closest('input, select, textarea, .nav-tab, .preset-search-wrap, .specs-panel-wrap')) return;
-      if (t.closest('#btnRevHold, #btnStarter, #btnIgnition, #btnMute, #btnWorkshopRev, #btnEcuRev, #btnBldRev, #btnObdRev, #btnDynoSweep, .preset-item')) {
+      if (t.closest('#btnRevHold, #btnStarter, #btnIgnition, #btnMute, #btnWorkshopRev, #btnEcuRev, #btnBldRev, #btnObdRev, #btnDynoSweep, .preset-item, #audioModeBadge')) {
         ensureAudioStarted();
       }
     });
@@ -618,9 +691,11 @@
         syncTuningUI();
         buildGearButtons();
         syncTransmissionUI();
+        needsStaticRender = true;
       },
       onSyncQuickTuning: () => {
         syncTuningUI();
+        needsStaticRender = true;
       }
     });
 
@@ -631,6 +706,7 @@
             updateIgnitionUI();
             renderInstalledPartsList();
             workshopEcu.renderBuildHealth();
+            needsStaticRender = true;
           }
         })
       : null;
@@ -643,32 +719,40 @@
     const syncBuilderPreview = (draft) => {
       if (!draft) return;
       const p = draft;
-      const sig = [p.type, p.cylinders, Boolean(p.isTwoStroke), p.fuelType].join('|');
+      const targetCyls = Math.max(1, Number(p.cylinders) || 4);
+      const sig = [p.type, targetCyls, Boolean(p.isTwoStroke), p.fuelType].join('|');
       const bp = builderPreviewPhysics;
       bp.preset = Object.assign({}, bp.preset, p, {
         id: 'builder-draft',
         name: p.name || 'Entwurf',
-        crankThrowsDeg: Array.isArray(p.crankThrowsDeg) ? p.crankThrowsDeg.slice() : [0, 180, 180, 0],
-        firingOffsetsDeg: Array.isArray(p.firingOffsetsDeg) ? p.firingOffsetsDeg.slice() : [0, 540, 180, 360],
-        bankIndices: Array.isArray(p.bankIndices) ? p.bankIndices.slice() : new Array(p.cylinders || 4).fill(0)
+        cylinders: targetCyls,
+        crankThrowsDeg: Array.isArray(p.crankThrowsDeg) && p.crankThrowsDeg.length >= targetCyls
+          ? p.crankThrowsDeg.slice(0, targetCyls)
+          : Array.from({ length: targetCyls }, (_, i) => (i * 360) / targetCyls),
+        firingOffsetsDeg: Array.isArray(p.firingOffsetsDeg) && p.firingOffsetsDeg.length >= targetCyls
+          ? p.firingOffsetsDeg.slice(0, targetCyls)
+          : Array.from({ length: targetCyls }, (_, i) => (i * (p.isTwoStroke || p.type === 'rotary' ? 360 : 720)) / targetCyls),
+        bankIndices: Array.isArray(p.bankIndices) && p.bankIndices.length >= targetCyls
+          ? p.bankIndices.slice(0, targetCyls)
+          : new Array(targetCyls).fill(0)
       });
+      if (!Array.isArray(bp.cylinderStates) || bp.cylinderStates.length !== targetCyls) {
+        bp.cylinderStates = new Array(targetCyls).fill(null).map(() => ({
+          phaseDeg: 0,
+          stroke: 'intake',
+          pistonPos: 0,
+          intakeLift: 0,
+          exhaustLift: 0,
+          pressureBar: 1.0,
+          combustionFlash: 0,
+          flameIntensity: 0
+        }));
+      }
       if (sig !== _bldPrevSig) {
         _bldPrevSig = sig;
-        if (typeof bp._updateCylinderStates === 'function') {
-          bp._updateCylinderStates();
-        } else {
-          bp.cylinderStates = new Array(Math.max(1, p.cylinders || 4)).fill(null).map(() => ({
-            phaseDeg: 0,
-            stroke: 'intake',
-            pistonPos: 0,
-            intakeLift: 0,
-            exhaustLift: 0,
-            pressureBar: 1.0,
-            combustionFlash: 0,
-            flameIntensity: 0
-          }));
-        }
-        bp.parts = EngineSim.createDefaultPartsForPreset
+        bp.parts = EngineSim.getDefaultPartsForPreset
+          ? EngineSim.getDefaultPartsForPreset(bp.preset)
+          : EngineSim.createDefaultPartsForPreset
           ? EngineSim.createDefaultPartsForPreset(bp.preset)
           : bp.parts;
         bp.recomputeHardwareStats();
@@ -678,6 +762,7 @@
       if (typeof bp._updateCylinderStates === 'function') {
         bp._updateCylinderStates();
       }
+      needsStaticRender = true;
     };
 
     const builder = new EngineSim.CustomEngineBuilder(physics, {
@@ -717,15 +802,19 @@
           badge: hw.hasTurbo ? `${getOpt('turboCharger').badge} • ${physics.boostBar.toFixed(2)} bar` : getOpt('turboCharger').badge,
           cls: hw.hasTurbo ? 'boosted' : '',
           liveId: 'badgeTurboRow'
-        },
-        {
+        }
+      ];
+      if (!EngineSim.isSlotCompatible || EngineSim.isSlotCompatible('superCharger', physics.preset, parts)) {
+        rows.push({
           cat: 'Kompressor',
           group: 'supercharger',
           name: getOpt('superCharger').name,
-          badge: hw.hasSuper ? getOpt('superCharger').badge : 'Ohne SC',
+          badge: hw.hasSuper ? `${getOpt('superCharger').badge} • ${physics.boostBar.toFixed(2)} bar` : 'Ohne SC',
           cls: hw.hasSuper ? 'boosted' : '',
           liveId: 'badgeSuperRow'
-        },
+        });
+      }
+      rows.push(
         {
           cat: 'Ladeluftkühler',
           group: 'intercooling',
@@ -750,7 +839,7 @@
             : hw.isCarbureted
             ? `${getOpt('carbSystem').name} • #${physics.ecu.carb.mainJet} HD`
             : `${getOpt('injectors').name} • ${getOpt('fuelPump').badge}`,
-          badge: hw.isCarbureted ? `${hw.venturiMm}mm • #${physics.ecu.carb.pilotJet}LD` : `IDC ${Math.round(physics.injectorDutyPct)}%`,
+          badge: hw.isCarbureted ? `${hw.venturiMm}mm • #${physics.ecu.carb.mainJet} HD` : `IDC ${Math.round(physics.injectorDutyPct)}%`,
           cls: !hw.isCarbureted && (physics.injectorDutyPct > 92 || physics.fuelStarved) ? 'warn' : '',
           liveId: 'badgeIdcRow'
         },
@@ -789,7 +878,8 @@
             ? `${getOpt('coolingSystem').name}`
             : `${getOpt('coolingSystem').badge} • ${getOpt('oilSystem').badge}`,
           badge: physics.preset.isTwoStroke ? `${Math.round(physics.coolantTempC)}°C H₂O` : `${Math.round(physics.oilTempC)}°C Öl`,
-          cls: ''
+          cls: physics.coolantTempC > 105 || physics.oilTempC > 125 ? 'warn' : '',
+          liveId: 'badgeCoolRow'
         },
         {
           cat: 'Abgasanlage',
@@ -807,7 +897,7 @@
           badge: `${getOpt('finalDrive').badge}`,
           cls: ''
         }
-      ];
+      );
 
       installedPartsList.innerHTML = rows
         .map(
@@ -1145,7 +1235,7 @@
       if (EngineSim.computeEngineAnalysis) {
         const calc = EngineSim.computeEngineAnalysis(p, {
           ratedRpm: physics.ecu.revLimiterRpm,
-          ve: hw.vePeak,
+          ve: (p.isTwoStroke ? 0.82 : p.fuelType === 'diesel' ? 0.90 : 0.92) * (hw.veMultiplier || 1.0),
           camOverlap: hw.camOverlap,
           boostBar: physics.tuning.maxBoostBar || 0,
           exhaustOpenness: hw.exhaustOpenness,
@@ -1278,6 +1368,8 @@
     }
 
     function selectPreset(preset, skipBuilderSync = false) {
+      _undoState = null;
+      if (btnUndoAction) btnUndoAction.style.display = 'none';
       const wasRunning = physics.ignitionOn && physics.rpm > 350;
       physics.loadPreset(preset);
       topSpeedKmh = 0;
@@ -1300,6 +1392,7 @@
       }
       updateGearUI();
       updateIgnitionUI();
+      needsStaticRender = true;
     }
 
     function updateIgnitionUI() {
@@ -1336,6 +1429,7 @@
         physics.triggerStarter(true);
       }
       updateIgnitionUI();
+      needsStaticRender = true;
     }
 
     if (btnFuelToggle) {
@@ -1343,6 +1437,7 @@
         ensureAudioStarted();
         physics.setFuelEnabled(!physics.fuelEnabled);
         updateIgnitionUI();
+        needsStaticRender = true;
       });
     }
 
@@ -1350,6 +1445,7 @@
       ensureAudioStarted();
       physics.setIgnition(!physics.ignitionOn);
       updateIgnitionUI();
+      needsStaticRender = true;
     });
 
     btnStarter.addEventListener('click', toggleStartStop);
@@ -1465,6 +1561,7 @@
       ensureAudioStarted();
       physics.requestShift(Number(btn.dataset.gear));
       updateGearUI();
+      needsStaticRender = true;
     });
 
     if (btnShiftUp) {
@@ -1472,6 +1569,7 @@
         ensureAudioStarted();
         physics.shiftUp();
         updateGearUI();
+        needsStaticRender = true;
       });
     }
 
@@ -1480,6 +1578,7 @@
         ensureAudioStarted();
         physics.shiftDown();
         updateGearUI();
+        needsStaticRender = true;
       });
     }
 
@@ -1497,6 +1596,7 @@
         syncTransmissionUI();
         renderInstalledPartsList();
         workshopEcu.renderAll();
+        needsStaticRender = true;
       });
     }
 
@@ -1509,11 +1609,13 @@
         updateGearUI();
         updateIgnitionUI();
       }
+      needsStaticRender = true;
     });
 
     if (btnDynoSave) {
       btnDynoSave.addEventListener('click', () => {
         if (physics.archiveCurrentDynoRun()) {
+          needsStaticRender = true;
           btnDynoSave.textContent = '✓ Gespeichert';
           setTimeout(() => { btnDynoSave.textContent = '💾 Merken'; }, 1000);
         }
@@ -1522,6 +1624,7 @@
 
     btnDynoClear.addEventListener('click', () => {
       physics.clearDynoData(true);
+      needsStaticRender = true;
     });
 
     // Continuous Slow-Motion controls
@@ -1556,6 +1659,7 @@
       tuneRedlineVal.textContent = overValves ? `${v} U/min ⚠` : `${v} U/min`;
       tuneRedlineVal.style.color = overValves ? '#f59e0b' : '';
       workshopEcu.renderEcuStrategies();
+      needsStaticRender = true;
     });
 
     tuneBoost.addEventListener('input', () => {
@@ -1570,6 +1674,7 @@
       }
       workshopEcu.renderEcuTable();
       tuneBoostVal.textContent = `${val.toFixed(2)} / ${maxAllowBoost.toFixed(2)} bar`;
+      needsStaticRender = true;
     });
 
     tuneExhaust.addEventListener('input', () => {
@@ -1633,6 +1738,7 @@
       syncTransmissionUI();
       workshopEcu.renderAll();
       updateIgnitionUI();
+      needsStaticRender = true;
     });
 
     // Release all held inputs on blur / visibilitychange / touchcancel (fixes #13!)
@@ -1725,11 +1831,17 @@
       cutawayCanvas.addEventListener('mousemove', (e) => {
         const rect = cutawayCanvas.getBoundingClientRect();
         const hz = cutawayRenderer.getHitZoneAt(e.clientX - rect.left, e.clientY - rect.top);
-        cutawayRenderer.hoveredZone = hz;
+        if (cutawayRenderer.hoveredZone !== hz) {
+          cutawayRenderer.hoveredZone = hz;
+          needsStaticRender = true;
+        }
         cutawayCanvas.style.cursor = hz ? 'pointer' : 'default';
       });
       cutawayCanvas.addEventListener('mouseleave', () => {
-        cutawayRenderer.hoveredZone = null;
+        if (cutawayRenderer.hoveredZone !== null) {
+          cutawayRenderer.hoveredZone = null;
+          needsStaticRender = true;
+        }
         cutawayCanvas.style.cursor = 'default';
       });
       cutawayCanvas.addEventListener('click', (e) => {
@@ -1790,42 +1902,46 @@
         // Keep animation loop alive even after bad imported data
       }
 
+      const shouldRenderFrame = !animPaused || needsStaticRender;
       if (activeView === 'drive3d' && drive3DView) {
         drive3DView.render(physics, dt);
-      } else if (activeView === 'builder' && !animPaused) {
-        // Advance crank angle smoothly for live draft engine preview in Motorenbauer
+      } else if (activeView === 'builder' && shouldRenderFrame && motorViewVisible) {
         const bp = builderPreviewPhysics;
-        const speedScale = bp.timeScale || physics.timeScale || 1.0;
-        const degPerSec = (bp.rpm / 60) * 360 * Math.min(0.18, speedScale * 0.12);
-        const cyc = bp.preset.isTwoStroke || bp.preset.type === 'rotary' ? 360 : 720;
-        bp.crankAngleDeg = (bp.crankAngleDeg + degPerSec * dt) % cyc;
-        bp.timeScale = physics.timeScale;
-        bp.ignitionOn = true;
-        if (typeof bp._updateCylinderStates === 'function') {
-          bp._updateCylinderStates();
+        if (!animPaused) {
+          // Advance crank angle smoothly for live draft engine preview in Motorenbauer
+          const speedScale = bp.timeScale || physics.timeScale || 1.0;
+          const degPerSec = (bp.rpm / 60) * 360 * Math.min(0.18, speedScale * 0.12);
+          const cyc = bp.preset.isTwoStroke || bp.preset.type === 'rotary' ? 360 : 720;
+          bp.crankAngleDeg = (bp.crankAngleDeg + degPerSec * dt) % cyc;
+          bp.timeScale = physics.timeScale;
+          bp.ignitionOn = true;
+          if (typeof bp._updateCylinderStates === 'function') {
+            bp._updateCylinderStates();
+          }
         }
         if (view3DMode && engine3DView) {
           engine3DView.render(bp);
         } else {
           cutawayRenderer.render(bp);
         }
-      } else if ((activeView === 'cockpit' || activeView === 'workshop' || activeView === 'ecu' || activeView === 'obd') && !animPaused && motorViewVisible) {
+      } else if ((activeView === 'cockpit' || activeView === 'workshop' || activeView === 'ecu' || activeView === 'obd') && shouldRenderFrame && motorViewVisible) {
         if (view3DMode && engine3DView) {
           engine3DView.render(physics);
         } else {
           cutawayRenderer.render(physics);
         }
       }
-      if (activeView === 'cockpit') {
-        if (!animPaused) {
-          if (scopeMode === 'kin' && kinematicsRenderer) {
-            kinematicsRenderer.render(physics);
-          } else if (scopeMode === 'audio') {
-            scopeRenderer.render(audio);
-          }
+      if (activeView === 'cockpit' && shouldRenderFrame) {
+        if (scopeMode === 'kin' && kinematicsRenderer) {
+          kinematicsRenderer.render(physics);
+        } else if (scopeMode === 'audio') {
+          scopeRenderer.render(audio);
         }
         gaugeRenderer.render(physics);
         dynoRenderer.render(physics);
+      }
+      if (animPaused && needsStaticRender) {
+        needsStaticRender = false;
       }
 
       uiTick += dt;
@@ -1896,7 +2012,7 @@
         const bIdc = document.getElementById('badgeIdcRow');
         if (bIdc) {
           if (physics.hw.isCarbureted) {
-            bIdc.textContent = `${physics.hw.venturiMm}mm • #${physics.ecu.carb.mainJet}`;
+            bIdc.textContent = `${physics.hw.venturiMm}mm • #${physics.ecu.carb.mainJet} HD`;
             bIdc.className = 'installed-badge';
           } else {
             bIdc.textContent = `IDC ${Math.round(physics.injectorDutyPct)}%`;
@@ -1905,8 +2021,20 @@
         }
         const bIgn = document.getElementById('badgeIgnRow');
         if (bIgn) {
-          bIgn.textContent = `${physics.currentTimingDeg.toFixed(0)}° v.OT`;
-          bIgn.className = 'installed-badge' + (physics.knockLevel > 0.2 ? ' warn' : '');
+          if (physics.hw.nosPs > 0) {
+            bIgn.textContent = `NOS +${physics.hw.nosPs} PS`;
+            bIgn.className = 'installed-badge boosted';
+          } else {
+            bIgn.textContent = `${physics.currentTimingDeg.toFixed(0)}° v.OT`;
+            bIgn.className = 'installed-badge' + (physics.knockLevel > 0.2 ? ' warn' : '');
+          }
+        }
+        const bCool = document.getElementById('badgeCoolRow');
+        if (bCool) {
+          bCool.textContent = physics.preset.isTwoStroke
+            ? `${Math.round(physics.coolantTempC)}°C H₂O`
+            : `${Math.round(physics.oilTempC)}°C Öl`;
+          bCool.className = 'installed-badge' + (physics.coolantTempC > 105 || physics.oilTempC > 125 ? ' warn' : '');
         }
 
         if (activeView === 'ecu') {

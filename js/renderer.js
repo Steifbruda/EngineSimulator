@@ -951,7 +951,7 @@
           if (physics.wastegateOpen > 0.08) {
             ctx.fillStyle = `rgba(251, 146, 60, ${physics.wastegateOpen * 0.9})`;
             ctx.beginPath();
-            ctx.arc(colX + 18, colY - 30, 4 + physics.wastegateOpen * 6, 0, Math.PI * 2);
+            ctx.arc(colX + 18, colY - 30, Math.max(0.5, 4 + physics.wastegateOpen * 6), 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -1029,7 +1029,7 @@
           ctx.strokeStyle = `rgba(125, 211, 252, ${physics.bovPulse * 0.9})`;
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(icX1, pipeY - 14, 5 + (1 - physics.bovPulse) * 14, 0, Math.PI * 2);
+          ctx.arc(icX1, pipeY - 14, Math.max(1, 5 + (1 - physics.bovPulse) * 14), 0, Math.PI * 2);
           ctx.stroke();
         }
       }
@@ -1241,12 +1241,13 @@
     }
 
     _drawGearWheel(ctx, cx, cy, r, angle, color) {
+      const safeR = Math.max(1, r);
       ctx.save();
       ctx.strokeStyle = color;
       ctx.fillStyle = '#0f172a';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, safeR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -1254,7 +1255,7 @@
         const a = angle + (s * Math.PI) / 2;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a) * (r - 1.5), cy + Math.sin(a) * (r - 1.5));
+        ctx.lineTo(cx + Math.cos(a) * Math.max(0.5, safeR - 1.5), cy + Math.sin(a) * Math.max(0.5, safeR - 1.5));
         ctx.stroke();
       }
       ctx.restore();
@@ -1273,7 +1274,7 @@
         }
         const a = Math.max(0, Math.min(0.95, pt.life * (pt.alphaScale || 0.55)));
         ctx.fillStyle = pt.colorRgb ? `rgba(${pt.colorRgb}, ${a})` : `${colorPrefix}${a})`;
-        const r = (pt.baseSize || 2.2) + (1 - pt.life) * (pt.growSize || 3.5);
+        const r = Math.max(0.4, (pt.baseSize || 2.2) + (1 - pt.life) * (pt.growSize || 3.5));
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -1292,7 +1293,7 @@
       const baseCrankR = Math.max(16, Math.min(36, h * 0.095, (w - 190) / Math.max(count * 2.5, 3.2)));
       const crankR = Math.max(7, Math.min(44, baseCrankR * strokeScale));
       const rodLen = Math.max(crankR * 1.4, baseCrankR * 2.35);
-      const cylW = Math.min(92, ((w - 180) / Math.max(count * 1.25, 1.8)) * boreScale, (w - 170) / Math.max(count, 1) - 6);
+      const cylW = Math.max(14, Math.min(92, ((w - 180) / Math.max(count * 1.25, 1.8)) * boreScale, (w - 170) / Math.max(count, 1) - 6));
       const spacing = Math.min(104, Math.max(cylW + 6, (w - 170) / Math.max(count, 1)));
       const startX = w / 2 - ((count - 1) * spacing) / 2;
       const cylXs = [];
@@ -1529,7 +1530,7 @@
       ctx.restore();
 
       // Contoured 3-Ring Piston (Diesel Omega-Bowl vs High-CR Dome vs Forged Flat-Top)
-      const pW = cylW - 6;
+      const pW = Math.max(4, cylW - 6);
       const crownY = pistonY - pistonH * 0.45;
       const pGrad = ctx.createLinearGradient(cx - pW / 2, crownY, cx + pW / 2, crownY);
       pGrad.addColorStop(0, '#475569');
@@ -1550,7 +1551,7 @@
         // Recessed Diesel combustion bowl in crown
         ctx.fillStyle = '#0f172a';
         ctx.beginPath();
-        ctx.ellipse(cx, crownY + 1.5, pW * 0.28, 3.2, 0, 0, Math.PI);
+        ctx.ellipse(cx, crownY + 1.5, Math.max(0.5, pW * 0.28), 3.2, 0, 0, Math.PI);
         ctx.fill();
       } else if (isDomed) {
         // High-compression forged piston dome
@@ -1688,14 +1689,15 @@
             ctx.stroke();
           }
         }
-        const grad = ctx.createRadialGradient(cx, topY + 6, 1, cx, topY + 8, 8 + f * (cylW * 0.5));
+        const sparkRadius = Math.max(1, 8 + f * (cylW * 0.5));
+        const grad = ctx.createRadialGradient(cx, topY + 6, 1, cx, topY + 8, sparkRadius);
         grad.addColorStop(0, `rgba(255, 255, 255, ${f})`);
         grad.addColorStop(0.35, `rgba(253, 224, 71, ${f * 0.92})`);
         grad.addColorStop(0.75, `rgba(249, 115, 22, ${f * 0.55})`);
         grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(cx, topY + 8, 8 + f * (cylW * 0.5), 0, Math.PI * 2);
+        ctx.arc(cx, topY + 8, sparkRadius, 0, Math.PI * 2);
         ctx.fill();
 
         if (!isDiesel && f > 0.32) {
@@ -1723,7 +1725,7 @@
       const baseCrankR = Math.min(36, h * 0.10);
       const crankR = Math.max(7, Math.min(42, baseCrankR * strokeScale));
       const rodLen = Math.max(crankR * 1.4, baseCrankR * 2.7);
-      const cylW = Math.min(92, w * 0.16 * boreScale);
+      const cylW = Math.max(14, Math.min(92, w * 0.16 * boreScale));
 
       // Draw representative front V-pair (Left Bank cyl 0, Right Bank cyl half)
       const halfCount = Math.floor(p.cylinders / 2);
@@ -1897,9 +1899,9 @@
       const p = physics.preset;
       const crankX = w * 0.5;
       const crankY = h * 0.52;
-      const crankR = Math.min(34, h * 0.1);
+      const crankR = Math.max(8, Math.min(34, h * 0.1));
       const rodLen = crankR * 2.5;
-      const cylW = Math.min(68, h * 0.22);
+      const cylW = Math.max(14, Math.min(68, h * 0.22));
 
       ctx.save();
       // Split bolted Boxer crankcase halves (classic center seam)
@@ -1993,14 +1995,40 @@
       const p = physics.preset;
       const cx = w * 0.5;
       const cy = h * 0.48;
-      const crankR = Math.min(25, Math.min(w, h) * 0.065);
+      const crankR = Math.max(8, Math.min(25, Math.min(w, h) * 0.065));
       const rodLen = crankR * 2.65;
-      const cylW = Math.min(44, Math.min(w, h) * 0.12);
+      const cylW = Math.max(14, Math.min(44, Math.min(w, h) * 0.12));
       const count = p.cylinders;
 
       const crankRad = (physics.crankAngleDeg * Math.PI) / 180;
       const pinX = cx + Math.sin(crankRad) * crankR;
       const pinY = cy - Math.cos(crankRad) * crankR;
+
+      // Match each cylinder's geometric radial angle to firingOffsetsDeg[i] % 360 so TDC
+      // coincides exactly with phaseDeg === 0 (ignition spark), unless custom offsets collide mod 360.
+      const firingDegs = [];
+      let canUseFiringAngles = Array.isArray(p.firingOffsetsDeg) && p.firingOffsetsDeg.length >= count;
+      if (canUseFiringAngles) {
+        for (let i = 0; i < count; i++) {
+          const v = p.firingOffsetsDeg[i];
+          if (!Number.isFinite(v)) {
+            canUseFiringAngles = false;
+            break;
+          }
+          firingDegs.push(((v % 360) + 360) % 360);
+        }
+      }
+      if (canUseFiringAngles) {
+        for (let i = 0; i < count && canUseFiringAngles; i++) {
+          for (let j = i + 1; j < count; j++) {
+            const diff = Math.abs(firingDegs[i] - firingDegs[j]);
+            if (Math.min(diff, 360 - diff) < 4) {
+              canUseFiringAngles = false;
+              break;
+            }
+          }
+        }
+      }
 
       ctx.save();
       // Circular rear exhaust collector ring behind radial engine
@@ -2020,7 +2048,9 @@
       ctx.stroke();
 
       for (let i = 0; i < count; i++) {
-        const bankAngle = (i * 2 * Math.PI) / count;
+        const bankAngle = canUseFiringAngles
+          ? (firingDegs[i] * Math.PI) / 180
+          : (i * 2 * Math.PI) / count;
         const st = physics.cylinderStates[i];
         const relAngle = crankRad - bankAngle;
         const localPinX = Math.sin(relAngle) * crankR;
@@ -2114,15 +2144,18 @@
       ctx.stroke();
 
       // Inner epitrochoid rotor chamber
-      ctx.beginPath();
-      for (let i = 0; i <= steps; i++) {
-        const t = (i / steps) * Math.PI * 2;
-        const x = cx + R * Math.cos(t) + e * Math.cos(3 * t);
-        const y = cy + R * Math.sin(t) + e * Math.sin(3 * t);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
+      const traceChamber = () => {
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const t = (i / steps) * Math.PI * 2;
+          const x = cx + R * Math.cos(t) + e * Math.cos(3 * t);
+          const y = cy + R * Math.sin(t) + e * Math.sin(3 * t);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      };
+      traceChamber();
       ctx.fillStyle = '#0f172a';
       ctx.fill();
       ctx.lineWidth = 4;
@@ -2143,7 +2176,8 @@
 
       // Combustion chamber glow on right side (spark plug side)
       const st0 = physics.cylinderStates[0];
-      if (st0.flameIntensity > 0.04) {
+      if (st0 && st0.flameIntensity > 0.04) {
+        traceChamber();
         const grad = ctx.createRadialGradient(cx + R * 0.72, cy, 4, cx + R * 0.72, cy, R * 0.55);
         grad.addColorStop(0, `rgba(255, 190, 50, ${st0.flameIntensity * 0.9})`);
         grad.addColorStop(1, 'rgba(249, 115, 22, 0)');

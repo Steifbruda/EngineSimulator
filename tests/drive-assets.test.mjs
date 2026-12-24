@@ -4,15 +4,23 @@ import { statSync } from 'node:fs';
 import { Box3, Vector3 } from '../js/vendor/three/three.module.min.js';
 import { EngineSim, ROOT, fileExists, loadGlb } from './helpers.mjs';
 import { CarModel } from '../js/drive3d/car-model.js';
+import { buildProceduralVehicle } from '../js/drive3d/procedural-vehicles.js';
 import { VEHICLES, getVehicleById, vehicleForPreset } from '../js/drive3d/vehicle-catalog.js';
 import { TRACK_PROPS } from '../js/drive3d/track-props.js';
 import { Track } from '../js/drive3d/track.js';
+import { buildSimsonEngineModel } from '../js/engine3d/simson-engine.js';
 
 const pose = { wheelAngle: 0, steerAngle: 0, steer: 0, pitch: 0, roll: 0, heave: 0, brakeTemp: 20, reversing: false };
+const loadVehicle = (v) => (v.procedural ? Promise.resolve(buildProceduralVehicle(v.id)) : loadGlb(v.file.replace(/^\.\//, '')));
 
 test('alle Fahrzeugmodelle existieren im Budget und jedes Engine-Preset hat ein passendes Fahrzeug', () => {
   let totalBytes = 0;
   for (const v of VEHICLES) {
+    if (v.procedural) {
+      const gltf = buildProceduralVehicle(v.id);
+      assert.ok(gltf && gltf.scene, `Prozedurales Fahrzeug fehlt: ${v.id}`);
+      continue;
+    }
     const rel = v.file.replace(/^\.\//, '');
     assert.ok(fileExists(rel), `Fehlt: ${rel}`);
     const sz = statSync(new URL(rel, ROOT)).size;
@@ -31,12 +39,13 @@ test('alle Fahrzeugmodelle existieren im Budget und jedes Engine-Preset hat ein 
   assert.equal(getVehicleById('unbekannt').id, 'sportwagen');
 });
 
-test('alle 11 neuen Detailfahrzeuge laden korrekt, stehen auf dem Boden und lenken/drehen sauber', async () => {
+test('alle 16 neuen Detailfahrzeuge laden korrekt, stehen auf dem Boden und lenken/drehen sauber', async () => {
   const newVehicles = VEHICLES.filter((v) => v.id !== 'simulator-coupe');
-  assert.equal(newVehicles.length, 11);
+  assert.equal(newVehicles.length, 16);
 
   for (const v of newVehicles) {
-    const gltf = await loadGlb(v.file.replace(/^\.\//, ''));
+    const gltf = await loadVehicle(v);
+    assert.ok(gltf && gltf.scene, `${v.id} leer`);
     const car = new CarModel(gltf);
     assert.equal(car.isV1, true, v.id);
     assert.equal(car.isBike, Boolean(v.isBike), v.id);
@@ -61,12 +70,25 @@ test('alle 11 neuen Detailfahrzeuge laden korrekt, stehen auf dem Boden und lenk
     assert.ok(Math.abs(frontWheel.getWorldQuaternion(frontWheel.quaternion.clone()).angleTo(qFront0) - 0.35) < 0.02, `${v.id} Vorderrad lenkt nicht`);
     assert.ok(rearWheel.getWorldQuaternion(rearWheel.quaternion.clone()).angleTo(qRear0) < 1e-3, `${v.id} Hinterrad darf nicht lenken`);
 
+    car.update({ ...pose, roll: 0.08 }, { brake: 0 });
+    if (car.isBike) {
+      assert.ok(Math.abs(car.axles.rotation.x) > 0.2, `${v.id} Motorrad-Räder neigen sich nicht`);
+      assert.ok(Math.abs(car.axles.rotation.x - car.body.rotation.x) < 1e-6, `${v.id} Räder und Aufbau neigen unterschiedlich`);
+    } else {
+      assert.equal(car.axles.rotation.x, 0, `${v.id} PKW-Achsen dürfen nicht neigen`);
+    }
+
     const anchors = car.getCameraAnchors();
     for (const vec of [anchors.cockpitEye, anchors.cockpitLook, anchors.hoodEye, anchors.hoodLook]) {
       assert.ok(Number.isFinite(vec.x) && Number.isFinite(vec.y) && Number.isFinite(vec.z), `${v.id} Kamera ungültig`);
     }
     const tips = car.getExhaustTips();
+    const dirs = car.getExhaustDirs();
     assert.ok(tips.length >= 1, `${v.id} keine Auspuffposition`);
+    assert.equal(dirs.length, tips.length, `${v.id} Auspuffrichtungen fehlen`);
+    if (v.id === 'monstertruck') {
+      assert.ok(dirs.every((d) => d.y > 0.99), `${v.id} vertikale Auspuffrichtung fehlt`);
+    }
 
     if (car.hasHood) {
       assert.ok(car.parts.has('hood'), `${v.id} Haube fehlt`);
@@ -80,11 +102,17 @@ test('alle 11 neuen Detailfahrzeuge laden korrekt, stehen auf dem Boden und lenk
   }
 });
 
-test('Werkstatt-Motoren passen in den Motorraum aller Fahrzeuge mit Haube', async () => {
+test('Werkstatt-Motoren passen in den Motorraum aller Fahrzeuge mit Haube oder offenem Motor', async () => {
   const { scene: i4 } = await loadGlb('assets/models/engines/i4-sport.glb');
   const { scene: v8 } = await loadGlb('assets/models/engines/v8-crossplane.glb');
+  const { scene: s51Engine } = buildSimsonEngineModel('simson-s51-m541');
   for (const v of VEHICLES.filter((x) => !x.isBike && x.id !== 'simulator-coupe')) {
-    const car = new CarModel(await loadGlb(v.file.replace(/^\.\//, '')));
+    const car = new CarModel(await loadVehicle(v));
+    if (v.id === 'bierkasten-moped') {
+      assert.equal(car.hasHood, false, v.id);
+      car.dispose();
+      continue;
+    }
     assert.equal(car.hasHood, true, v.id);
     const b1 = car.mountEngine(i4.clone());
     assert.ok(car.engineBay.containsBox(b1), `${v.id} i4`);
@@ -92,6 +120,14 @@ test('Werkstatt-Motoren passen in den Motorraum aller Fahrzeuge mit Haube', asyn
     assert.ok(car.engineBay.containsBox(b2), `${v.id} v8`);
     car.dispose();
   }
+
+  // Simson S51 besitzt einen offenen Rahmen für den animierten Werkstatt-Motor
+  const s51 = new CarModel(buildProceduralVehicle('simson-s51'));
+  assert.equal(s51.hasHood, false, 'simson-s51 hasHood');
+  assert.equal(s51.hasOpenEngine, true, 'simson-s51 hasOpenEngine');
+  const bS51 = s51.mountEngine(s51Engine.clone());
+  assert.ok(s51.engineBay.containsBox(bS51), 'simson-s51 m541');
+  s51.dispose();
 });
 
 test('alle 16 Rennstrecken-Assets existieren, laden fehlerfrei und bleiben im Budget', async () => {

@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, lathe, cyl, torus, box,
   ovalCyl, sphere, Assembly, exhaustOutlets, nearestOn, axisOf, surface, scaledClones, refinish, optName
-} from './bolt-on-core.js?v=20261224ac';
+} from './bolt-on-core.js?v=20261224ap';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Querrichtung für ovale Töpfe: lokale X des Topfes zeigt zur Seite
@@ -214,7 +214,7 @@ function exhaustSystem(model, opt) {
         muf.add(lathe([[r, 0], [r * 1.9, sl * 0.1], [r * 1.9, sl * 0.94], [r * 1.2, sl]], 32), 'chrom', frame(V(s0, ys, zf), X));
         // Hitzeschild mit Langlöchern
         muf.add(ovalCyl(r * 2.15, r * 2.15, sl * 0.7, 32), 'edelstahl', frame(V(s0 + sl * 0.15, ys, zf), X));
-        for (let j = 0; j < 6; j++) muf.add(box(sl * 0.08, 0.002, r * 0.6), 'dunkel', frame(V(s0 + sl * (0.2 + j * 0.1), ys + out * r * 2.16, zf), UP));
+        for (let j = 0; j < 6; j++) muf.add(box(sl * 0.08, r * 0.6, 0.002), 'dunkel', frame(V(s0 + sl * (0.2 + j * 0.1), ys + out * r * 2.16, zf), UP));
         tip(muf, V(s0 + sl, ys, zf), X, r, 'chrom', 0.04);
         break;
       }

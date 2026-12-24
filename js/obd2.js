@@ -267,14 +267,17 @@
         (physics.boostBar > hw.maxSafeBoost + 0.15 || physics.boostBar > hw.hardwareMaxBoostBar + 0.28);
       this._track('P0234', overBoost, physics, dt, 0.3);
 
-      // Underboost / blown turbo
+      // Underboost / blown turbo or supercharger
+      const redline = (physics.ecu && physics.ecu.revLimiterRpm) || (physics.preset && physics.preset.redlineRpm) || 6000;
+      const underBoostTarget =
+        physics.preDamageTargetBoostBar !== undefined ? physics.preDamageTargetBoostBar : physics.targetBoostBar;
       const underBoost =
         physics.damageEnabled &&
-        hw.hasTurbo &&
+        (hw.hasTurbo || hw.hasSuper) &&
         h.turbo < 55 &&
         physics.effectiveThrottle > 0.7 &&
-        physics.rpm > 2800 &&
-        physics.targetBoostBar > 0.5;
+        physics.rpm > Math.min(2800, redline * 0.52) &&
+        underBoostTarget > 0.45;
       this._track('P0299', underBoost, physics, dt, 0.35);
 
       // Knocking
@@ -295,9 +298,10 @@
         0.4
       );
 
-      // Cooling & Oil Temp
+      // Cooling & Oil Temp (2-strokes use total-loss premix without sump oil pressure/cooler)
+      const isTwoStroke = Boolean(physics.preset && physics.preset.isTwoStroke);
       this._track('P0217', physics.coolantTempC > 105 || (physics.damageEnabled && h.cooling < 55), physics, dt, 0.45);
-      this._track('P0524', physics.oilTempC > 116 || (physics.damageEnabled && h.block < 50), physics, dt, 0.45);
+      this._track('P0524', !isTwoStroke && (physics.oilTempC > 116 || (physics.damageEnabled && h.block < 50)), physics, dt, 0.45);
 
       // EGT overtemp
       this._track('P0544', physics.exhaustTempC > 940 && physics.rpm > 1200, physics, dt, 0.6);
@@ -313,7 +317,7 @@
       this._track(
         'P0420',
         (downpipeSupported && !stockCatless && physics.parts.downpipe === 'dp_catless' && physics.rpm > 1000 && physics.effectiveThrottle > 0.2) ||
-          (downpipeSupported && !stockCatless && physics.damageEnabled && h.catalyst < 55),
+          (downpipeSupported && physics.parts.downpipe !== 'dp_catless' && physics.damageEnabled && h.catalyst < 55),
         physics,
         dt,
         1.4

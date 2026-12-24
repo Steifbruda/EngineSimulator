@@ -18,6 +18,46 @@ if (typeof globalThis.Image === 'undefined') {
 if (typeof globalThis.createImageBitmap === 'undefined') {
   globalThis.createImageBitmap = async () => ({ width: 2, height: 2, close() {} });
 }
+if (typeof globalThis.document === 'undefined') {
+  const noop = () => {};
+  const ctx2d = () => ({
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    fillRect: noop,
+    strokeRect: noop,
+    clearRect: noop,
+    fillText: noop,
+    strokeText: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    arc: noop,
+    stroke: noop,
+    fill: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    scale: noop,
+    setLineDash: noop,
+    createLinearGradient: () => ({ addColorStop: noop }),
+    createRadialGradient: () => ({ addColorStop: noop }),
+    measureText: (t) => ({ width: String(t || '').length * 12 })
+  });
+  globalThis.document = {
+    createElement(tag) {
+      if (tag === 'canvas') {
+        return { width: 1, height: 1, getContext: (type) => (type === '2d' ? ctx2d() : null) };
+      }
+      return {};
+    }
+  };
+}
 if (!ImageBitmapLoader.prototype._nodePatched) {
   ImageBitmapLoader.prototype._nodePatched = true;
   ImageBitmapLoader.prototype.load = function load(url, onLoad) {

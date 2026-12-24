@@ -6,12 +6,12 @@
 import {
   THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
   Assembly, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
-} from './bolt-on-core.js?v=20261224ac';
-import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261224ac';
-import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261224ac';
-import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261224ac';
-import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261224ac';
-import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261224ac';
+} from './bolt-on-core.js?v=20261224ap';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261224ap';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261224ap';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261224ap';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261224ap';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261224ap';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 
@@ -118,7 +118,7 @@ function wastegates(model, option) {
 }
 
 function blowOff(model, option) {
-  let pipes = bySuffix(model.parts, 'charge_pipe_cold').flatMap(([, p]) => p);
+  let pipes = find(model, /^charge_pipe_cold(_\d+)?(_[a-z]+)?$/);
   // Ohne Ladeluftrohr sitzt das Ventil direkt am Verdichtergehäuse
   if (!pipes.length) pipes = find(model, /^(charge_pipe_hot|compressor_housing|supercharger_housing|induction_elbow|blower_case)(_\d+)?(_[a-z]+)?$/);
   if (!pipes.length) return null;
@@ -587,7 +587,7 @@ function nitrousBottle(model, option) {
     asm.add(cyl(0.014 * k, 0.014 * k, 0.044 * k), i % 2 === 0 ? 'blau' : 'rot', frame(at, UP));
     asm.add(cyl(0.0155 * k, 0.0155 * k, 0.012 * k), 'dunkel', frame(at.clone().addScaledVector(UP, 0.044 * k), UP));
   }
-  asm.add(box(0.032 * k, 0.004, 0.05 * k * valves), 'alu', frame(base.clone().addScaledVector(UP, -0.006), UP, along));
+  asm.add(box(0.05 * k * valves, 0.004, 0.032 * k), 'alu', frame(base.clone().addScaledVector(UP, -0.006), UP, along));
   // Düse an der Ansaugöffnung
   const nozzle = inlet.clone().addScaledVector(UP, 0.012);
   asm.add(cyl(0.005, 0.005, 0.02), 'messing', frame(nozzle, target.away.clone().negate()));

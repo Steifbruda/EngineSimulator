@@ -454,7 +454,7 @@ export function placeUnit(unit, at, { suffix = '', label = '', explode = [0, 0, 
     if (!src.isMesh) return;
     const o = src.clone();
     o.geometry = src.geometry.clone();
-    o.material = src.material.clone();
+    o.material = Array.isArray(src.material) ? src.material.map((m) => m.clone()) : src.material.clone();
     o.userData = { ...src.userData, partId: (src.userData.partId || src.name) + suffix, label: (src.userData.label || src.name) + label };
     o.position.multiplyScalar(at.scale).applyQuaternion(at.quaternion).add(at.position);
     o.quaternion.premultiply(at.quaternion);

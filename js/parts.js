@@ -620,7 +620,9 @@
     const default2tCarb =
       preset.id === '2t-50-moped'
         ? '2t_carb_12'
-        : preset.id === '2t-125-kart'
+        : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51'
+        ? '2t_carb_16'
+        : preset.id === '2t-125-kart' || preset.id === 'simson-bb130'
         ? '2t_carb_30'
         : preset.id === '2t-250-single'
         ? '2t_carb_34'
@@ -803,7 +805,13 @@
   EngineSim.getEngineProfile = function (preset, parts) {
     const family = EngineSim.getEngineFamily(preset, parts);
     if (family === 'twostroke') {
-      if (preset.id === '2t-50-moped') return 'twostroke_moped';
+      if (
+        preset.id === '2t-50-moped' ||
+        preset.id === 'simson-s51-m541' ||
+        preset.id === 'simson-schwalbe-kr51'
+      ) {
+        return 'twostroke_moped';
+      }
       if (preset.id === '2t-125-kart') return 'twostroke_kart';
       if (preset.cylinders >= 3) return 'twostroke_triple';
       return 'twostroke_mx';

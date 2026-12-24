@@ -90,6 +90,51 @@ export const VEHICLES = [
     isBike: true
   },
   {
+    id: 'simson-s51',
+    name: 'Simson S51 (Moped)',
+    category: 'Zweirad / Moped',
+    file: null,
+    procedural: true,
+    fallbackMassKg: 78,
+    isBike: true
+  },
+  {
+    id: 'simson-schwalbe',
+    name: 'Simson Schwalbe KR51/2',
+    category: 'Zweirad / Roller',
+    file: null,
+    procedural: true,
+    fallbackMassKg: 81,
+    isBike: true
+  },
+  {
+    id: 'trabant-601',
+    name: 'Trabant 601 (Sachsenring)',
+    category: 'Klassiker / DDR',
+    file: null,
+    procedural: true,
+    fallbackMassKg: 615,
+    isBike: false
+  },
+  {
+    id: 'bierkasten-moped',
+    name: 'Bierkasten-Moped (Fun-Kart)',
+    category: 'Fun / Kart',
+    file: null,
+    procedural: true,
+    fallbackMassKg: 65,
+    isBike: false
+  },
+  {
+    id: 'monstertruck',
+    name: 'Monstertruck (Fun-Truck)',
+    category: 'Fun / Offroad',
+    file: null,
+    procedural: true,
+    fallbackMassKg: 3400,
+    isBike: false
+  },
+  {
     id: 'simulator-coupe',
     name: 'Simulator-Coupé (Baugruppen)',
     category: 'Serien-Studie',
@@ -111,8 +156,12 @@ const PRESET_VEHICLE_MAP = {
   '2t-250-single': 'motorrad',
   '2t-500-twin': 'motorrad',
   '2t-750-triple': 'motorrad',
-  '2t-50-moped': 'motorrad',
-  '2t-125-kart': 'motorrad',
+  '2t-50-moped': 'simson-s51',
+  'simson-s51-m541': 'simson-s51',
+  'simson-bb130': 'simson-s51',
+  'simson-schwalbe-kr51': 'simson-schwalbe',
+  'trabant-601': 'trabant-601',
+  '2t-125-kart': 'bierkasten-moped',
   '2t-500-v4-gp': 'motorrad',
   'airsal-88-minarelli': 'motorrad',
   'i4-1000-superbike': 'motorrad',

@@ -47,6 +47,7 @@ const KIT_GROUPS = [
     [],
     [
       'single-450', 'radial-5', '2t-250-single', '2t-500-twin', '2t-750-triple', '2t-50-moped', '2t-125-kart',
+      'simson-s51-m541', 'simson-schwalbe-kr51', 'simson-bb130', 'trabant-601',
       'radial-7', '2t-500-v4-gp', 'radial-9', 'airsal-88-minarelli'
     ]
   ],

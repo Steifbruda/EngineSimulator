@@ -12,7 +12,8 @@ import { Effects } from './effects.js?v=20261224ac';
 import { RunTimer } from './run-timer.js?v=20261224ac';
 import { Track } from './track.js?v=20261224ac';
 import { TrackView } from './track-view.js?v=20261224ac';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224ac';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224af';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224af';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -129,7 +130,7 @@ export class Drive3DView {
 
     let gltf = null;
     try {
-      gltf = await loadGlb(spec.file);
+      gltf = spec.procedural ? buildProceduralVehicle(spec.id) : await loadGlb(spec.file);
     } catch (err) {
       console.warn(`[Testfahrt] Fahrzeugmodell ${spec.id} nicht ladbar:`, err);
       if (spec.id !== LEGACY_VEHICLE_ID && !this.disposed && token === this.carLoadToken) {

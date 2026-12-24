@@ -1257,11 +1257,20 @@
       tuneBrake.value = Math.round(physics.tuning.dynoBrakeLoad * 100);
       tuneBrakeVal.textContent = `${Math.round(physics.tuning.dynoBrakeLoad * 100)} %`;
 
-      // 5. Limiter type: Diesel enables Popcorn Hardcut vs Soft; Spark uses Hart (Zündung) vs Weich
+      // 5. Limiter type: Diesel (Popcorn vs Weich), 2T/Vergaser (Ausdrehen vs CDI-Cut), 4T EFI (Hart vs Weich)
+      const isCarbOr2T = family === 'twostroke' || Boolean(physics.hw && physics.hw.isCarbureted);
+      const limiterSoftBtn = document.getElementById('limiterSoftBtn');
       if (limiterHardBtn) {
-        limiterHardBtn.textContent = isDieselFamily ? 'Popcorn (Hardcut)' : 'Hart (Zündung)';
+        limiterHardBtn.textContent = isDieselFamily
+          ? 'Popcorn (Hardcut)'
+          : isCarbOr2T
+          ? 'CDI-Cut (Hart)'
+          : 'Hart (Zündung)';
         limiterHardBtn.disabled = false;
         limiterHardBtn.style.opacity = '1';
+      }
+      if (limiterSoftBtn) {
+        limiterSoftBtn.textContent = isCarbOr2T ? 'Ausdrehen (Vergaser)' : 'Weich';
       }
       Array.from(limiterToggle.querySelectorAll('.seg-btn')).forEach((b) => {
         b.classList.toggle('active', b.dataset.type === (ecu.revLimiterType === 'soft' ? 'soft' : 'hard'));

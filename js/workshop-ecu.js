@@ -1542,7 +1542,7 @@
           }
           ecu.twostroke = { premixRatio: 32, oilSmokeIntensity: 0.55, powerValveEnabled: true };
           ecu.overrun.crackleIntensity = 0.85;
-          ecu.revLimiterType = 'hard';
+          ecu.revLimiterType = 'soft';
         } else if (mode === 'stage4') {
           bumpRpm(1200);
           setBoostTarget(1.0, 0.45, 0.88);
@@ -1557,7 +1557,7 @@
           }
           ecu.twostroke = { premixRatio: 28, oilSmokeIntensity: 0.65, powerValveEnabled: true };
           ecu.overrun.crackleIntensity = 0.95;
-          ecu.revLimiterType = 'hard';
+          ecu.revLimiterType = 'soft';
         } else if (mode === 'mx_race') {
           for (let r = 0; r < 8; r++) {
             for (let c = 0; c < 8; c++) {
@@ -1579,7 +1579,7 @@
               ecu.auxMap[r][c] = c >= 3 ? 100 : 15;
             }
           }
-          ecu.revLimiterType = 'hard';
+          ecu.revLimiterType = 'soft';
         } else if (mode === 'oil_smoke') {
           for (let r = 0; r < 8; r++) {
             for (let c = 0; c < 8; c++) {

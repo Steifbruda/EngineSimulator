@@ -84,7 +84,7 @@
         exhaustOpenness: preset.soundProfile.exhaustOpenness,
         crackleIntensity: preset.soundProfile.crackleIntensity,
         ignitionTimingDeg: 18,
-        revLimiterType: 'hard',
+        revLimiterType: this.ecu.revLimiterType || 'hard',
         dynoBrakeLoad: 0.0
       };
 
@@ -1220,8 +1220,10 @@
 
       // Launch Control & Rev Limiter cuts
       const dieselPopcorn = isDiesel && (ecu.revLimiterType === 'hard' || (ecu.diesel && ecu.diesel.popcornLimiter));
+      const useSoftNaturalLimit = ecu.revLimiterType === 'soft' && !dieselPopcorn;
+      let softLimiterScale = 1.0;
       this.launchCutActive = false;
-      if (this.fuelEnabled && !isDiesel && launchActive && this.rpm >= ecu.launchControl.rpm) {
+      if (this.fuelEnabled && !isDiesel && !hw.isCarbureted && launchActive && this.rpm >= ecu.launchControl.rpm) {
         this.launchCutActive = true;
         ecuTiming = ecu.launchControl.retardDeg;
         if (Math.random() < dt * 28) {
@@ -1230,7 +1232,16 @@
         }
       }
 
-      if (this.ignitionOn && this.fuelEnabled && this.rpm >= redline) {
+      if (useSoftNaturalLimit) {
+        // Vergaser-/Zweitakt-/Weich-Begrenzer: kein harter Zündaussetzer & kein Knallen,
+        // sondern natürliches weiches Ausdrehen / Abflachen der Leistung an der Nenndrehzahl!
+        this.limiterCutActive = false;
+        if (!this.dynoSweep.active && this.rpm > redline - 50) {
+          const span = p.isTwoStroke || hw.isCarbureted ? 260 : 180;
+          const over = this.rpm - (redline - 50);
+          softLimiterScale = Math.max(0.02, 1.0 - Math.min(1.0, over / span));
+        }
+      } else if (this.ignitionOn && this.fuelEnabled && this.rpm >= redline) {
         if (!this.limiterCutActive) {
           this.limiterCutActive = true;
           if (isDiesel) {
@@ -1485,7 +1496,7 @@
           imepBar = bmepSoft + frictionBar;
         }
 
-        meanCombustionTorque = imepBar * barToNmFactor;
+        meanCombustionTorque = imepBar * softLimiterScale * barToNmFactor;
 
         if (this.nosActive) {
           const nosRamp = (this.effectiveThrottle - 0.72) / 0.28;

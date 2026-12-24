@@ -1049,7 +1049,10 @@
       pedalMap,
       boostByGear: [0.75, 0.85, 0.95, 1.0, 1.0, 1.0],
       revLimiterRpm: preset.redlineRpm,
-      revLimiterType: isDiesel ? 'soft' : 'hard',
+      revLimiterType:
+        isDiesel || family === 'twostroke' || preset.id === 'single-450' || preset.type === 'radial'
+          ? 'soft'
+          : 'hard',
       launchControl: {
         enabled: !isDiesel,
         activeHold: false,
@@ -1084,7 +1087,9 @@
       carb: {
         mainJet:
           preset.id === '2t-50-moped' ? 54
-          : preset.id === '2t-125-kart' ? 140
+          : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 72
+          : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 140
+          : preset.id === 'trabant-601' ? 115
           : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 158
           : preset.id === '2t-750-triple' ? 128
           : preset.isTwoStroke ? 112
@@ -1093,7 +1098,9 @@
           : 138,
         pilotJet:
           preset.id === '2t-50-moped' ? 30
-          : preset.id === '2t-125-kart' ? 48
+          : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 34
+          : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 48
+          : preset.id === 'trabant-601' ? 42
           : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 50
           : preset.id === '2t-750-triple' ? 45
           : preset.type === 'radial' ? 56
@@ -1103,7 +1110,9 @@
         accelPumpPct: preset.isTwoStroke ? 0 : preset.id === 'single-450' ? 65 : 48, // 2T slide carbs rarely have accel pumps
         venturiMm:
           preset.id === '2t-50-moped' ? 12
-          : preset.id === '2t-125-kart' ? 30
+          : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 16
+          : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 30
+          : preset.id === 'trabant-601' ? 28
           : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 34
           : preset.id === '2t-750-triple' ? 28
           : preset.isTwoStroke ? 24

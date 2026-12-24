@@ -555,6 +555,7 @@
 
     let revHoldActive = false;
     let launchHoldActive = false;
+    let wasThrottleOverridden = false;
     let clutchHoldActive = false;
     let brakeHoldActive = false;
     let baseThrottle = 0;
@@ -1750,9 +1751,13 @@
         physics.throttleInput = 0;
       }
 
-      if (revHoldActive || launchHoldActive || physics.dynoSweep.active) {
+      const throttleOverridden = revHoldActive || launchHoldActive || physics.dynoSweep.active;
+      if (throttleOverridden) {
         sliderThrottle.value = Math.round(physics.effectiveThrottle * 100);
+      } else if (wasThrottleOverridden) {
+        sliderThrottle.value = Math.round(baseThrottle * 100);
       }
+      wasThrottleOverridden = throttleOverridden;
 
       try {
         physics.step(dt);

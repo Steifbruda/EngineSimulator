@@ -252,9 +252,11 @@ export function vehicleForPreset(preset) {
   const stroke = preset.strokeMm || 86;
   const cc = Math.PI * (bore / 20) ** 2 * (stroke / 10) * cyl;
 
-  if (preset.isTwoStroke || (cc < 1300 && cyl <= 2)) return getVehicleById('motorrad');
+  const isDiesel = preset.fuelType === 'diesel' || preset.combustionMode === 'diesel';
+  if (preset.type === 'rotary') return getVehicleById(cyl >= 4 ? 'supersportwagen' : 'sportwagen');
+  if ((preset.isTwoStroke && !isDiesel && cc < 1000) || (cc < 1300 && cyl <= 2 && !isDiesel)) return getVehicleById('motorrad');
   if (preset.type === 'radial') return getVehicleById('klassiker');
-  if (preset.fuelType === 'diesel' || preset.combustionMode === 'diesel') {
+  if (isDiesel) {
     if (cc > 8000) return getVehicleById('lkw');
     if (cc > 4500) return getVehicleById('pickup');
     if (cyl >= 6) return getVehicleById('limousine');

@@ -49,6 +49,7 @@
         ignitionOn: false,
         starterActive: false,
         limiterCut: false,
+        dieselPopcornActive: false,
         turboSpool: 0,
         bovPulse: 0,
         backfirePulse: 0,
@@ -81,8 +82,8 @@
         turboWhistle: 0.0
       };
 
-      // 3-path exhaust waveguide delay lines
-      this.pipeLenMax = 2048;
+      // 3-path exhaust waveguide delay lines (sized dynamically for high sample rates)
+      this.pipeLenMax = Math.max(2048, Math.ceil(this.sampleRate / 38));
       this.pipeBuf1 = new Float32Array(this.pipeLenMax);
       this.pipeBuf2 = new Float32Array(this.pipeLenMax);
       this.pipeBuf3 = new Float32Array(this.pipeLenMax);
@@ -92,6 +93,21 @@
       this.pipeLp1 = 0;
       this.pipeLp2 = 0;
       this.pipeLp3 = 0;
+
+      // Sample-rate-invariant one-pole filter coefficients (exact at 48 kHz, scaled for 44.1 / 96 / 192 kHz)
+      const srRatio = 48000 / this.sampleRate;
+      const alphaFromRef = (a48) => 1 - Math.pow(1 - a48, srRatio);
+      this.pipeLp1Alpha = alphaFromRef(0.26);
+      this.pipeLp2Alpha = alphaFromRef(0.42);
+      this.pipeLp3Alpha = alphaFromRef(0.58);
+      this.subLpAlpha = alphaFromRef(0.015);
+      this.tailShelfAlpha = alphaFromRef(0.22);
+      this.popLpAlpha = alphaFromRef(0.18);
+      this.popSubLpAlpha = alphaFromRef(0.045);
+      this.spoolSmoothAlpha = alphaFromRef(0.0028);
+      this.rpmSmoothAlpha = alphaFromRef(0.015);
+      this.mechHpCoeff = Math.pow(0.78, srRatio);
+      this.dcBlockCoeff = Math.pow(0.995, srRatio);
 
       // SVF resonators for physically modeled air, turbo, flutter & exhaust formants
       this.turboSvf1 = new SVF(this.sampleRate); // Primary turbine blade-pass whistle
@@ -151,6 +167,8 @@
       this.turboCoastEnv = 0;
       this.prevSpool = 0;
       this.smoothedSpool = 0;
+      this.spoolDropRate = 0;
+      this.smoothedRpm = 0;
 
       // Per-cylinder cyclic dispersion (max 24 cyls)
       this.cylJitterAmp = new Float32Array(24);
@@ -173,10 +191,30 @@
       this.popCrackleTimer = 0;
       this.lastPopTrigger = 0;
 
-      // Oscilloscope ring buffer
+      // Oscilloscope ring buffer + reusable chronologically ordered view
       this.scopeBuffer = new Float32Array(128);
+      this.scopeOrdered = new Float32Array(128);
       this.scopeIdx = 0;
       this.scopeDecim = 0;
+    }
+
+    copyScopeOrdered(target) {
+      const dst = target || this.scopeOrdered;
+      const src = this.scopeBuffer;
+      const len = src.length;
+      const idx = this.scopeIdx & (len - 1);
+      let w = 0;
+      for (let i = idx; i < len; i++) {
+        dst[w++] = src[i];
+      }
+      for (let i = 0; i < idx; i++) {
+        dst[w++] = src[i];
+      }
+      return dst;
+    }
+
+    getOrderedScope() {
+      return this.copyScopeOrdered(this.scopeOrdered);
     }
 
     updateParams(params) {
@@ -257,12 +295,16 @@
       }
       this.lastBovInput = bovIn;
 
-      // Detect rapid turbo deceleration for realistic turbine coast-down hiss
-      const spoolDelta = (st.turboSpool || 0) - this.prevSpool;
-      if (spoolDelta < -0.045 && this.prevSpool > 0.25) {
+      // Detect rapid turbo deceleration for realistic turbine coast-down hiss (dt & frame-rate invariant)
+      const currSpool = st.turboSpool || 0;
+      const dtSimBlock = Math.max(1e-5, n * invSr * ts);
+      const instSpoolRate = (currSpool - this.prevSpool) / dtSimBlock;
+      const spoolRateAlpha = 1 - Math.exp(-dtSimBlock / 0.035);
+      this.spoolDropRate += spoolRateAlpha * (instSpoolRate - this.spoolDropRate);
+      if (this.spoolDropRate < -2.5 && this.prevSpool > 0.25) {
         this.turboCoastEnv = Math.min(1.0, Math.max(this.turboCoastEnv, this.prevSpool * 0.72));
       }
-      this.prevSpool = st.turboSpool || 0;
+      this.prevSpool = currSpool;
 
       // Exhaust low-pass cutoff
       const exhCutoffHz =
@@ -287,10 +329,12 @@
       }
       this.lastPopTrigger = st.backfirePulse;
 
-      // Subtle random overrun burble crackles (gasoline / rotary / 2-stroke only)
+      // Subtle random overrun burble crackles (gasoline / rotary / 2-stroke only; block-size & SR invariant)
       const crackleAmt = st.isDiesel ? 0 : Math.max(0, Math.min(1.5, st.crackleIntensity || 0));
       if (isOverrun && crackleAmt > 0.2 && this.popCrackleTimer <= 0) {
-        if (Math.abs(this._whiteNoise()) < crackleAmt * 0.095 * (0.4 + openFactor * 0.7)) {
+        const pRef = Math.min(0.95, crackleAmt * 0.095 * (0.4 + openFactor * 0.7));
+        const pBlock = 1 - Math.pow(1 - pRef, (n / 128) * (48000 / sr));
+        if (Math.abs(this._whiteNoise()) < pBlock) {
           const strength = 0.28 + Math.abs(this._whiteNoise()) * 0.55 * crackleAmt;
           this.popEnvelope = Math.min(1.1, this.popEnvelope + strength);
           this.popSubEnv = Math.min(0.8, this.popSubEnv + strength * 0.65);
@@ -307,8 +351,9 @@
         const white = this._whiteNoise();
         const pink = this._pinkNoise();
 
-        // Smooth turbo spool for glitch-free filter sweeps
-        this.smoothedSpool += 0.0028 * ((st.turboSpool || 0) - this.smoothedSpool);
+        // Smooth turbo spool & RPM for glitch-free filter sweeps and Bank 1 phase delay
+        this.smoothedSpool += this.spoolSmoothAlpha * (currSpool - this.smoothedSpool);
+        this.smoothedRpm += this.rpmSmoothAlpha * (rpm - this.smoothedRpm);
 
         let exhaustPulseSum = 0;
         let mechImpulse = 0;
@@ -332,11 +377,12 @@
         if (running) {
           for (let c = 0; c < cyls; c++) {
             const bank = banks[c] || 0;
-            const delayDeg = ((bankDelayMs[bank] || 0) * 0.001) * (rpm / 60) * 360;
+            const delayDeg = ((bankDelayMs[bank] || 0) * 0.001) * (this.smoothedRpm / 60) * 360;
             const rawBasePhase = this.crankDeg - (offsets[c] || 0) - delayDeg;
             const basePhase = ((rawBasePhase % cycleDeg) + cycleDeg) % cycleDeg;
 
-            if (basePhase < this.cylPrevPhase[c]) {
+            // Detect only genuine forward cycle wraps (prevents RPM/delayDeg jitter clicks)
+            if (this.cylPrevPhase[c] - basePhase > cycleDeg * 0.5) {
               this.cylJitterAmp[c] = 1.0 + white * dispScale * (st.isDiesel ? 1.2 : 1.0);
               this.cylJitterPhase[c] = pink * (st.isTwoStroke ? 3.5 : 6.0) * (1.0 - Math.min(0.7, rpmNorm));
               if (c === 0) {
@@ -438,9 +484,9 @@
         const tap2 = this.pipeBuf2[rIdx2];
         const tap3 = this.pipeBuf3[rIdx3];
 
-        this.pipeLp1 += 0.26 * (tap1 - this.pipeLp1);
-        this.pipeLp2 += 0.42 * (tap2 - this.pipeLp2);
-        this.pipeLp3 += 0.58 * (tap3 - this.pipeLp3);
+        this.pipeLp1 += this.pipeLp1Alpha * (tap1 - this.pipeLp1);
+        this.pipeLp2 += this.pipeLp2Alpha * (tap2 - this.pipeLp2);
+        this.pipeLp3 += this.pipeLp3Alpha * (tap3 - this.pipeLp3);
 
         const drive = 1.65 + openFactor * 1.35 + throttle * 0.75;
         const drivenPulse = Math.tanh(exhaustPulseSum * drive + 0.12 * exhaustPulseSum * exhaustPulseSum * (openFactor - 0.1));
@@ -452,7 +498,7 @@
         this.pipeIdx2 = (this.pipeIdx2 + 1) % this.pipeLenMax;
         this.pipeIdx3 = (this.pipeIdx3 + 1) % this.pipeLenMax;
 
-        this.subLp += 0.015 * (subPulse - this.subLp);
+        this.subLp += this.subLpAlpha * (subPulse - this.subLp);
 
         const formantHz = resHz * (1.85 + rpmNorm * 1.15);
         const exhaustBark = this.exhFormant.process(drivenPulse, formantHz, 2.2 + st.rasp * 2.5);
@@ -470,7 +516,7 @@
         this.lpExh2 += lpAlpha * (this.lpExh1 - this.lpExh2);
         const tailDiff = this.lpExh2 - this.tailPrev;
         this.tailPrev = this.lpExh2;
-        this.tailShelf += 0.22 * (tailDiff - this.tailShelf);
+        this.tailShelf += this.tailShelfAlpha * (tailDiff - this.tailShelf);
         const exhaustAudio = (this.lpExh2 + this.tailShelf * (0.45 + openFactor * 0.95)) * (0.92 + openFactor * 0.48);
 
         // Resonant Intake / ITB induction roar
@@ -483,7 +529,7 @@
         const intakeAudio = intakeBand * intakeLevel;
 
         // Mechanical noise
-        this.mechHp = 0.78 * (this.mechHp + white - this.prevWhite);
+        this.mechHp = this.mechHpCoeff * (this.mechHp + white - this.prevWhite);
         this.prevWhite = white;
         const mechAudio =
           (mechImpulse * (0.4 + 0.6 * white) * 0.34 + this.mechHp * 0.085 * st.mechanicalNoise * (0.28 + rpmNorm)) *
@@ -525,7 +571,7 @@
         }
 
         // True dry rhythmic TDI Hardcut "Popcorn" Limiter (tight staccato ~13-15 Hz, no gasoline flame boom!)
-        if (st.isDiesel && st.limiterCut && running && st.ignitionOn) {
+        if (st.isDiesel && st.dieselPopcornActive && running && st.ignitionOn) {
           this.dieselPopTimer--;
           if (this.dieselPopTimer <= 0) {
             this.popEnvelope = 0.92;
@@ -639,8 +685,8 @@
         // Exhaust Pops & Bangs / ALS / Launch Control
         let popAudio = 0;
         if (this.popEnvelope > 0.004 || this.popSubEnv > 0.004) {
-          this.popLp += 0.18 * (white - this.popLp);
-          this.popSubLp += 0.045 * (white - this.popSubLp);
+          this.popLp += this.popLpAlpha * (white - this.popLp);
+          this.popSubLp += this.popSubLpAlpha * (white - this.popSubLp);
           const crack = Math.tanh(this.popLp * 6.5) * this.popEnvelope;
           const boom = Math.tanh(this.popSubLp * 4.5) * this.popSubEnv * 0.75;
           popAudio = (crack + boom) * (0.45 + 0.62 * openFactor);
@@ -671,7 +717,7 @@
           popAudio +
           starterAudio;
 
-        const dcBlocked = rawMix - this.dcPrevX + 0.995 * this.dcPrevY;
+        const dcBlocked = rawMix - this.dcPrevX + this.dcBlockCoeff * this.dcPrevY;
         this.dcPrevX = rawMix;
         this.dcPrevY = dcBlocked;
 

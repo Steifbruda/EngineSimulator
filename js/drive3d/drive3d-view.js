@@ -2,18 +2,18 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261224at';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261224at';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224at';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261224at';
-import { CarModel } from './car-model.js?v=20261224at';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261224at';
-import { Effects } from './effects.js?v=20261224at';
-import { RunTimer } from './run-timer.js?v=20261224at';
-import { Track } from './track.js?v=20261224at';
-import { TrackView } from './track-view.js?v=20261224at';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261224at';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261224at';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261225a';
+import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261225a';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261225a';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261225a';
+import { CarModel } from './car-model.js?v=20261225a';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261225a';
+import { Effects } from './effects.js?v=20261225a';
+import { RunTimer } from './run-timer.js?v=20261225a';
+import { Track } from './track.js?v=20261225a';
+import { TrackView } from './track-view.js?v=20261225a';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261225a';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261225a';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -79,6 +79,8 @@ export class Drive3DView {
     this.selectedVehicleId = vehicleId || 'auto';
     this.activeVehicleSpec = null;
     this.carLoadToken = 0;
+    this.engineLoadToken = 0;
+    this._physics = null;
     this.lastPreset = preset;
     this.lastPresetId = preset ? preset.id : null;
     this.place = this.track.locate(0, 0);
@@ -109,12 +111,14 @@ export class Drive3DView {
     this.scene.environmentIntensity = 0.75;
   }
 
-  setVehicle(id, preset = null) {
+  setVehicle(id, preset = null, physics = null) {
+    if (physics) this._physics = physics;
     this.selectedVehicleId = id || 'auto';
     if (preset) {
       this.lastPreset = preset;
       this.lastPresetId = preset.id;
     }
+    if (this._physics) this._physics.extraDragN = 0;
     const spec = this.selectedVehicleId === 'auto'
       ? vehicleForPreset(this.lastPreset)
       : getVehicleById(this.selectedVehicleId);
@@ -129,6 +133,8 @@ export class Drive3DView {
 
   async _loadVehicleSpec(spec) {
     const token = ++this.carLoadToken;
+    ++this.engineLoadToken;
+    if (this._physics) this._physics.extraDragN = 0;
     const prevSpec = this.activeVehicleSpec;
     let loadedSpec = spec;
     this.onStatus(`Lädt ${spec.name}…`);
@@ -163,6 +169,8 @@ export class Drive3DView {
     }
 
     this.activeVehicleSpec = loadedSpec;
+    ++this.engineLoadToken;
+    if (this._physics) this._physics.extraDragN = 0;
     this._dropEngine();
     this.effects.clearFlames();
     if (this.car) {
@@ -204,6 +212,8 @@ export class Drive3DView {
   _syncEngine(physics) {
     if (!this.car) return;
     if (!this.car.hasHood && !this.car.hasOpenEngine) {
+      ++this.engineLoadToken;
+      this.engineKey = '';
       if (this.engine) this._dropEngine();
       return;
     }
@@ -211,12 +221,13 @@ export class Drive3DView {
     const key = JSON.stringify([p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, p.rodLengthMm, p.bankAngleDeg, physics.parts]);
     if (key === this.engineKey) return;
     this.engineKey = key;
+    const token = ++this.engineLoadToken;
     const { PRESETS, getDefaultPartsForPreset } = window.EngineSim;
     const exact = modelMatches(p.id, physics);
     const id = exact ? p.id : this._similar(p, PRESETS);
     const stock = PRESETS.find((x) => x.id === id);
     const plan = exact ? planTuning(id, physics.parts, getDefaultPartsForPreset(stock)) : null;
-    this._loadEngine(id, plan, key);
+    this._loadEngine(id, plan, key, token);
   }
 
   _similar(p, presets) {
@@ -225,21 +236,53 @@ export class Drive3DView {
     return known.reduce((a, b) => (score(b) < score(a) ? b : a)).id;
   }
 
-  async _loadEngine(id, plan, key) {
-    let model = null;
-    try {
-      const [gltf, tuning] = await Promise.all([loadEngineModel(id), plan && !isStockPlan(plan) ? loadTuning(id, plan, loadGlb) : null]);
-      model = new EngineModel(gltf);
-      if (tuning) model.applyTuning(tuning);
-    } catch (err) {
-      if (model) model.dispose();
+  async _loadEngine(id, plan, key, token) {
+    const disposeTuning = (tuning) => {
+      if (!tuning) return;
+      for (const kit of tuning.kits || []) if (kit) disposeObjectTree(kit);
+      for (const unit of Object.values(tuning.units || {})) if (unit) disposeObjectTree(unit);
+      if (tuning.filter) disposeObjectTree(tuning.filter);
+    };
+
+    const wantTuning = Boolean(plan && !isStockPlan(plan));
+    const [engRes, tunRes] = await Promise.allSettled([
+      loadEngineModel(id),
+      wantTuning ? loadTuning(id, plan, loadGlb) : Promise.resolve(null)
+    ]);
+
+    const gltf = engRes.status === 'fulfilled' ? engRes.value : null;
+    const tuning = tunRes.status === 'fulfilled' ? tunRes.value : null;
+
+    if (engRes.status === 'rejected' || tunRes.status === 'rejected') {
+      if (gltf && gltf.scene) disposeObjectTree(gltf.scene);
+      disposeTuning(tuning);
+      const err = engRes.status === 'rejected' ? engRes.reason : tunRes.reason;
       console.warn(`[Testfahrt] Motor ${id} nicht ladbar:`, err);
       return;
     }
-    if (this.disposed || this.engineKey !== key || !this.car || (!this.car.hasHood && !this.car.hasOpenEngine)) {
-      model.dispose();
+
+    if (this.disposed || token !== this.engineLoadToken || this.engineKey !== key || !this.car || (!this.car.hasHood && !this.car.hasOpenEngine)) {
+      if (gltf && gltf.scene) disposeObjectTree(gltf.scene);
+      disposeTuning(tuning);
       return;
     }
+
+    let model = null;
+    let tuningApplied = false;
+    try {
+      model = new EngineModel(gltf);
+      if (tuning) {
+        model.applyTuning(tuning);
+        tuningApplied = true;
+      }
+    } catch (err) {
+      if (model) model.dispose();
+      else if (gltf && gltf.scene) disposeObjectTree(gltf.scene);
+      if (tuning && !tuningApplied) disposeTuning(tuning);
+      console.warn(`[Testfahrt] Motor ${id} nicht ladbar:`, err);
+      return;
+    }
+
     this._dropEngine();
     this.engine = model;
     model.pose(0);
@@ -264,6 +307,7 @@ export class Drive3DView {
 
   // Eingaben vor physics.step() übergeben; liefert die Gaspedalstellung
   applyInput(physics) {
+    this._physics = physics;
     physics.driveMode = true;
     physics.tractionControl = this.espEnabled;
     physics.vehicleMassOverrideKg = this._massOverrideKg();
@@ -294,6 +338,7 @@ export class Drive3DView {
 
   // Zurück an die Startlinie
   resetRun(physics) {
+    this._physics = physics;
     if (physics.dynoSweep.active) physics.stopDynoSweep();
     physics.vehicleSpeedMs = 0;
     physics.vehicleSpeedKmh = 0;
@@ -322,6 +367,7 @@ export class Drive3DView {
 
   render(physics, dt) {
     if (this.disposed) return;
+    this._physics = physics;
     this.resize();
     const step = Math.min(0.05, Math.max(0.001, dt || 0.016));
     const simStep = step * (physics.timeScale || 1);
@@ -403,20 +449,31 @@ export class Drive3DView {
     const speed = physics.vehicleSpeedMs;
 
     this.car.object.updateMatrixWorld();
+    const dtMode = physics.vehicleDrivetrain || 'rwd';
+    const frontDriven = dtMode === 'fwd' || dtMode === 'awd';
+    const rearDriven = dtMode === 'rwd' || dtMode === 'awd';
     const frontLock = physics.brakePedal > 0.9 && speed > 8 && Math.abs(d.lateralAccel) > 7;
-    const wheelSpots = [];
-    this.car.getWheelWorldPositions('rear').forEach((p, idx) => wheelSpots.push([`r${idx}`, p, true]));
-    this.car.getWheelWorldPositions('front').forEach((p, idx) => wheelSpots.push([`f${idx}`, p, frontLock]));
+    const handbrakeLocked = Boolean(input && input.handbrake && speed > 4);
+    const rearSmoke = typeof d.rearSmoke === 'number'
+      ? d.rearSmoke
+      : (Math.abs(d.slipAngle) > 0.15 || handbrakeLocked || (d.slip > 0.04 && rearDriven) ? d.tireSmoke : 0);
+    const frontSmoke = typeof d.frontSmoke === 'number'
+      ? d.frontSmoke
+      : (frontLock || (d.slip > 0.04 && frontDriven) ? d.tireSmoke : 0);
 
-    for (const [key, p, canMark] of wheelSpots) {
-      if (canMark && d.tireSmoke > 0.05) {
+    const wheelSpots = [];
+    this.car.getWheelWorldPositions('rear').forEach((p, idx) => wheelSpots.push([`r${idx}`, p, rearSmoke, true]));
+    this.car.getWheelWorldPositions('front').forEach((p, idx) => wheelSpots.push([`f${idx}`, p, frontSmoke, frontDriven || frontLock]));
+
+    for (const [key, p, smoke, canGrass] of wheelSpots) {
+      if (smoke > 0.05) {
         this.effects.mark(key, p.x, p.z, d.heading);
         p.y = 0.12;
-        if (chance(50 * d.tireSmoke)) this.effects.puff(p, drift().addScaledVector(forward, speed * 0.12 - d.slip * 2.5), { size: 0.55, grow: 3.4, alpha: 0.32 * d.tireSmoke + 0.1, tone: 0.86, life: 1.7 });
+        if (chance(50 * smoke)) this.effects.puff(p, drift().addScaledVector(forward, speed * 0.12 - d.slip * 2.5), { size: 0.55, grow: 3.4, alpha: 0.32 * smoke + 0.1, tone: 0.86, life: 1.7 });
       } else {
         this.effects.liftMark(key);
       }
-      if (canMark && surface === 'grass' && speed > 5 && chance(18)) this.effects.puff(p.setY(0.1), drift(), { size: 0.4, grow: 2, alpha: 0.22, tone: 0.42, life: 0.9 });
+      if (canGrass && surface === 'grass' && speed > 5 && chance(18)) this.effects.puff(p.setY(0.1), drift(), { size: 0.4, grow: 2, alpha: 0.22, tone: 0.42, life: 0.9 });
     }
 
     // Ruß des Diesels bzw. blauer Dunst an den tatsächlichen Endrohren
@@ -485,6 +542,9 @@ export class Drive3DView {
   dispose(physics) {
     if (this.disposed) return;
     this.disposed = true;
+    ++this.carLoadToken;
+    ++this.engineLoadToken;
+    this._physics = null;
     this.controls.detach();
     this.orbit.dispose();
     if (physics) {
@@ -500,6 +560,7 @@ export class Drive3DView {
       physics.ecu.launchControl.activeHold = false;
     }
     this._dropEngine();
+    if (this.effects && typeof this.effects.dispose === 'function') this.effects.dispose();
     if (this.car) {
       this.car.dispose();
       this.car = null;

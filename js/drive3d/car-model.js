@@ -1,13 +1,14 @@
 // Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261224at';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261225a';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const HOOD_OPEN = 1.0; // rad (Legacy car.glb)
 const STEERING_RATIO = 4.2;
+const MOUNTED_EXHAUST_RE = /^(exhaust_(manifold|mid|stubs|flange|pipe|tip)|muffler|downpipe|tailpipe|expansion_chamber|silencer|catalyst|test_pipe|lambda_sensor)/;
 
 // Leuchten: [Teile, Farbe, Grundhelligkeit]
 const LIGHTS = {
@@ -166,12 +167,15 @@ export class CarModel {
       });
     }
 
+    const replacedMaterials = new Set();
+
     if (this.parts.has('hood')) {
       const hoodObj = this.parts.get('hood');
       this.rest.set('hood', hoodObj.quaternion.clone());
       // Eigene Material-Klone für die Haube, um sie unabhängig transparent schalten zu können
       this.hoodMatRest = [];
       const cloneMat = (m) => {
+        replacedMaterials.add(m);
         const c = m.clone();
         this.hoodMatRest.push({ m: c, transparent: c.transparent, opacity: c.opacity, depthWrite: c.depthWrite });
         return c;
@@ -195,6 +199,7 @@ export class CarModel {
       });
       const list = [];
       const setup = (m) => {
+        replacedMaterials.add(m);
         const c = m.clone();
         c.emissive.setHex(color);
         c.emissiveIntensity = base;
@@ -208,13 +213,17 @@ export class CarModel {
       });
       if (list.length > 0) this.lights[lightKey] = { list, base };
     }
+
+    this._disposeUnusedMaterials(replacedMaterials);
   }
 
   _materialsLegacy() {
     const byName = new Map();
+    const replacedMaterials = new Set();
     const swap = (o, make) => {
       const name = o.material.name;
       if (!byName.has(name)) byName.set(name, make(o.material));
+      replacedMaterials.add(o.material);
       o.material = byName.get(name);
     };
     for (const o of this.parts.values()) {
@@ -230,21 +239,49 @@ export class CarModel {
       }
     }
     // Die Haube wird einzeln durchsichtig
-    this.parts.get('hood').material = this.parts.get('hood').material.clone();
+    const hoodPart = this.parts.get('hood');
+    replacedMaterials.add(hoodPart.material);
+    hoodPart.material = hoodPart.material.clone();
     for (const [name, [match, color, base]] of Object.entries(LIGHTS)) {
       const material = [...this.parts.values()].find((o) => match.test(o.userData.partId)).material.clone();
       material.emissive.setHex(color);
       material.emissiveIntensity = base;
-      for (const [id, o] of this.parts) if (match.test(id)) o.material = material;
+      for (const [id, o] of this.parts) {
+        if (match.test(id)) {
+          replacedMaterials.add(o.material);
+          o.material = material;
+        }
+      }
       this.lights[name] = { list: [material], base };
     }
     this.discs = this.parts.get('brake_disc_fl').material.clone();
     this.discs.emissive.setHex(0xff3c08);
     this.discs.emissiveIntensity = 0;
-    for (const [id, o] of this.parts) if (id.startsWith('brake_disc_')) o.material = this.discs;
+    for (const [id, o] of this.parts) {
+      if (id.startsWith('brake_disc_')) {
+        replacedMaterials.add(o.material);
+        o.material = this.discs;
+      }
+    }
     const display = this.parts.get('center_screen').material;
     display.emissive.setHex(0x1d6fa8);
     display.emissiveIntensity = 0.5;
+    this._disposeUnusedMaterials(replacedMaterials);
+  }
+
+  _disposeUnusedMaterials(candidates) {
+    if (!candidates || candidates.size === 0) return;
+    const inUse = new Set();
+    this.object.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) inUse.add(m);
+    });
+    for (const m of candidates) {
+      if (m && !inUse.has(m) && typeof m.dispose === 'function') {
+        m.dispose();
+      }
+    }
   }
 
   _setLight(key, intensity) {
@@ -417,8 +454,11 @@ export class CarModel {
     const hiddenParts = [];
     if (this.meta && this.meta.hideMountedExhaust) {
       object.traverse((o) => {
-        const pid = o.userData && o.userData.partId;
-        if (o.visible && pid && /^(exhaust|muffler|downpipe|tailpipe)/.test(pid)) {
+        if (!o.visible) return;
+        const d = o.userData;
+        const pid = d && d.partId;
+        const isExhaust = (d && d.group === 'Abgas') || (pid && MOUNTED_EXHAUST_RE.test(pid));
+        if (isExhaust && !(d && d.group === 'Ventiltrieb')) {
           o.visible = false;
           hiddenParts.push(o);
         }

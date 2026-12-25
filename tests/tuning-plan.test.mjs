@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EngineSim, offered, preset, stockParts } from './helpers.mjs';
-import { cameraFacing, focusPart, planTuning } from '../js/engine3d/tuning-kits.js';
+import { cameraFacing, focusPart, isStockPlan, planTuning } from '../js/engine3d/tuning-kits.js';
 
 const plan = (id, changes = {}) => {
   const stock = stockParts(id);
   return planTuning(id, { ...stock, ...changes }, stock);
 };
-const isStock = (p) => p.kits.length === 0 && !p.carb && !p.filter && !p.finish && p.missing.length === 0;
+const isStock = (p) =>
+  isStockPlan(p) &&
+  !p.carb &&
+  p.missing.length === 0 &&
+  p.approx.length === 0 &&
+  (!p.units || p.units.length === 0);
 
 const STOCK_ITB = ['bmw-s54b32', 'i6-32-na-itb', 'v10-30-f1', 'v12-35-f1', 'bmw-s65b40', 'i4-1000-superbike', 'v2-90-ltwin'];
 
@@ -80,8 +85,14 @@ test('Luftfilter und Krümmer', () => {
   assert.equal(inconel.finish, 'inconel');
 });
 
-test('nicht dargestellte Umbauten werden gemeldet, Kraftstoff nicht', () => {
-  assert.deepEqual(plan('i4-sport', { flywheel: 'fw_race', fuelType: 'e85' }).missing, ['flywheel']);
+test('Werkstoff-Umbauten werden eingefärbt, Kraftstoff nie als fehlend gemeldet, unkombinierbare Optionen schon', () => {
+  const fw = plan('i4-sport', { flywheel: 'fw_ultralight', fuelType: 'e85' });
+  assert.deepEqual(fw.tints, ['flywheel']);
+  assert.deepEqual(fw.missing, []);
+  const conflict = plan('i4-sport', { turboCharger: 'single_k04', carbSystem: 'carb_dcoe45', airFilter: 'itb', fuelType: 'e85' });
+  assert.deepEqual(conflict.missing, ['airFilter']);
+  assert.ok(!conflict.kits.includes('itb'));
+  assert.ok(!conflict.boltOns.some((b) => b.builder === 'itbPlenum'));
 });
 
 test('jede angebotene Option ist sichtbar oder wird gemeldet', () => {
@@ -217,4 +228,32 @@ test('nur die Ausführung ohne Kat lässt den Katalysator entfallen', () => {
   // Sport-Kats bleiben im Modell und ändern nur die Oberfläche
   const sport = plan('mitsubishi-4g63t', { downpipe: 'dp_100cell' });
   assert.deepEqual([sport.tints, sport.boltOns, sport.missing], [['downpipe'], [], []]);
+});
+
+test('V-Tal-Kompressor mit Einzeldrosseln überspringt itb.glb und nutzt itbPlenum', () => {
+  for (const id of ['v8-crossplane', 'v10-supercar', 'w12-60-tt', 'v8-62-supercharged']) {
+    const p = plan(id, { turboCharger: 'tc_none', superCharger: 'lysholm_16', airFilter: 'itb' });
+    assert.ok(!p.kits.includes('itb'), `${id}: kein itb-Satz mitten durch den Kompressor`);
+    assert.ok(p.boltOns.some((b) => b.builder === 'itbPlenum'), `${id}: itbPlenum eingeplant`);
+    assert.deepEqual(p.missing, [], id);
+  }
+});
+
+test('prozeduraler Nachrüst-Turbo (single-450) mit EFI und ITB plant itbPlenum', () => {
+  const p = plan('single-450', { turboCharger: 'single_k04', carbSystem: 'efi', airFilter: 'itb' });
+  assert.ok(p.boltOns.some((b) => b.builder === 'turboCharger'));
+  assert.ok(p.boltOns.some((b) => b.builder === 'itbPlenum'));
+  assert.deepEqual(p.missing, []);
+});
+
+test('FOCUS deckt Zweitakt-, Wankel- und Sternmotorteile ab', () => {
+  assert.equal(focusPart(['twoStrokePorting'], ['cylinder_1']), 'cylinder_1');
+  assert.equal(focusPart(['clutch'], ['clutch_drum']), 'clutch_drum');
+  assert.equal(focusPart(['clutch'], ['clutch_basket']), 'clutch_basket');
+  assert.equal(focusPart(['flywheel'], ['magneto_rotor']), 'magneto_rotor');
+  assert.equal(focusPart(['flywheel'], ['propeller_hub']), 'propeller_hub');
+  assert.equal(focusPart(['blockMaterial'], ['crankcase_left']), 'crankcase_left');
+  assert.equal(focusPart(['blockMaterial'], ['rotor_housing_1']), 'rotor_housing_1');
+  assert.equal(focusPart(['pistonsRods'], ['rotor_1']), 'rotor_1');
+  assert.equal(focusPart(['camshaft'], ['cam_ring_intake']), 'cam_ring_intake');
 });

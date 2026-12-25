@@ -23,6 +23,9 @@ export class DriveControls {
     this.keyDown = this.keyDown.bind(this);
     this.keyUp = this.keyUp.bind(this);
     this.releaseAll = this.releaseAll.bind(this);
+    this._onVisChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) this.releaseAll();
+    };
   }
 
   // Vor den Kurzbefehlen des Cockpits, die dieselben Tasten belegen
@@ -31,10 +34,16 @@ export class DriveControls {
     target.addEventListener('keydown', this.keyDown, true);
     target.addEventListener('keyup', this.keyUp, true);
     target.addEventListener('blur', this.releaseAll);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', this._onVisChange);
+    }
   }
 
   detach() {
     this.releaseAll();
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this._onVisChange);
+    }
     if (!this.target) return;
     this.target.removeEventListener('keydown', this.keyDown, true);
     this.target.removeEventListener('keyup', this.keyUp, true);

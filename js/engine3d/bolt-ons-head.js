@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, surface, bySuffix, find, has, engineFrame, basis, frame,
   lathe, cyl, hex, torus, box, roundBox, Assembly, addTag, optName
-} from './bolt-on-core.js?v=20261224at';
+} from './bolt-on-core.js?v=20261225a';
 
 // Bauart -> Aussehen des Deckels
 const STYLE = {
@@ -18,9 +18,9 @@ const STYLE = {
 };
 
 // Nockenwellen und Steuertrieb, die beim nockenlosen Freevalve-Kopf entfallen
-const CAMTRAIN = /^((intake|exhaust)_(camshaft|cam_cap|cam_sprocket|cam_gear)|timing_chain|chain_guide|chain_tensioner|camshaft|cam_sprocket)(_\d+)*$/;
-// Stoßstangen-Ventiltrieb des Sternmotors, der bei obenliegender Nockenwelle entfällt
-const PUSHRODS = /^(intake|exhaust)_(rocker|rocker_box|rocker_shaft|pushrod|pushrod_tube|tappet)(_\d+)*$/;
+const CAMTRAIN = /^((intake|exhaust)_(camshaft|cam_cap|cam_sprocket|cam_gear)|timing_chain|chain_guide|chain_tensioner|camshaft|cam_sprocket|cam_hub|cam_ring_(intake|exhaust))(_\d+)*$/;
+// Stoßstangen-Ventiltrieb (OHV V8/V10 & Sternmotor), der bei obenliegender Nockenwelle oder Freevalve entfällt
+const PUSHRODS = /^((intake|exhaust)_(rocker|rocker_box|rocker_shaft|pushrod|pushrod_tube|lifter)|rocker_shaft)(_\d+)*$|^(intake|exhaust)_tappet(_\d+)?$/;
 
 // Jeder Zylinderkopf mit eigenem Achsenkreuz: a entlang der Kurbelwelle, u vom Kurbeltrieb weg, s quer dazu.
 // Ausdehnung des Deckels (oder Kopfes) in diesen Richtungen.
@@ -28,6 +28,15 @@ export function headFrames(model) {
   const fr = engineFrame(model);
   let groups = bySuffix(model.parts, 'valve_cover');
   let kind = 'cover';
+  if (!groups.length) {
+    const map = new Map();
+    for (const part of model.parts) {
+      const m = /^head_cover((?:_\d+)*)_[a-z]+(?:_\d+)?$/.exec(part.obj.userData.partId);
+      if (m) map.set(m[1] || '', [...(map.get(m[1] || '') || []), part]);
+    }
+    groups = [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+    kind = 'cover';
+  }
   if (!groups.length) {
     groups = bySuffix(model.parts, 'cylinder_head');
     kind = 'head';
@@ -243,8 +252,8 @@ function headValvetrain(model, option) {
   heads.forEach((h, i) => {
     const asm = new Assembly(model, `head_cover${h.suffix || `_${i + 1}`}`, label, 'internals', 'Zylinderkopf', h.u.clone().multiplyScalar(0.11), false, { housing: true });
     const { base0 } = buildCover(model, h, option, style, asm);
-    // Sternmotor mit obenliegender Nockenwelle: Königswelle vom Kurbelgehäuse zum Kopf
-    if (h.kind === 'head' && option !== 'ohv_2v') {
+    // Sternmotor mit obenliegender Nockenwelle: Königswelle vom Kurbelgehäuse zum Kopf (nicht bei nockenlosem Freevalve)
+    if (h.kind === 'head' && option !== 'ohv_2v' && option !== 'freevalve') {
       const r0 = Math.max(0.12, sizeOf(h.fr.core).y * 0.45);
       const ax = h.a1 - 0.008;
       const sz = (h.s0 + h.s1) / 2;
@@ -254,7 +263,7 @@ function headValvetrain(model, option) {
     meshes.push(...asm.meshes());
   });
   if (heads[0].kind === 'cover') hide.push(/^(valve_cover|valve_cover_bolts|oil_filler_cap)(_\d+)?$/);
-  else if (option !== 'ohv_2v') hide.push(PUSHRODS);
+  if (option !== 'ohv_2v') hide.push(PUSHRODS);
   if (option === 'freevalve') hide.push(CAMTRAIN);
   return { meshes, hide: hide.length ? (id) => hide.some((re) => re.test(id)) : null };
 }
@@ -287,33 +296,42 @@ function controlValve(asm, at, k) {
   asm.add(hex(0.013 * k, 0.006), 'stahl', frame(at.clone().addScaledVector(dir, -0.006), dir));
 }
 
-function vvlSystem(model, option) {
+function vvlSystem(model, option, ctx) {
   if (!['vvt_intake', 'vvt_dual', 'vtec_2stage', 'valvelift_full'].includes(option)) return null;
   const fr = engineFrame(model);
   const k = Math.max(0.7, fr.k);
   const label = optName('vvlSystem', option, 'Variable Ventilsteuerung');
   const asm = new Assembly(model, 'vvt_unit', label, 'internals', 'Ventiltrieb', new THREE.Vector3(-0.12, 0, 0.04));
-  const intake = bySuffix(model.parts, 'intake_cam_sprocket');
-  const exhaust = bySuffix(model.parts, 'exhaust_cam_sprocket');
-  const single = bySuffix(model.parts, 'cam_sprocket');
-  const phased = [];
-  const wantExhaust = option === 'vvt_dual' || option === 'valvelift_full';
-  if (intake.length) phased.push(...intake.map(([, p]) => [p, 'blau']));
-  else phased.push(...single.map(([, p]) => [p, 'blau']));
-  if (wantExhaust) phased.push(...exhaust.map(([, p]) => [p, 'rot']));
-  if (phased.length) {
-    for (const [parts, ring] of phased) {
-      const { front, r, c } = phaser(asm, parts, k, ring);
-      controlValve(asm, new THREE.Vector3(front.x - 0.004, c.y, c.z - r * 1.3), k);
+  const isFreevalve =
+    (ctx && ctx.parts && ctx.parts.headValvetrain === 'freevalve') ||
+    has(model, /^head_cover(_\d+)?_geflecht$/);
+  if (!isFreevalve) {
+    const intake = bySuffix(model.parts, 'intake_cam_sprocket');
+    const exhaust = bySuffix(model.parts, 'exhaust_cam_sprocket');
+    const single = bySuffix(model.parts, 'cam_sprocket');
+    const phased = [];
+    const wantExhaust = option === 'vvt_dual' || option === 'valvelift_full';
+    if (intake.length) phased.push(...intake.map(([, p]) => [p, 'blau']));
+    else phased.push(...single.map(([, p]) => [p, 'blau']));
+    if (wantExhaust) phased.push(...exhaust.map(([, p]) => [p, 'rot']));
+    if (phased.length) {
+      for (const [parts, ring] of phased) {
+        const { front, r, c } = phaser(asm, parts, k, ring);
+        const isBoxerHead = Math.abs(c.y - fr.crankY) > Math.abs(c.z - fr.crankZ);
+        const valvePos = isBoxerHead
+          ? new THREE.Vector3(front.x - 0.004, c.y - Math.sign(c.y - fr.crankY) * r * 1.35, c.z)
+          : new THREE.Vector3(front.x - 0.004, c.y, c.z - r * 1.3);
+        controlValve(asm, valvePos, k);
+      }
+    } else {
+      // Untenliegende Nockenwelle: Versteller hinter dem Steuerdeckel, sichtbar als Gehäusebuckel
+      const tc = find(model, /^timing_cover$/);
+      const head = find(model, /^cylinder_head(_\d+)?$/);
+      const ref = tc.length ? boxOf(tc) : head.length ? boxOf(head) : fr.core;
+      const at = new THREE.Vector3(ref.min.x, centerOf(ref).y, ref.max.z - Math.min(0.06, sizeOf(ref).z * 0.25));
+      asm.add(cyl(0.036 * k, 0.03 * k, 0.018, 32), 'aluguss', frame(at, X.clone().negate()));
+      controlValve(asm, at.clone().add(new THREE.Vector3(-0.004, 0, -0.05 * k)), k);
     }
-  } else {
-    // Untenliegende Nockenwelle: Versteller hinter dem Steuerdeckel, sichtbar als Gehäusebuckel
-    const tc = find(model, /^timing_cover$/);
-    const head = find(model, /^cylinder_head(_\d+)?$/);
-    const ref = tc.length ? boxOf(tc) : head.length ? boxOf(head) : fr.core;
-    const at = new THREE.Vector3(ref.min.x, centerOf(ref).y, ref.max.z - Math.min(0.06, sizeOf(ref).z * 0.25));
-    asm.add(cyl(0.036 * k, 0.03 * k, 0.018, 32), 'aluguss', frame(at, X.clone().negate()));
-    controlValve(asm, at.clone().add(new THREE.Vector3(-0.004, 0, -0.05 * k)), k);
   }
 
   // Ansaugseite: Seite des Saugrohrs bzw. der Einlassnockenwelle
@@ -345,6 +363,7 @@ function vvlSystem(model, option) {
       asm.add(box(0.016 * k, 0.012 * k, 0.014 * k), 'kunststoff', frame(at.clone().addScaledVector(h.u, 0.02 * k).addScaledVector(side, 0.088 * k), side));
     }
   });
+  if (!asm.geos.size) return null;
   return { meshes: asm.meshes() };
 }
 
@@ -354,4 +373,4 @@ export const HEAD_BUILDERS = {
 };
 
 // Für die Planung: hat das Modell Teile, auf denen ein neuer Kopf sitzen kann?
-export const canBuildHead = (model) => has(model, /^(valve_cover|cylinder_head)(_\d+)?$/);
+export const canBuildHead = (model) => has(model, /^(valve_cover|head_cover|cylinder_head)(_\d+)?/);

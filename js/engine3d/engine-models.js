@@ -4,9 +4,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261224at';
-import { buildBoltOn } from './bolt-ons.js?v=20261224at';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261224at';
+import { disposeObjectTree } from './materials.js?v=20261225a';
+import { buildBoltOn } from './bolt-ons.js?v=20261225a';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261225a';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -31,9 +31,9 @@ export const ENGINE_MODELS = {
   'i5-turbo': 257,
   'boxer-6': 291,
   '2t-50-moped': 53,
-  'simson-s51-m541': 53,
-  'simson-schwalbe-kr51': 53,
-  'simson-bb130': 60,
+  'simson-s51-m541': 58,
+  'simson-schwalbe-kr51': 58,
+  'simson-bb130': 58,
   'trabant-601': 101,
   '2t-125-kart': 53,
   'i3-10-turbo': 181,
@@ -227,7 +227,8 @@ const OPTION_TINTS = {
     inj_850: [[INJ, 0x2563eb, 0.55, 0.4]],
     inj_1200: [[INJ, 0x111827, 0.5, 0.35], [RAIL, 0xdc2626, 0.85, 0.22]],
     inj_1700: [[INJ, 0x7c3aed, 0.55, 0.35], [RAIL, 0xdc2626, 0.85, 0.22]],
-    inj_2600: [[INJ, 0xd97706, 0.7, 0.3], [RAIL, 0xdc2626, 0.85, 0.22]]
+    inj_2600: [[INJ, 0xd97706, 0.7, 0.3], [RAIL, 0xdc2626, 0.85, 0.22]],
+    inj_4000: [[INJ, 0xe11d48, 0.78, 0.25], [RAIL, 0x0ea5e9, 0.88, 0.2]]
   },
   ignitionSystem: {
     ign_stock: [[COIL, 0x1f2937, 0.4, 0.5]],
@@ -407,7 +408,14 @@ export class EngineModel {
         (keepBoostIntake && BOOST_INTAKE.test(partId));
       const replaced = new Set((kitRoot.userData.hide || []).filter((partId) => !keep(partId)));
       for (const o of nodes) if (o.isMesh) replaced.add(o.userData.partId);
-      this._take((partId) => replaced.has(partId));
+      const stripManifold = kitName === 'itb' || /^carb-(side|down)$/.test(kitName);
+      const stripNaIntake = !keepBoostIntake && (kitName === 'itb' || /^carb/.test(kitName));
+      this._take(
+        (partId) =>
+          replaced.has(partId) ||
+          (stripManifold && /^intake_manifold(_\d+)?$/.test(partId)) ||
+          (stripNaIntake && /^(air_filter|air_filter_cap|air_filter_base|intake_hose)$/.test(partId))
+      );
       for (const o of nodes) {
         if (o.isMesh) this._add(o);
         else if (o.userData.unit) this._mount(o, units, plan);
@@ -572,7 +580,7 @@ export class EngineModel {
   _replaceFilters(unit) {
     const measure = (part) => new THREE.Box3().setFromBufferAttribute(part.obj.geometry.attributes.position).getCenter(new THREE.Vector3()).multiply(part.scale).applyQuaternion(part.quat).add(part.pos);
     for (const part of [...this.parts]) {
-      const [, sf] = /^air_filter(_\d+)?$/.exec(part.obj.userData.partId) || [null, null];
+      const [, sf] = /^air_filter((?:_\d+|_supercharger))?$/.exec(part.obj.userData.partId) || [null, null];
       if (sf === null) continue;
       const suffix = sf || '';
       const find = (name) => this.parts.find((p) => p.obj.userData.partId === `${name}${suffix}`);
@@ -598,7 +606,8 @@ export class EngineModel {
       at.scale.setScalar(radius / 0.062); // Einheiten sind für einen Filterradius von 62 mm gebaut
       const explode = part.explode.toArray();
       this._take((partId) => [`air_filter${suffix}`, `air_filter_cap${suffix}`, `air_filter_base${suffix}`].includes(partId));
-      this._place(unit, at, suffix, suffix ? ` ${suffix.slice(1)}` : '', explode);
+      const labelSuffix = suffix === '_supercharger' ? ' (Kompressor)' : suffix ? ` ${suffix.slice(1)}` : '';
+      this._place(unit, at, suffix, labelSuffix, explode);
     }
   }
 
@@ -646,7 +655,7 @@ export class EngineModel {
       mesh.visible = false;
       mesh.raycast = () => {};
       root.add(mesh);
-      this.flames.push({ mesh, cyl: part.k.c });
+      this.flames.push({ mesh, cyl: part.k.c, fire: typeof c.fire === 'number' ? c.fire : null });
     }
   }
 
@@ -662,6 +671,7 @@ export class EngineModel {
 
   // deg: fortlaufender Kurbelwinkel, explode 0..1, throttle 0..1, spin: Laderwinkel (rad)
   pose(deg, { explode = 0, throttle = 0, spin = 0 } = {}) {
+    this._lastPoseDeg = deg;
     const cr = deg * RAD;
     for (const { obj, k, pos, quat, scale, explode: ex } of this.parts) {
       obj.position.copy(pos);
@@ -723,9 +733,45 @@ export class EngineModel {
   }
 
   // Zündblitze und glühende Abgasteile
-  glow(cylinderStates, headerGlow, showFlames) {
+  glow(cylinderStates, headerGlow, showFlames, firingOffsetsDeg = null) {
+    const cycle = (this.info.meta && this.info.meta.cycle) || 720;
+    const angDist = (a, b) => {
+      const d = Math.abs((((a - b) % cycle) + cycle) % cycle);
+      return Math.min(d, cycle - d);
+    };
+    const matchState = (f) => {
+      if (!Array.isArray(cylinderStates) || !cylinderStates.length) return null;
+      if (typeof f.fire === 'number') {
+        const hasFireOffsets = cylinderStates.every((s) => s && typeof s.fireOffsetDeg === 'number');
+        const hasArgOffsets = Array.isArray(firingOffsetsDeg) && firingOffsetsDeg.length === cylinderStates.length;
+        const hasPhase =
+          typeof this._lastPoseDeg === 'number' &&
+          cylinderStates.every((s) => s && typeof s.phaseDeg === 'number');
+        if (hasFireOffsets || hasArgOffsets || hasPhase) {
+          const target = hasPhase && !hasFireOffsets && !hasArgOffsets
+            ? (((this._lastPoseDeg - f.fire) % cycle) + cycle) % cycle
+            : f.fire;
+          let bestIdx = -1;
+          let bestDist = Infinity;
+          for (let i = 0; i < cylinderStates.length; i++) {
+            const val = hasFireOffsets
+              ? cylinderStates[i].fireOffsetDeg
+              : hasArgOffsets
+                ? firingOffsetsDeg[i]
+                : cylinderStates[i].phaseDeg;
+            const d = angDist(val, target);
+            if (d < bestDist - 1e-6 || (Math.abs(d - bestDist) <= 1e-6 && i === f.cyl)) {
+              bestDist = d;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx >= 0) return cylinderStates[bestIdx];
+        }
+      }
+      return cylinderStates[f.cyl] || null;
+    };
     for (const f of this.flames) {
-      const st = cylinderStates && cylinderStates[f.cyl];
+      const st = matchState(f);
       const i = showFlames && st ? Math.min(0.95, st.flameIntensity || 0) : 0;
       f.mesh.visible = i > 0.02;
       f.mesh.material.opacity = i;

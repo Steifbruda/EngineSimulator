@@ -6,12 +6,12 @@
 import {
   THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
   Assembly, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
-} from './bolt-on-core.js?v=20261224at';
-import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261224at';
-import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261224at';
-import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261224at';
-import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261224at';
-import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261224at';
+} from './bolt-on-core.js?v=20261225a';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261225a';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261225a';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261225a';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261225a';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261225a';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 
@@ -118,14 +118,14 @@ function wastegates(model, option) {
 }
 
 function blowOff(model, option) {
-  let pipes = find(model, /^charge_pipe_cold(_\d+)?(_[a-z]+)?$/);
+  let pipes = find(model, /^(charge_pipe_cold|charge_pipe_supercharger)(_\d+)?(_[a-z_]+)?$/);
   // Ohne Ladeluftrohr sitzt das Ventil direkt am Verdichtergehäuse
-  if (!pipes.length) pipes = find(model, /^(charge_pipe_hot|compressor_housing|supercharger_housing|induction_elbow|blower_case)(_\d+)?(_[a-z]+)?$/);
+  if (!pipes.length) pipes = find(model, /^(charge_pipe_hot|compressor_housing|supercharger_housing|induction_elbow|blower_case)(_\d+)?(_[a-z_]+)?$/);
   if (!pipes.length) return null;
   const throttles = model.parts.filter((p) => /^throttle_body(_\d+)?$/.test(p.obj.userData.partId));
   const target = boxOf(throttles.length ? throttles : pipes).getCenter(new THREE.Vector3());
   // Ventil kurz vor der Drosselklappe, oben auf dem Rohr
-  const points = pipes.flatMap(surface);
+  const points = pipes.flatMap((p) => surface(p));
   let best = null;
   for (const s of points) {
     const d = s.p.distanceTo(target);
@@ -292,15 +292,21 @@ function nitrous(model, option) {
       mountValves(origin, AXES[1], 2, new THREE.Vector3(mb.min.x + 0.004, mc.y, mb.max.z - 0.018));
     }
     const groups = bySuffix(model.parts, 'fuel_injector');
-    const skin = manifold.flatMap(surface).filter((s) => s.n.z > 0.55);
+    const allSurf = manifold.flatMap((p) => surface(p));
+    const skin = allSurf.filter((s) => s.n.z > 0.55);
     for (const [suffix, parts] of groups) {
       const ic = boxOf(parts).getCenter(new THREE.Vector3());
       // Echte Direct-Port-Kits bohren die Düse oben in jedes Saugrohr, kurz vor der Einspritzdüse
       const own = runners.filter((p) => p.obj.userData.partId === `intake_runner${suffix}`);
-      const candidates = (own.length ? own.flatMap(surface).filter((s) => s.n.z > 0.55) : skin).filter((s) => {
+      const ownSurf = own.length ? own.flatMap((p) => surface(p)) : null;
+      let candidates = (ownSurf ? ownSurf.filter((s) => s.n.z > 0.55) : skin).filter((s) => {
         const d = s.p.distanceTo(ic);
         return d > 0.035 && d < 0.11 && s.p.z > ic.z;
       });
+      if (!candidates.length) {
+        const pool = ownSurf || allSurf;
+        candidates = pool.filter((s) => s.n.z > 0.35 && s.p.distanceTo(ic) < 0.18);
+      }
       candidates.sort((a, b) => a.p.distanceTo(ic) - b.p.distanceTo(ic));
       const hit = candidates[0];
       if (!hit) continue;
@@ -415,23 +421,30 @@ function drySump(model) {
   const front = boxOf(pulley).getCenter(new THREE.Vector3()).x;
   const asm = new Assembly(model, 'drysump_pump', '4-Stufen Trockensumpf-Pumpe', 'coolingOil', 'Schmierung', new THREE.Vector3(0, side * 0.12, -0.04));
   const lines = new Assembly(model, 'drysump_lines', '4-Stufen Trockensumpf-Pumpe', 'coolingOil', 'Schmierung', new THREE.Vector3(0, side * 0.06, -0.02));
-  const start = new THREE.Vector3(front + 0.03, y, z);
-  const length = Math.min(0.2, pb.getSize(new THREE.Vector3()).x * 0.5);
+  const panLen = pb.getSize(new THREE.Vector3()).x;
+  const length = Math.min(0.2, panLen * 0.5);
+  const startX = THREE.MathUtils.clamp(Math.max(front + 0.03, pb.min.x), pb.min.x, Math.max(pb.min.x, pb.max.x - length));
+  const start = new THREE.Vector3(startX, y, z);
   asm.add(cyl(0.026, 0.026, length, 28), 'alu', frame(start, AXES[0]));
   for (let i = 0; i < 4; i++) {
     asm.add(cyl(0.029, 0.029, 0.01, 28), 'rot', frame(start.clone().add(new THREE.Vector3(0.03 + i * (length - 0.05) / 3, 0, 0)), AXES[0]));
   }
   asm.add(cyl(0.034, 0.034, 0.014, 32), 'dunkel', frame(new THREE.Vector3(front, y, z), AXES[0]));
-  asm.add(cyl(0.008, 0.008, 0.03), 'stahl', frame(new THREE.Vector3(front, y, z), AXES[0]));
+  const shaftLen = Math.max(0.03, start.x - front);
+  asm.add(cyl(0.008, 0.008, shaftLen), 'stahl', frame(new THREE.Vector3(front, y, z), AXES[0]));
   const wall = pc.y + side * (pb.getSize(new THREE.Vector3()).y / 2);
+  const xMargin = Math.min(0.015, panLen * 0.15);
+  const xLo = pb.min.x + xMargin;
+  const xHi = pb.max.x - xMargin;
   // Halteböcke zwischen Wannenwand und Pumpe
   for (const t of [0.25, 0.75]) {
     const gap = Math.abs(y - wall);
-    const at = new THREE.Vector3(start.x + length * t, (y + wall) / 2, z);
+    const bx = THREE.MathUtils.clamp(start.x + length * t, xLo, xHi);
+    const at = new THREE.Vector3(bx, (y + wall) / 2, z);
     asm.add(box(0.022, gap, 0.03), 'aluguss', frame(at, AXES[1], AXES[0]));
   }
   for (let i = 1; i < 4; i++) {
-    const x = start.x + 0.03 + (i * (length - 0.05)) / 3;
+    const x = THREE.MathUtils.clamp(start.x + 0.03 + (i * (length - 0.05)) / 3, xLo, xHi);
     const from = new THREE.Vector3(x, wall, pb.min.z + 0.02);
     const to = new THREE.Vector3(x, y, z - 0.026);
     lines.add(tube([from, from.clone().add(new THREE.Vector3(0, side * 0.012, -0.012)), to.clone().add(new THREE.Vector3(0, 0, -0.016)), to], 0.0072), 'geflecht');
@@ -525,19 +538,47 @@ function pipesFromTurbines(model, option) {
   const cat = option && option !== 'dp_catless';
   const finish = { dp_stock: 'abgas', dp_300cell: 'edelstahl', dp_200cell: 'edelstahl', dp_100cell: 'chrom' }[option] || 'abgas';
   const label = cat ? optName('downpipe', option, 'Downpipe mit Katalysator') : 'Catless Downpipe / Kat-Ersatzrohr';
+  const housings = find(model, /^(compressor_housing|turbine_housing)(_\d+)?$/).map((p) => boxOf([p]));
   const meshes = [];
   outlets.forEach((o, i) => {
     const r = o.r;
     const start = o.p.clone();
-    const a = start.clone().addScaledVector(o.dir, 0.05);
-    const down = new THREE.Vector3(0.35, 0, -1).normalize();
-    const end = a.clone().addScaledVector(down, Math.max(0.14, (a.z - fr.bottom) * 0.85));
+    const probe = new THREE.Box3()
+      .setFromPoints([
+        start.clone().addScaledVector(o.dir, 0.015),
+        start.clone().addScaledVector(o.dir, 0.15).add(new THREE.Vector3(0, 0, -0.06))
+      ])
+      .expandByScalar(r * 1.1);
+    const blocked = housings.find((hb) => hb.distanceToPoint(start) >= 0.008 && hb.intersectsBox(probe));
+    let a;
+    let down;
+    let end;
+    let pts;
+    if (blocked) {
+      // Benachbarter Lader liegt direkt vor dem Turbinenauslass (z. B. R6-Triturbo): sauber nach außen und steiler abwärts führen
+      const outY = Math.sign(o.p.y - fr.crankY) || 1;
+      const clearY =
+        outY > 0
+          ? Math.max(blocked.max.y + r * 1.5, o.p.y + 0.08)
+          : Math.min(blocked.min.y - r * 1.5, o.p.y - 0.08);
+      const p1 = start.clone().addScaledVector(o.dir, 0.018);
+      const p2 = start.clone().addScaledVector(o.dir, 0.03).add(new THREE.Vector3(0, (clearY - o.p.y) * 0.85, -0.035));
+      a = new THREE.Vector3(p2.x + o.dir.x * 0.015, clearY, p2.z - 0.035);
+      down = new THREE.Vector3(0.12, 0, -1).normalize();
+      end = a.clone().addScaledVector(down, Math.max(0.12, (a.z - fr.bottom) * 0.85));
+      pts = [start, p1, p2, a, a.clone().lerp(end, 0.5), end];
+    } else {
+      a = start.clone().addScaledVector(o.dir, 0.05);
+      down = new THREE.Vector3(0.35, 0, -1).normalize();
+      end = a.clone().addScaledVector(down, Math.max(0.14, (a.z - fr.bottom) * 0.85));
+      pts = [start, a, a.clone().lerp(end, 0.5), end];
+    }
     const id = cat ? `downpipe_cat_${i + 1}` : `test_pipe_${i + 1}`;
     const asm = new Assembly(model, id, label, 'exhaust', 'Abgas', down.clone().multiplyScalar(0.06), true);
-    asm.tube([start, a, a.clone().lerp(end, 0.5), end], r, cat ? finish : 'abgas', 18);
+    asm.tube(pts, r, cat ? finish : 'abgas', 18);
     asm.add(cyl(r * 1.55, r * 1.55, 0.006, 24), 'abgas', frame(start.clone().addScaledVector(o.dir, 0.002), o.dir));
     if (cat) {
-      // Katgehäuse mitten im Rohr
+      // Katgehäuse mitten im geraden Fallrohr
       const mid = a.clone().lerp(end, 0.55);
       const len = Math.min(0.14, a.distanceTo(end) * 0.5);
       const at = mid.clone().addScaledVector(down, -len / 2);

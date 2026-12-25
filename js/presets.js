@@ -98,10 +98,10 @@
       strokeMm: 92,
       rodLengthMm: 155,
       compressionRatio: 10.7,
-      // Cross-plane throws: 0, 270, 90, 180 on 4 shared pins (Bank 1 offset by -90° mod 360 to match firingOffsetsDeg)
-      crankThrowsDeg: [0, 270, 90, 180, 180, 90, 270, 0],
-      // Uneven per-bank intervals create signature V8 burble (1-8-4-3-6-5-7-2)
-      firingOffsetsDeg: [0, 270, 450, 180, 630, 540, 360, 90],
+      // Cross-plane throws: 0, 270, 90, 180 on 4 shared crank pins
+      crankThrowsDeg: [0, 270, 90, 180, 0, 270, 90, 180],
+      // Uneven per-bank intervals create signature V8 burble (1-5-4-2-6-3-7-8)
+      firingOffsetsDeg: [0, 270, 450, 180, 90, 360, 540, 630],
       bankIndices: [0, 0, 0, 0, 1, 1, 1, 1],
       bankPhaseOffsetMs: [0.0, 2.6],
       idleRpm: 650,
@@ -401,7 +401,7 @@
       compressionRatio: 7.2,
       crankThrowsDeg: [0, 0, 0, 0, 0],
       // 1-3-5-2-4 firing order in 720 deg -> 144 deg intervals
-      firingOffsetsDeg: [0, 288, 576, 144, 432],
+      firingOffsetsDeg: [0, 432, 144, 576, 288],
       bankIndices: [0, 0, 0, 0, 0],
       bankPhaseOffsetMs: [0.0, 0.0],
       idleRpm: 580,
@@ -625,8 +625,8 @@
       strokeMm: 108.0,
       rodLengthMm: 175,
       compressionRatio: 15.8,
-      crankThrowsDeg: [0, 270, 90, 180, 180, 90, 270, 0],
-      firingOffsetsDeg: [0, 270, 450, 180, 630, 540, 360, 90],
+      crankThrowsDeg: [0, 270, 90, 180, 0, 270, 90, 180],
+      firingOffsetsDeg: [0, 270, 450, 180, 90, 360, 540, 630],
       bankIndices: [0, 0, 0, 0, 1, 1, 1, 1],
       bankPhaseOffsetMs: [0.0, 2.4],
       idleRpm: 620,
@@ -1218,6 +1218,7 @@
       category: 'W-Motor',
       description: 'Zwölfzylinder-W-Motor mit extrem dichter Zündfolge und souveränem Biturbo-Drehmoment.',
       type: 'v',
+      isWEngine: true,
       cylinders: 12,
       bankAngleDeg: 72,
       boreMm: 84.0,
@@ -1255,6 +1256,7 @@
       category: 'W-Motor',
       description: 'Sechzehnzylinder-Hypercar-Triebwerk mit 45°-Zündabstand, vier Turboladern und 1.600 Nm.',
       type: 'v',
+      isWEngine: true,
       cylinders: 16,
       bankAngleDeg: 90,
       boreMm: 86.0,
@@ -1337,7 +1339,7 @@
       compressionRatio: 7.0,
       crankThrowsDeg: [0, 0, 0, 0, 0, 0, 0],
       // 1-3-5-7-2-4-6 firing order in 720 deg
-      firingOffsetsDeg: [0, 205.7, 411.4, 617.1, 102.9, 308.6, 514.3],
+      firingOffsetsDeg: [0, 411.4, 102.9, 514.3, 205.7, 617.1, 308.6],
       bankIndices: [0, 0, 0, 0, 0, 0, 0],
       bankPhaseOffsetMs: [0.0, 0.0],
       idleRpm: 520,
@@ -1521,8 +1523,8 @@
       strokeMm: 90.9,
       rodLengthMm: 157,
       compressionRatio: 9.5,
-      crankThrowsDeg: [0, 270, 90, 180, 180, 90, 270, 0],
-      firingOffsetsDeg: [0, 270, 450, 180, 630, 540, 360, 90],
+      crankThrowsDeg: [0, 270, 90, 180, 0, 270, 90, 180],
+      firingOffsetsDeg: [0, 270, 450, 180, 90, 360, 540, 630],
       bankIndices: [0, 0, 0, 0, 1, 1, 1, 1],
       bankPhaseOffsetMs: [0.0, 2.4],
       idleRpm: 680,
@@ -1782,7 +1784,8 @@
       rodLengthMm: 310,
       compressionRatio: 6.7,
       crankThrowsDeg: [0, 0, 0, 0, 0, 0, 0, 0, 0],
-      firingOffsetsDeg: [0, 160, 320, 480, 640, 80, 240, 400, 560],
+      // 1-3-5-7-9-2-4-6-8 firing order in 720 deg
+      firingOffsetsDeg: [0, 400, 80, 480, 160, 560, 240, 640, 320],
       bankIndices: [0, 0, 0, 0, 0, 0, 0, 0, 0],
       bankPhaseOffsetMs: [0.0, 0.0],
       idleRpm: 480,
@@ -1893,8 +1896,8 @@
       strokeMm: 75.2,
       rodLengthMm: 140.7,
       compressionRatio: 12.0,
-      crankThrowsDeg: [0, 270, 90, 180, 180, 90, 270, 0],
-      firingOffsetsDeg: [0, 270, 450, 180, 630, 540, 360, 90],
+      crankThrowsDeg: [0, 270, 90, 180, 0, 270, 90, 180],
+      firingOffsetsDeg: [0, 270, 450, 180, 90, 360, 540, 630],
       bankIndices: [0, 0, 0, 0, 1, 1, 1, 1],
       bankPhaseOffsetMs: [0.0, 1.4],
       idleRpm: 800,
@@ -2264,9 +2267,9 @@
       strokeMm: 90.3,
       rodLengthMm: 164,
       compressionRatio: 10.0,
-      crankThrowsDeg: [0, 105, 240, 105, 240, 345],
-      firingOffsetsDeg: [0, 120, 600, 480, 240, 360],
-      bankIndices: [0, 1, 0, 1, 0, 1],
+      crankThrowsDeg: [0, 240, 120, 105, 225, 345],
+      firingOffsetsDeg: [0, 240, 120, 480, 600, 360],
+      bankIndices: [0, 0, 0, 1, 1, 1],
       bankPhaseOffsetMs: [0.0, 0.6],
       idleRpm: 750,
       redlineRpm: 6500,
@@ -2375,8 +2378,8 @@
       strokeMm: 94.6,
       rodLengthMm: 155,
       compressionRatio: 11.3,
-      crankThrowsDeg: [0, 270, 90, 180, 180, 90, 270, 0],
-      firingOffsetsDeg: [0, 270, 450, 180, 630, 540, 360, 90],
+      crankThrowsDeg: [0, 270, 90, 180, 0, 270, 90, 180],
+      firingOffsetsDeg: [0, 270, 450, 180, 90, 360, 540, 630],
       bankIndices: [0, 0, 0, 0, 1, 1, 1, 1],
       bankPhaseOffsetMs: [0.0, 2.2],
       idleRpm: 680,
@@ -2527,7 +2530,10 @@
 
   EngineSim.getPresetDisplacementLiters = function (preset) {
     if (preset.type === 'rotary') {
-      return preset.customRotaryLiters ? Number(preset.customRotaryLiters) : 0.654 * preset.cylinders;
+      if (preset.customRotaryLiters) return Number(preset.customRotaryLiters);
+      const boreScale = Math.pow((preset.boreMm || 105) / 105, 2);
+      const strokeScale = (preset.strokeMm || 60) / 60;
+      return 0.654 * preset.cylinders * boreScale * strokeScale;
     }
     const radiusCm = preset.boreMm / 20;
     const strokeCm = preset.strokeMm / 10;

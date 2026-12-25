@@ -13,10 +13,12 @@ Bezieht sich auf / Schließt: #
 ## Betroffene Bereiche
 - [ ] Physik, Presets oder Teilekatalog (`js/physics.js`, `js/presets.js`, `js/parts.js`, `js/engine-calc.js`)
 - [ ] 2D-/3D-Darstellung (`js/renderer.js`, `js/engine3d/`, `assets/models/`)
+- [ ] 3D-Testfahrt (`js/drive3d/`)
 - [ ] Werkstatt, ECU oder OBD-II (`js/workshop-ecu.js`, `js/obd2.js`)
 - [ ] Motorenbauer (`js/builder.js`)
 - [ ] Audio (`js/audio.js`, `js/audio-dsp.js`, `js/audio-worklet.js`)
 - [ ] Oberfläche, Layout & Barrierefreiheit (`index.html`, `styles.css`, `js/app.js`)
+- [ ] Tests (`tests/`)
 - [ ] Sonstiges (z. B. `.github/`, `README.md`, `CHANGELOG.md`)
 
 ## Prüfliste

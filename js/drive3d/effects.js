@@ -83,7 +83,7 @@ export class Effects {
       return;
     }
     if (step < 0.35) return;
-    const m = new THREE.Matrix4().makeRotationY(Math.atan2(-(z - last.z), x - last.x) || heading);
+    const m = new THREE.Matrix4().makeRotationY(Math.atan2(-(z - last.z), x - last.x));
     m.scale(new THREE.Vector3(step + 0.04, 1, 1)).setPosition((x + last.x) / 2, 0.016, (z + last.z) / 2);
     this.marks.setMatrixAt(this.nextMark, m);
     this.nextMark = (this.nextMark + 1) % MAX_MARKS;
@@ -115,8 +115,30 @@ export class Effects {
 
   clear() {
     this.puffs = [];
-    this.marks.count = 0;
+    if (this.marks) this.marks.count = 0;
     this.nextMark = 0;
     this.lastMark.clear();
+  }
+
+  dispose() {
+    this.clear();
+    this.clearFlames();
+    if (this.smoke) {
+      if (this.smoke.parent) this.smoke.parent.remove(this.smoke);
+      if (this.smoke.geometry) this.smoke.geometry.dispose();
+      if (this.smoke.material) this.smoke.material.dispose();
+      this.smoke = null;
+    }
+    if (this.marks) {
+      if (this.marks.parent) this.marks.parent.remove(this.marks);
+      if (typeof this.marks.dispose === 'function') this.marks.dispose();
+      if (this.marks.geometry) this.marks.geometry.dispose();
+      if (this.marks.material) this.marks.material.dispose();
+      this.marks = null;
+    }
+    if (this.flameMat) {
+      this.flameMat.dispose();
+      this.flameMat = null;
+    }
   }
 }

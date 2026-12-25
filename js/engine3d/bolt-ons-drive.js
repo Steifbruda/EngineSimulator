@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, find, has, engineFrame, frame, lathe, cyl, hex, torus, box, sphere,
   Assembly, addTag, optName, optData
-} from './bolt-on-core.js?v=20261224at';
+} from './bolt-on-core.js?v=20261225a';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -19,7 +19,9 @@ const GEARBOX = {
   auto_8: { len: 0.42, mat: 'aluguss', kind: 'auto', tag: '8-STUFEN' },
   truck_12: { len: 0.42, mat: 'dunkel', kind: 'truck', tag: '12-GANG' },
   cvt: { len: 0.3, mat: 'aluguss', kind: 'cvt', tag: 'CVT' },
-  drag_2: { len: 0.22, mat: 'alu', kind: 'drag', tag: '2-GANG' }
+  drag_2: { len: 0.22, mat: 'alu', kind: 'drag', tag: '2-GANG' },
+  moto_5: { len: 0.18, mat: 'aluguss', kind: 'manual', tag: '5-GANG' },
+  moto_6: { len: 0.2, mat: 'aluguss', kind: 'manual', tag: '6-GANG' }
 };
 const DIFF_COLOR = { fd_rally: 'rot', fd_short: 'blau', fd_stock: 'dunkel', fd_long: 'alu', fd_drag: 'stahl', fd_topspeed: 'chrom' };
 
@@ -211,7 +213,7 @@ function radialReduction(model, opt) {
 
 function drivetrain(model, opt) {
   if (isRadial(model)) return radialReduction(model, opt);
-  if (isBike(model) || ['moto_5', 'moto_6'].includes(opt.transmission)) return bikeDrive(model, opt);
+  if (isBike(model)) return bikeDrive(model, opt);
   return carGearbox(model, opt);
 }
 
@@ -227,6 +229,9 @@ function torqueConverter(model) {
   let R;
   let x0;
   let dirSign = 1;
+  let T = null;
+  let snout = 0.04;
+  let boltOff = -0.008;
   if (has(model, /^pressure_plate$/) || (!clutchParts.length && fly.length)) {
     const fb = boxOf(fly.length ? fly : clutchParts);
     c = centerOf(fb);
@@ -236,32 +241,54 @@ function torqueConverter(model) {
     const cb = boxOf(clutchParts);
     c = centerOf(cb);
     R = Math.max(sizeOf(cb).y, sizeOf(cb).z) / 2;
-    x0 = cb.min.x;
-    if (c.x < centerOf(fr.core).x) dirSign = -1;
+    if (c.x < centerOf(fr.core).x) {
+      dirSign = -1;
+      x0 = cb.max.x;
+    } else {
+      x0 = cb.min.x;
+    }
+    const maxT = Math.min(0.036, sizeOf(cb).x + 0.008);
+    T = Math.min(Math.max(0.018, R * 0.62), maxT);
+    snout = Math.min(0.01, T * 0.35);
+    boltOff = 0.001;
   } else if (nose.length || hub.length) {
     const nb = nose.length ? boxOf(nose) : null;
     const hb = hub.length ? boxOf(hub) : null;
     c = centerOf(nb || hb);
     R = hb ? Math.max(sizeOf(hb).y, sizeOf(hb).z) * 0.62 : Math.max(sizeOf(nb).y, sizeOf(nb).z) * 0.45;
-    x0 = nb && hb ? (nb.min.x + hb.max.x) / 2 : nb ? nb.min.x - 0.004 : hb.max.x;
-    dirSign = -1;
+    if (nb && hb) {
+      // Kompakt vor dem Nasengehäuse sitzen lassen, ohne die Propellernabe zu schneiden
+      const gap = Math.abs(nb.min.x - hb.max.x);
+      T = Math.max(0.012, gap * 0.85);
+      x0 = hb.max.x + 0.001;
+      dirSign = 1;
+      snout = 0;
+      boltOff = 0.002;
+    } else {
+      x0 = nb ? nb.min.x - 0.004 : hb.max.x;
+      dirSign = -1;
+      snout = 0;
+      boltOff = 0.002;
+    }
   } else {
     c = V(fr.core.max.x, fr.crankY, fr.crankZ);
     R = 0.12 * fr.k;
     x0 = fr.core.max.x + 0.004;
   }
   const dir = dirSign > 0 ? X : X.clone().negate();
-  const T = Math.max(0.04, R * 0.62);
+  if (T === null) T = Math.max(0.04, R * 0.62);
   const asm = new Assembly(model, 'torque_converter', optName('clutch', 'cl_converter', 'Drehmomentwandler'), 'drivetrain', 'Antrieb', V(dirSign * 0.12, 0, 0));
   const at = V(x0, c.y, c.z);
   asm.add(lathe([[R * 0.18, 0], [R * 0.86, 0], [R, T * 0.18], [R, T * 0.55], [R * 0.84, T * 0.92], [R * 0.3, T], [R * 0.18, T]], 48), 'stahl', frame(at, dir));
   asm.add(torus(R * 0.995, 0.003, 48), 'stahl', frame(at.clone().addScaledVector(dir, T * 0.36), dir));
+  const boltH = boltOff < 0 ? 0.01 : Math.min(0.006, T * 0.4);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    asm.add(hex(0.007, 0.01), 'stahl', frame(at.clone().addScaledVector(dir, -0.008).add(V(0, Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7)), dir));
+    asm.add(hex(0.007, boltH), 'stahl', frame(at.clone().addScaledVector(dir, boltOff).add(V(0, Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7)), dir));
   }
-  asm.add(cyl(R * 0.17, R * 0.17, 0.04, 24), 'stahl', frame(at.clone().addScaledVector(dir, T), dir));
-  addTag(asm, 'HIGH-STALL', at.clone().addScaledVector(dir, T * 0.36).add(V(0, 0, R + 0.001)), UP, dir, Math.min(0.07, R * 0.8));
+  if (snout > 0.001) asm.add(cyl(R * 0.17, R * 0.17, snout, 24), 'stahl', frame(at.clone().addScaledVector(dir, T), dir));
+  const tagW = Math.min(0.07, R * 0.8, T * 2.2);
+  addTag(asm, 'HIGH-STALL', at.clone().addScaledVector(dir, T * 0.5).add(V(0, 0, R + 0.001)), UP, dir, tagW);
   return { meshes: asm.meshes(), hide: /^(pressure_plate|clutch_disc|clutch_basket|clutch_drum|clutch_shoes|clutch_plate(_\d+)?)$/ };
 }
 

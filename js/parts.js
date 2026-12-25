@@ -165,7 +165,8 @@
             { id: '2t_carb_30', tier: 'race', profiles: ['twostroke_kart', 'twostroke_triple', 'twostroke_mx'], name: '30 mm Dell’Orto VHSH (125cc Kart / GP)', badge: '30 mm', isCarb: true, venturiMm: 30, mainJet: 140, pilotJet: 48, veBonus: 0.1, responseScale: 1.3, pressureProof: false, desc: 'Legendärer Kart- & GP-Rennvergaser mit extrem starkem Durchzug.' },
             { id: '2t_carb_34', tier: 'race', profiles: ['twostroke_kart', 'twostroke_mx', 'twostroke_triple'], name: '34 mm Mikuni TMX Flachstrom (250cc / Twin)', badge: '34 mm', isCarb: true, venturiMm: 34, mainJet: 158, pilotJet: 50, veBonus: 0.115, responseScale: 1.34, pressureProof: false, desc: 'Großer MX/GP-Flachschiebervergaser mit PowerJet-Abstimmung.' },
             { id: '2t_carb_38', tier: 'pro', profiles: ['twostroke_mx'], name: '38 mm Keihin PWK Airstriker (250/500cc Factory)', badge: '38 mm', isCarb: true, venturiMm: 38, mainJet: 175, pilotJet: 52, veBonus: 0.135, responseScale: 1.38, pressureProof: false, desc: 'Maximaler Luftdurchsatz für 250cc–500cc Werks-Zweitakter!' },
-            { id: '2t_carb_40', tier: 'pro', profiles: ['twostroke_mx'], name: '40 mm Lectron / SmartCarb PowerJet (Pro Race)', badge: '40 mm Pro', isCarb: true, venturiMm: 40, mainJet: 188, pilotJet: 54, veBonus: 0.15, responseScale: 1.44, pressureProof: false, desc: 'Hochpräzisions-Rennvergaser für maximale Spitzenleistung.' }
+            { id: '2t_carb_40', tier: 'pro', profiles: ['twostroke_mx'], name: '40 mm Lectron / SmartCarb PowerJet (Pro Race)', badge: '40 mm Pro', isCarb: true, venturiMm: 40, mainJet: 188, pilotJet: 54, veBonus: 0.15, responseScale: 1.44, pressureProof: false, desc: 'Hochpräzisions-Rennvergaser für maximale Spitzenleistung.' },
+            { id: '2t_carb_blowthrough', tier: 'pro', profiles: ['twostroke_moped', 'twostroke_kart', 'twostroke_mx', 'twostroke_triple'], name: 'Blow-Through Druckvergaser (2T Turbo)', badge: '2T Turbo', isCarb: true, venturiMm: 32, mainJet: 152, pilotJet: 48, veBonus: 0.12, responseScale: 1.32, pressureProof: true, desc: 'Druckdichter 2T-Turbo-Vergaser mit Druckausgleich für aufgeladene Zweitakter.' }
           ]
         },
         {
@@ -196,7 +197,7 @@
             { id: 'carb_4bbl_holley', tier: 'race', profiles: ['auto_v8_plus'], name: 'Holley 4150 / 4500 Dominator 4-Fach (V8/V10)', badge: 'Holley 4-BBL', isCarb: true, venturiMm: 46, mainJet: 182, pilotJet: 54, veBonus: 0.075, responseScale: 1.25, pressureProof: false, desc: 'Vierfach-Rennvergaser mit Dual-Beschleunigerpumpen für großvolumige V8/V10/V12.' },
             { id: 'carb_quad_itb', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: 'Weber IDF / Jenvey Fallstrom-Batterie (Pro Zyl.)', badge: 'Weber IDF', isCarb: true, venturiMm: 44, mainJet: 162, pilotJet: 50, veBonus: 0.088, responseScale: 1.35, pressureProof: false, desc: 'Ein Vergasertrichter pro Zylinder (wie Busso V6 / B16A / GT3)!' },
             { id: 'mfi_kugelfischer', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: 'Mechanische Einzeldrossel-MFI (Kugelfischer/Hilborn)', badge: 'Mech. MFI', isCarb: true, venturiMm: 45, mainJet: 168, pilotJet: 52, veBonus: 0.1, responseScale: 1.44, pressureProof: false, desc: 'Kultige mechanische Renneinspritzung mit offenen Trichtern!' },
-            { id: 'carb_blowthrough', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Blow-Through Turbo-Vergaser (Druckdicht >2,5 bar)', badge: 'Turbo-Verg.', isCarb: true, venturiMm: 42, mainJet: 186, pilotJet: 56, veBonus: 0.06, responseScale: 1.18, pressureProof: true, desc: 'Speziell abgedichteter Hochleistungsvergaser mit Boost-Referenz für Turbo/Kompressor.' }
+            { id: 'carb_blowthrough', tier: 'pro', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Blow-Through Turbo-Vergaser (Druckdicht >2,5 bar)', badge: 'Turbo-Verg.', isCarb: true, venturiMm: 42, mainJet: 186, pilotJet: 56, veBonus: 0.06, responseScale: 1.18, pressureProof: true, desc: 'Speziell abgedichteter Hochleistungsvergaser mit Boost-Referenz für Turbo/Kompressor.' }
           ]
         },
         {
@@ -207,11 +208,12 @@
             { id: 'inj_180', tier: 'sport', profiles: ['moto_4t'], name: 'Upgrade Moto-Düse 180 cc/min (Keihin 12-Loch)', badge: '180 cc', ccPerMin: 180, desc: 'Sport-Düse für Nockenwelle, Akrapovič & E85 auf 450cc.' },
             { id: 'inj_240', tier: 'stock', profiles: ['moto_4t', 'auto_compact'], name: 'Eco-/Moto-Düsen 240 cc/min', badge: '240 cc', ccPerMin: 240, desc: 'Kleine Einspritzdüsen für Klein- und Einzylinder-Motoren.' },
             { id: 'inj_330', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'moto_4t'], name: 'Serie 330 cc/min (Hochohmig)', badge: '330 cc', ccPerMin: 330, desc: 'Ausreichend für Serienleistung bis ~260 PS.' },
-            { id: 'inj_550', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Upgrade 550 cc/min Bosch EV14', badge: '550 cc', ccPerMin: 550, desc: 'Ideal für Stage 1–2 und moderate Turbo-Umbauten.' },
-            { id: 'inj_850', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Performance 850 cc/min', badge: '850 cc', ccPerMin: 850, desc: 'Hohe Fördermenge bis ~650 PS.' },
-            { id: 'inj_1200', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Motorsport 1200 cc/min Injector Dynamics', badge: '1200 cc', ccPerMin: 1200, desc: 'Präzise Dosierung für hohen Boost & E85.' },
+            { id: 'inj_550', tier: 'sport', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Upgrade 550 cc/min Bosch EV14', badge: '550 cc', ccPerMin: 550, desc: 'Ideal für Stage 1–2 und moderate Turbo-Umbauten.' },
+            { id: 'inj_850', tier: 'race', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Performance 850 cc/min', badge: '850 cc', ccPerMin: 850, desc: 'Hohe Fördermenge bis ~650 PS.' },
+            { id: 'inj_1200', tier: 'race', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Motorsport 1200 cc/min Injector Dynamics', badge: '1200 cc', ccPerMin: 1200, desc: 'Präzise Dosierung für hohen Boost & E85.' },
             { id: 'inj_1700', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Drag-Spec 1700 cc/min Dual-Spray', badge: '1700 cc', ccPerMin: 1700, desc: 'Kraftstoffreserve für über 1.000 PS & E85.' },
-            { id: 'inj_2600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Pro-Mod 2600 cc/min Methanol Billet', badge: '2600 cc', ccPerMin: 2600, desc: 'Maximale Durchflussmenge für Methanol & Top-Drag.' }
+            { id: 'inj_2600', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Pro-Mod 2600 cc/min Methanol Billet', badge: '2600 cc', ccPerMin: 2600, desc: 'Maximale Durchflussmenge für Methanol & Top-Drag.' },
+            { id: 'inj_4000', tier: 'pro', profiles: ['rotary', 'auto_v8_plus', 'radial_prop'], name: 'Dual-Stage Primary+Secondary Rail 4000 cc/min', badge: '4000 cc', ccPerMin: 4000, desc: 'Zweistufige Motorsport-Einspritzleiste für Methanol, Wankel-Monster & Top-Drag.' }
           ]
         },
         {
@@ -221,11 +223,12 @@
             { id: 'pump_60', tier: 'stock', profiles: ['moto_4t'], name: 'Moto-Intankpumpe (60 l/h)', badge: '60 l/h', lph: 60, desc: 'Kompakte Serien-Kraftstoffpumpe für Einzylinder-Motorräder.' },
             { id: 'pump_120', tier: 'sport', profiles: ['moto_4t', 'auto_compact'], name: 'Sport-Intankpumpe (120 l/h)', badge: '120 l/h', lph: 120, desc: 'Leichte Upgrade-Pumpe für 450cc Race & Kleinmotoren.' },
             { id: 'pump_180', tier: 'stock', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto'], name: 'Serien-Intankpumpe (180 l/h)', badge: '180 l/h', lph: 180, desc: 'Standard-Förderleistung.' },
-            { id: 'pump_255', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto'], name: 'Walbro GSS342 (255 l/h)', badge: '255 l/h', lph: 255, desc: 'Bewährte Upgrade-Pumpe für Stage 1–2.' },
+            { id: 'pump_255', tier: 'sport', profiles: ['moto_4t', 'auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto'], name: 'Walbro GSS342 (255 l/h)', badge: '255 l/h', lph: 255, desc: 'Bewährte Upgrade-Pumpe für Stage 1–2.' },
             { id: 'pump_340', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'AEM / DW340 High-Flow (340 l/h)', badge: '340 l/h', lph: 340, desc: 'Leise Hochdruckpumpe für sportliche Setups.' },
             { id: 'pump_450', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_auto', 'diesel_heavy'], name: 'Walbro Hellcat 525 (450 l/h E85)', badge: '450 l/h', lph: 450, desc: 'E85-feste Intank-Kraftstoffpumpe.' },
-            { id: 'pump_900', tier: 'pro', profiles: ['auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Dual-Catchtank System (900 l/h)', badge: '900 l/h', lph: 900, desc: 'Zwei Bosch 044 / Walbro Pumpen ohne Druckabfall.' },
-            { id: 'pump_1600', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Dual Brushless / Belt-Drive (1600 l/h)', badge: '1600 l/h', lph: 1600, desc: 'Mechanisch/Brushless für Methanol & Extreme-Drag.' }
+            { id: 'pump_900', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Dual-Catchtank System (900 l/h)', badge: '900 l/h', lph: 900, desc: 'Zwei Bosch 044 / Walbro Pumpen ohne Druckabfall.' },
+            { id: 'pump_1600', tier: 'pro', profiles: ['auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Dual Brushless / Belt-Drive (1600 l/h)', badge: '1600 l/h', lph: 1600, desc: 'Mechanisch/Brushless für Methanol & Extreme-Drag.' },
+            { id: 'pump_3000', tier: 'pro', profiles: ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'], name: 'Belt-Drive Pro-Mod Pumpe (3000 l/h)', badge: '3000 l/h', lph: 3000, desc: 'Mechanische Hochdruck-Rennpumpe für Methanol & Extreme-Boost über 2.500 PS.' }
           ]
         },
         {
@@ -485,17 +488,17 @@
           slotId: 'header',
           label: 'Abgaskrümmer',
           options: [
-            { id: 'hdr_cast', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Serien-Gusskrümmer', badge: 'Serie', veBonus: 0.0, raspDelta: 0.0, uelMs: 0.0, desc: 'Kompakt, stark gedämpfter Klang.' },
-            { id: 'hdr_moto_single', tier: 'stock', profiles: ['moto_4t'], name: 'Einzelkrümmer Edelstahl / FMF PowerBomb', badge: 'PowerBomb', veBonus: 0.03, raspDelta: 0.1, uelMs: 0.0, desc: 'Typischer 4-Takt Einzylinder-Krümmer mit Resonanzkammer.' },
-            { id: 'hdr_moto_ti', tier: 'pro', profiles: ['moto_4t'], name: 'Titan-Megabomb Rennkrümmer (MX/SM)', badge: 'Titan Mega', veBonus: 0.085, raspDelta: 0.28, uelMs: 0.0, desc: 'Ultraleichter Akrapovič/FMF Titan-Krümmer für 450cc Race.' },
-            { id: 'hdr_collector', tier: 'stock', profiles: ['radial_prop'], name: 'Edelstahl Abgas-Sammelring (Sternmotor)', badge: 'Sammelring', veBonus: 0.02, raspDelta: 0.06, uelMs: 0.0, desc: 'Runder Sammelring hinter dem Stern für gedämpfte Ableitung.' },
-            { id: 'hdr_stubs', tier: 'race', profiles: ['radial_prop'], name: 'Offene Auspuff-Stutzen (Warbird Sound)', badge: 'Open Stubs', veBonus: 0.075, raspDelta: 0.26, uelMs: 0.0, desc: 'Kurze Einzelstutzen direkt am Zylinderkopf – brutales Donnern!' },
-            { id: 'hdr_shorty', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: 'Shorty Edelstahl-Krümmer (Kompakt)', badge: 'Shorty', veBonus: 0.018, raspDelta: 0.06, uelMs: 0.0, desc: 'Leichter Flow-Gewinn für enge Motorräume.' },
-            { id: 'hdr_421', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: '4-2-1 / Tri-Y Edelstahl-Fächerkrümmer', badge: '4-2-1 Tri-Y', veBonus: 0.035, raspDelta: 0.1, uelMs: 0.0, desc: 'Kräftigeres Drehmoment im mittleren Bereich.' },
+            { id: 'hdr_cast', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Serien-Gusskrümmer', badge: 'Serie', veBonus: 0.0, raspDelta: 0.0, uelMs: null, desc: 'Kompakt, stark gedämpfter Klang.' },
+            { id: 'hdr_moto_single', tier: 'stock', profiles: ['moto_4t'], name: 'Einzelkrümmer Edelstahl / FMF PowerBomb', badge: 'PowerBomb', veBonus: 0.03, raspDelta: 0.1, uelMs: null, desc: 'Typischer 4-Takt Einzylinder-Krümmer mit Resonanzkammer.' },
+            { id: 'hdr_moto_ti', tier: 'pro', profiles: ['moto_4t'], name: 'Titan-Megabomb Rennkrümmer (MX/SM)', badge: 'Titan Mega', veBonus: 0.085, raspDelta: 0.28, uelMs: null, desc: 'Ultraleichter Akrapovič/FMF Titan-Krümmer für 450cc Race.' },
+            { id: 'hdr_collector', tier: 'stock', profiles: ['radial_prop'], name: 'Edelstahl Abgas-Sammelring (Sternmotor)', badge: 'Sammelring', veBonus: 0.02, raspDelta: 0.06, uelMs: null, desc: 'Runder Sammelring hinter dem Stern für gedämpfte Ableitung.' },
+            { id: 'hdr_stubs', tier: 'race', profiles: ['radial_prop'], name: 'Offene Auspuff-Stutzen (Warbird Sound)', badge: 'Open Stubs', veBonus: 0.075, raspDelta: 0.26, uelMs: null, desc: 'Kurze Einzelstutzen direkt am Zylinderkopf – brutales Donnern!' },
+            { id: 'hdr_shorty', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary'], name: 'Shorty Edelstahl-Krümmer (Kompakt)', badge: 'Shorty', veBonus: 0.018, raspDelta: 0.06, uelMs: null, desc: 'Leichter Flow-Gewinn für enge Motorräume.' },
+            { id: 'hdr_421', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus'], name: '4-2-1 / Tri-Y Edelstahl-Fächerkrümmer', badge: '4-2-1 Tri-Y', veBonus: 0.035, raspDelta: 0.1, uelMs: null, desc: 'Kräftigeres Drehmoment im mittleren Bereich.' },
             { id: 'hdr_41', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Equal-Length Race-Krümmer (4-1 / 2-1)', badge: 'EL Race', veBonus: 0.06, raspDelta: 0.24, uelMs: 0.0, desc: 'Maximale Spitzenleistung & aggressiver metallischer Klang.' },
-            { id: 'hdr_longtube', tier: 'race', profiles: ['auto_six', 'auto_v8_plus'], name: 'Long-Tube Drag-Fächerkrümmer', badge: 'Long-Tube', veBonus: 0.07, raspDelta: 0.2, uelMs: 0.6, desc: 'Sehr lange Primärrohre für hohes Drehmoment & Spitzenleistung.' },
+            { id: 'hdr_longtube', tier: 'race', profiles: ['auto_six', 'auto_v8_plus'], name: 'Long-Tube Drag-Fächerkrümmer', badge: 'Long-Tube', veBonus: 0.07, raspDelta: 0.2, uelMs: null, desc: 'Sehr lange Primärrohre für hohes Drehmoment & Spitzenleistung.' },
             { id: 'hdr_uel', tier: 'sport', profiles: ['auto_compact', 'auto_v8_plus'], name: 'Unequal-Length Krümmer (UEL)', badge: 'UEL Rumble', veBonus: 0.02, raspDelta: 0.08, uelMs: 4.6, desc: 'Ungleiche Rohrlängen erzeugen tiefes grollendes Blubbern.' },
-            { id: 'hdr_topmount', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Top-Mount Tubular Turbo-Krümmer / Up-Pipe', badge: 'Top-Mount', veBonus: 0.055, raspDelta: 0.18, uelMs: 0.4, desc: 'Kurze Gaswege zum Turbo mit sichtbarer Krümmerglut.' },
+            { id: 'hdr_topmount', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy', 'rotary'], name: 'Top-Mount Tubular Turbo-Krümmer / Up-Pipe', badge: 'Top-Mount', veBonus: 0.055, raspDelta: 0.18, uelMs: null, desc: 'Kurze Gaswege zum Turbo mit sichtbarer Krümmerglut.' },
             { id: 'hdr_inconel', tier: 'pro', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary'], name: 'Inconel F1 Equal-Length Krümmer', badge: 'Inconel', veBonus: 0.085, raspDelta: 0.34, uelMs: 0.0, desc: 'Hauchdünne Hochtemperatur-Legierung für schreiende F1-Akustik!' }
           ]
         },
@@ -615,15 +618,17 @@
     const dispL = EngineSim.getPresetDisplacementLiters
       ? EngineSim.getPresetDisplacementLiters(preset)
       : (Math.PI * Math.pow((preset.boreMm || 86) / 2, 2) * (preset.strokeMm || 86) * (preset.cylinders || 4)) / 1e6;
+    const family = EngineSim.getEngineFamily(preset);
     const profile = EngineSim.getEngineProfile(preset);
-    const isDiesel = preset.fuelType === 'diesel';
+    const isDiesel = family === 'diesel';
+    const isTwoStroke = family === 'twostroke';
+    const isRotary = family === 'rotary';
+    const isRadial = profile === 'radial_prop';
+    const isMoto4T = profile === 'moto_4t';
     const isTurbo = preset.aspiration === 'turbo';
     const isSuper = preset.aspiration === 'supercharger';
     const isV8Plus = preset.cylinders >= 8;
     const isHeavy = preset.peakTorqueNm >= 1000;
-    const isTwoStroke = Boolean(preset.isTwoStroke);
-    const isMoto4T = profile === 'moto_4t';
-    const isRadial = preset.type === 'radial';
     const maxBoost = Number(preset.maxBoostBar) || 0;
     const exhaustOpenness = (preset.soundProfile && preset.soundProfile.exhaustOpenness) || 0.65;
     const canSuper = isSuper && !isTwoStroke && !isDiesel && !isMoto4T;
@@ -703,14 +708,15 @@
         ? 'carb_bendix'
         : 'efi',
       injectors: (() => {
-        if (isMoto4T) return isTurbo ? 'inj_330' : 'inj_120';
+        if (isMoto4T) return isTurbo ? 'inj_850' : 'inj_550';
         if (preset.id === 'w16-80-quad' || (preset.cylinders >= 16 && isHeavy)) return 'inj_1200';
         if (isHeavy) return 'inj_1200';
         // Power- & cylinder-count-based stock injector sizing using ONLY VALID catalog IDs (fixes #4 & #2!)
         const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
-        const bsfcMult = isDiesel ? 0.82 : preset.type === 'rotary' ? 1.28 : isTurbo ? 1.08 : 0.96;
+        const bsfcMult = isDiesel ? 0.82 : isRotary ? 1.28 : isTurbo ? 1.08 : 0.96;
         const needPerCylCc = ((estStockPs * 6.4 * bsfcMult) / Math.max(1, preset.cylinders)) * 1.28;
-        if (needPerCylCc > 1650 && ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'inj_2600';
+        if (needPerCylCc > 2500 && ['rotary', 'auto_v8_plus', 'radial_prop'].includes(profile)) return 'inj_4000';
+        if (needPerCylCc > 1650 && ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'inj_2600';
         if (needPerCylCc > 1150 && ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'inj_1700';
         if (needPerCylCc > 820) return 'inj_1200';
         if (needPerCylCc > 530) return 'inj_850';
@@ -721,9 +727,10 @@
         if (isMoto4T) return isTurbo ? 'pump_180' : 'pump_60';
         if (preset.id === 'w16-80-quad' || (preset.cylinders >= 16 && isHeavy)) return 'pump_1600';
         const estStockPs = (preset.peakTorqueNm * Math.max(preset.torquePeakRpm * 1.15, preset.redlineRpm * 0.86)) / 7023.5;
-        const totalLph = (estStockPs * (isDiesel ? 0.32 : preset.type === 'rotary' ? 0.56 : 0.44)) * 1.32;
-        if (totalLph > 850 && ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'pump_1600';
-        if (totalLph > 420 && ['auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'pump_900';
+        const totalLph = (estStockPs * (isDiesel ? 0.32 : isRotary ? 0.56 : 0.44)) * 1.32;
+        if (totalLph > 1550 && ['auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'pump_3000';
+        if (totalLph > 850 && ['auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'pump_1600';
+        if (totalLph > 420 && ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'radial_prop', 'diesel_heavy'].includes(profile)) return 'pump_900';
         if (isHeavy || totalLph > 310) return 'pump_450';
         if (profile === 'diesel_heavy' || totalLph > 225) return 'pump_340';
         if (totalLph > 160) return 'pump_255';
@@ -734,13 +741,15 @@
           ? 'diesel_std'
           : isRadial
           ? 'avgas_100ll'
-          : preset.compressionRatio >= 11.5
+          : preset.compressionRatio >= 11.0
           ? 'ron98'
           : 'ron95',
       fuelRegulator: 'reg_30',
       dieselPump: isHeavy ? 'dpump_cp3' : 'dpump_stock',
       ignitionSystem:
-        isRadial
+        isDiesel
+          ? 'ign_stock'
+          : isRadial
           ? 'ign_dual_mag'
           : isTurbo || canSuper
           ? 'ign_iridium'
@@ -750,11 +759,13 @@
       twoStrokePorting: isTwoStroke ? (preset.redlineRpm >= 11500 ? 'port_mx' : 'port_stock') : 'port_stock',
       twoStrokePipe: isTwoStroke ? (preset.redlineRpm >= 11500 ? 'pipe_hydro' : 'pipe_stock') : 'pipe_stock',
       twoStrokeSilencer: isTwoStroke ? (preset.redlineRpm >= 11500 ? '2t_esd_carbon' : '2t_esd_stock') : '2t_esd_stock',
-      rotaryPorting: preset.id === 'wankel-26b' ? 'rport_peripheral' : preset.type === 'rotary' ? 'rport_street' : 'rport_stock',
+      rotaryPorting: preset.id === 'wankel-26b' ? 'rport_peripheral' : isRotary ? 'rport_street' : 'rport_stock',
       rotarySeals: preset.id === 'wankel-26b' ? 'apex_ceramic' : 'apex_stock',
       blockMaterial: isDiesel || preset.id === 'v8-crossplane' ? 'blk_cast_iron' : isHeavy ? 'blk_alu_closed' : preset.redlineRpm >= 8800 ? 'blk_alusil' : 'blk_alu_open',
       headValvetrain:
-        preset.id === 'v8-crossplane' || preset.id === 'v10-84-viper' || isRadial
+        preset.id === 'v2-90-ltwin'
+          ? 'desmo_4v'
+          : preset.id === 'v8-crossplane' || preset.id === 'v10-84-viper' || isRadial
           ? 'ohv_2v'
           : isMoto4T
           ? 'dohc_4v'
@@ -762,7 +773,7 @@
           ? 'sohc_2v'
           : 'dohc_4v',
       vvlSystem:
-        isDiesel || isTwoStroke || preset.type === 'rotary' || isRadial
+        isDiesel || isTwoStroke || isRotary || isRadial
           ? 'vvl_none'
           : preset.id === 'v10-84-viper'
           ? 'vvt_intake'
@@ -788,14 +799,14 @@
           ? 'hdr_moto_single'
           : isRadial
           ? 'hdr_collector'
-          : preset.id === 'boxer-4'
+          : preset.id === 'boxer-4' || preset.id === 'subaru-ej257'
           ? 'hdr_uel'
           : isTurbo
           ? 'hdr_topmount'
           : 'hdr_cast',
       downpipe:
         (EngineSim.isSlotCompatible && !EngineSim.isSlotCompatible('downpipe', preset)) ||
-        preset.isTwoStroke ||
+        isTwoStroke ||
         isRadial ||
         preset.redlineRpm >= 12000 ||
         exhaustOpenness >= 0.96
@@ -883,7 +894,15 @@
   EngineSim.isOptionCompatible = function (slotId, opt, preset, parts) {
     if (!opt || !opt.profiles || opt.profiles.length === 0) return true;
     const profile = EngineSim.getEngineProfile(preset, parts);
-    return opt.profiles.includes(profile);
+    if (opt.profiles.includes(profile)) return true;
+    if (
+      preset &&
+      (preset.id === 'i4-1000-superbike' || preset.id === 'v2-90-ltwin') &&
+      ['moto_5', 'moto_6', 'muf_akra', 'moto_airbox'].includes(opt.id)
+    ) {
+      return true;
+    }
+    return false;
   };
 
   /**
@@ -1082,7 +1101,11 @@
       pedalMap.push(pedalRow);
     }
 
-    const isRotaryBridgeDefault = preset.id === 'wankel-26b';
+    const defParts = EngineSim.getDefaultPartsForPreset ? EngineSim.getDefaultPartsForPreset(preset) : null;
+    const defCarbSlot = family === 'twostroke' ? 'twoStrokeCarb' : 'carbSystem';
+    const defCarbOpt =
+      defParts && EngineSim.findPartOption ? EngineSim.findPartOption(defCarbSlot, defParts[defCarbSlot]) : null;
+    const hasDefCarb = Boolean(defCarbOpt && defCarbOpt.isCarb);
     return {
       engineFamily: family,
       auxKind,
@@ -1131,41 +1154,15 @@
         powerValveEnabled: true
       },
       rotary: {
-        portStyle: isRotaryBridgeDefault ? 'street' : 'stock'
+        portStyle: preset.id === 'wankel-26b' ? 'bridge' : preset.type === 'rotary' ? 'street' : 'stock'
       },
       carb: {
-        mainJet:
-          preset.id === '2t-50-moped' ? 54
-          : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 72
-          : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 140
-          : preset.id === 'trabant-601' || preset.id === '2t-750-triple' ? 128
-          : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 158
-          : preset.isTwoStroke ? 112
-          : preset.id === 'single-450' ? 168
-          : preset.type === 'radial' ? 192
-          : 138,
-        pilotJet:
-          preset.id === '2t-50-moped' ? 30
-          : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 34
-          : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 48
-          : preset.id === 'trabant-601' || preset.id === '2t-750-triple' ? 45
-          : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 50
-          : preset.isTwoStroke ? 42
-          : preset.type === 'radial' ? 56
-          : 45,
+        mainJet: hasDefCarb && defCarbOpt.mainJet ? defCarbOpt.mainJet : family === 'twostroke' ? 112 : 138,
+        pilotJet: hasDefCarb && defCarbOpt.pilotJet ? defCarbOpt.pilotJet : family === 'twostroke' ? 42 : 45,
         needleClip: 3, // 1 (lean) .. 5 (rich)
         mixtureTurns: 1.5, // 0.5 .. 3.5 turns out
-        accelPumpPct: preset.isTwoStroke ? 0 : preset.id === 'single-450' ? 65 : 48, // 2T slide carbs rarely have accel pumps
-        venturiMm:
-          preset.id === '2t-50-moped' ? 12
-          : preset.id === 'simson-s51-m541' || preset.id === 'simson-schwalbe-kr51' ? 16
-          : preset.id === '2t-125-kart' || preset.id === 'simson-bb130' ? 30
-          : preset.id === 'trabant-601' || preset.id === '2t-750-triple' ? 28
-          : preset.id === '2t-250-single' || preset.id === '2t-500-twin' ? 34
-          : preset.isTwoStroke ? 24
-          : preset.id === 'single-450' ? 39
-          : preset.type === 'radial' ? 50
-          : 38, // 10 .. 50 mm
+        accelPumpPct: family === 'twostroke' ? 0 : preset.id === 'single-450' ? 65 : 48, // 2T slide carbs rarely have accel pumps
+        venturiMm: hasDefCarb && defCarbOpt.venturiMm ? defCarbOpt.venturiMm : family === 'twostroke' ? 24 : 38, // 10 .. 50 mm
         floatLevelMm: 0.0, // -3.0 .. +3.0 mm
         chokePct: 0, // 0 .. 100 %
         mechAdvanceDeg: 14 // 4 .. 24 deg distributor static base

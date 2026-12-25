@@ -416,8 +416,8 @@ export function buildSimsonEngineModel(id) {
 
   // Kupplungsdeckel LINKS (-X in Fahrtrichtung links!) – umschließt Primärritzel & Kupplungskorb komplett
   const makeClutchCoverGeo = () => {
-    const base = extrudeYZ(makeClutchCoverShape(), 0.026, -0.066, 0.0045);
-    const dome = new THREE.CylinderGeometry(0.042, 0.036, 0.016, 26).rotateZ(Math.PI / 2);
+    const base = extrudeYZ(makeClutchCoverShape(), 0.036, -0.061, 0.0045);
+    const dome = new THREE.CylinderGeometry(0.036, 0.042, 0.016, 26).rotateZ(Math.PI / 2);
     dome.translate(-0.082, -0.056, -0.004);
     const plaque = new THREE.BoxGeometry(0.004, 0.044, 0.016);
     plaque.translate(-0.084, -0.004, 0.004);
@@ -454,7 +454,7 @@ export function buildSimsonEngineModel(id) {
 
   // Limadeckel RECHTS (+X in Fahrtrichtung rechts!) – umschließt Stator (+0.044) & Polrad (+0.056..+0.068) komplett!
   const makeLimaCoverGeo = () => {
-    const base = extrudeYZ(makeLimaCoverShape(), 0.028, 0.066, 0.0045);
+    const base = extrudeYZ(makeLimaCoverShape(), 0.038, 0.062, 0.0045);
     const dome = new THREE.CylinderGeometry(0.047, 0.042, 0.018, 28).rotateZ(Math.PI / 2);
     dome.translate(0.082, 0, 0);
     const badge = new THREE.CylinderGeometry(0.024, 0.022, 0.004, 24).rotateZ(Math.PI / 2);

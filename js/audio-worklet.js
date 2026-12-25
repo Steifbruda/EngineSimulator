@@ -36,7 +36,7 @@ class EngineAudioWorkletProcessor extends AudioWorkletProcessor {
       this.frameCounter = 0;
       this.port.postMessage({
         type: 'scope',
-        samples: this.dsp.scopeBuffer
+        samples: this.dsp.getOrderedScope()
       });
     }
 

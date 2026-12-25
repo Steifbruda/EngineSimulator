@@ -37,6 +37,8 @@ export class CarDynamics {
     this.heaveRate = 0;
     this.brakeTemp = 20;
     this.tireSmoke = 0; // 0..1
+    this.frontSmoke = 0;
+    this.rearSmoke = 0;
     this.slip = 0; // Kraftüberschuss an den Antriebsrädern, 0 = Haftung
     this.reversing = false;
     this.distance = 0; // im letzten Schritt gefahrener Weg
@@ -84,8 +86,7 @@ export class CarDynamics {
     this._steer(simDt, steer, Math.abs(speed), mu, wb);
     const drag = this._move(simDt, speed, mu, grip, massKg, wheelRadius, handbrake && !this.reversing, physics, wb, esp, refTractionN);
     const rawExtraDragN = this.reversing ? 0 : drag + (1 - grip) * massKg * 2.2;
-    const extraDragScale = massOverride > 0 && veh.massKg > 0 ? veh.massKg / massKg : 1;
-    physics.extraDragN = rawExtraDragN * extraDragScale;
+    physics.extraDragN = rawExtraDragN;
     physics.driveGripScale = grip;
     const latFrac = clamp(Math.abs(this.lateralAccel) / Math.max(1, mu * G), 0, 1);
     physics.tcLateralScale = clamp(1 - 0.36 * latFrac * latFrac, 0.6, 1.0);
@@ -98,15 +99,23 @@ export class CarDynamics {
     this.slip += (rawSlip - this.slip) * Math.min(1, simDt * 14);
     if (this.slip < 0.005) this.slip = 0;
 
-    // Reifenqualm erst bei deutlichem Drift (> ~8.5°), hartem Kurven-Bremsblockieren oder echtem Durchdrehen, nicht bei sauberer Kurvenfahrt
+    // Reifenqualm getrennt nach Vorder- und Hinterachse (Antriebskonzept, Drift, Handbremse, Bremsblockieren)
     const slide = Math.abs(speed) > 4 ? clamp((Math.abs(this.slipAngle) - 0.15) * 3.8, 0, 1) : 0;
     const wheelSmoke = this.slip > 0.04 ? clamp(0.2 + 0.8 * this.slip, 0, 1) : 0;
     const locked = handbrake && speed > 4 ? 0.7 : 0;
     const frontLock = (physics.brakePedal || 0) > 0.9 && Math.abs(speed) > 8 && Math.abs(this.lateralAccel) > 7 ? 0.55 : 0;
     const launch = physics.launchCutActive ? 0.35 : 0;
-    const smoke = grip < 0.9 ? 0 : Math.max(wheelSmoke, slide, locked, frontLock, launch);
-    this.tireSmoke += (smoke - this.tireSmoke) * Math.min(1, simDt * 10);
-    if (this.tireSmoke < 0.01) this.tireSmoke = 0;
+    const dtMode = physics.vehicleDrivetrain || 'rwd';
+    const frontDriven = dtMode === 'fwd' || dtMode === 'awd';
+    const rearDriven = dtMode === 'rwd' || dtMode === 'awd';
+    const frontTarget = grip < 0.9 ? 0 : Math.max(frontLock, frontDriven ? Math.max(wheelSmoke, launch) : 0);
+    const rearTarget = grip < 0.9 ? 0 : Math.max(slide, locked, rearDriven ? Math.max(wheelSmoke, launch) : 0);
+    const smokeRate = Math.min(1, simDt * 10);
+    this.frontSmoke += (frontTarget - this.frontSmoke) * smokeRate;
+    if (this.frontSmoke < 0.01) this.frontSmoke = 0;
+    this.rearSmoke += (rearTarget - this.rearSmoke) * smokeRate;
+    if (this.rearSmoke < 0.01) this.rearSmoke = 0;
+    this.tireSmoke = Math.max(this.frontSmoke, this.rearSmoke);
 
     // Bremsleistung verteilt sich auf vier Scheiben (rund 2,4 kg heiße Reibringe je Rad), Kühlung mit dem Fahrtwind
     const brakeDecel = 0.92 * Math.max(0.85, tireMu) * G * grip;

@@ -92,7 +92,9 @@
     // Displacement
     const boreAreaMm2 = (Math.PI / 4) * boreMm * boreMm;
     const singleCc = isRotary
-      ? (preset.customRotaryLiters ? (preset.customRotaryLiters * 1000) / cyls : 654)
+      ? preset.customRotaryLiters
+        ? (preset.customRotaryLiters * 1000) / cyls
+        : 654 * Math.pow(boreMm / 105, 2) * (strokeMm / 60)
       : (boreAreaMm2 * strokeMm) / 1000;
     const totalCc = singleCc * cyls;
     const dispL = totalCc / 1000;
@@ -195,12 +197,25 @@
     const lhvMjPerKg = isDiesel ? 42.8 : 43.5;
     const thermalEffPct = Math.max(12, Math.min(52, 360000 / (bsfcGPerKwh * lhvMjPerKg)));
 
-    // Rough road-load consumption estimate (L/100km)
-    const cruiseSpeedKmh = dispL < 0.25 ? 55 : dispL < 0.65 ? 85 : 100;
-    const cruiseKw =
-      dispL < 0.25
-        ? 1.5 + dispL * 14
-        : 11 + dispL * 3.8 + (isDiesel ? -1.5 : 0);
+    // Rough road-load consumption estimate (L/100km) with smooth monotonic interpolation across dispL
+    const lerpClamped = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+    let cruiseSpeedKmh;
+    let cruiseKw;
+    if (dispL <= 0.25) {
+      const t = (dispL - 0.05) / 0.20;
+      cruiseSpeedKmh = lerpClamped(50, 70, t);
+      cruiseKw = lerpClamped(2.0, 5.6, t);
+    } else if (dispL <= 1.0) {
+      const t = (dispL - 0.25) / 0.75;
+      cruiseSpeedKmh = lerpClamped(70, 100, t);
+      cruiseKw = lerpClamped(5.6, 14.8, t);
+    } else {
+      cruiseSpeedKmh = 100;
+      cruiseKw = 11 + dispL * 3.8;
+    }
+    if (isDiesel) {
+      cruiseKw = Math.max(1.5, cruiseKw - 1.5 * Math.min(1.0, dispL));
+    }
     const partLoadFactor = isRotary ? 1.35 : isTwoStroke ? 1.28 : 1.18;
     const cruiseFuelLH = (cruiseKw * bsfcGPerKwh * partLoadFactor) / (fuelDensity * 1000);
     const estLPer100km = Math.max(1.5, Math.min(95, (cruiseFuelLH * 100) / cruiseSpeedKmh));
@@ -216,7 +231,8 @@
     let isInterference = false;
     if (!isTwoStroke && !isRotary) {
       const deckPlusGasketMm = 1.15;
-      const pocketDepthMm = cr > 11.5 ? 2.4 : 1.6;
+      const crCrownPenaltyMm = Math.max(-0.5, (cr - 10.0) * 0.12);
+      const pocketDepthMm = 2.2 - crCrownPenaltyMm;
       const overlapLiftMm = 0.45 + camOverlap * 3.0;
       const maxLiftMm = 8.2 + camOverlap * 4.6;
       const tdc = l + r;
@@ -307,6 +323,8 @@
       else smoothnessBase = 92; // I6+
     } else if (layoutType === 'boxer') {
       smoothnessBase = cyls >= 6 ? 94 : cyls >= 4 ? 86 : 62;
+    } else if (layoutType === 'w' || preset.isWEngine || preset.category === 'W-Motor' || preset._uiArch === 'w') {
+      smoothnessBase = cyls >= 16 ? 98 : 94;
     } else if (layoutType === 'v') {
       if (cyls <= 2) smoothnessBase = 42;
       else if (cyls <= 4) smoothnessBase = 64;
@@ -316,8 +334,6 @@
         smoothnessBase = isFlatPlane ? 74 : 85;
       } else if (cyls === 10) smoothnessBase = 84;
       else smoothnessBase = 96; // V12+
-    } else if (layoutType === 'w') {
-      smoothnessBase = cyls >= 16 ? 98 : 94;
     } else if (layoutType === 'radial') {
       smoothnessBase = cyls >= 9 ? 76 : cyls >= 7 ? 70 : 62;
     }

@@ -30,24 +30,54 @@ $MimeTypes = @{
 
 try {
   while ($Listener.IsListening) {
-    $Context = $Listener.GetContext()
+    $ar = $Listener.BeginGetContext($null, $null)
+    while (-not $ar.AsyncWaitHandle.WaitOne(200)) {
+      if (-not $Listener.IsListening) { break }
+    }
+    if (-not $Listener.IsListening) { break }
     try {
-      $ReqPath = [System.Uri]::UnescapeDataString($Context.Request.Url.AbsolutePath).TrimStart('/')
-      if ([string]::IsNullOrEmpty($ReqPath)) { $ReqPath = "index.html" }
+      $Context = $Listener.EndGetContext($ar)
+    } catch [System.Net.HttpListenerException], [System.ObjectDisposedException] {
+      break
+    }
 
-      $SafePath = $ReqPath -replace '/', '\'
-      $FullPath = [System.IO.Path]::GetFullPath((Join-Path $Root $SafePath))
+    try {
+      $Method = $Context.Request.HttpMethod
+      if ($Method -ne 'GET' -and $Method -ne 'HEAD') {
+        $Context.Response.StatusCode = 405
+        $Context.Response.Headers["Allow"] = "GET, HEAD"
+        $Context.Response.Close()
+        continue
+      }
 
-      if (-not $FullPath.StartsWith($RootPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path $FullPath -PathType Leaf)) {
+      try {
+        $ReqPath = [System.Uri]::UnescapeDataString($Context.Request.Url.AbsolutePath).TrimStart('/')
+        if ([string]::IsNullOrEmpty($ReqPath)) { $ReqPath = "index.html" }
+        $SafePath = $ReqPath -replace '/', '\'
+        $FullPath = [System.IO.Path]::GetFullPath((Join-Path $Root $SafePath))
+      } catch {
+        $Context.Response.StatusCode = 400
+        $Context.Response.Close()
+        continue
+      }
+
+      $RelPath = if ($FullPath.StartsWith($RootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $FullPath.Substring($RootPrefix.Length)
+      } else {
+        $null
+      }
+      $Ext = [System.IO.Path]::GetExtension($FullPath).ToLowerInvariant()
+      $IsHidden = $null -ne $RelPath -and ($RelPath -match '(^|\\)\.')
+
+      if ($null -eq $RelPath -or $IsHidden -or $Ext -eq '.ps1' -or -not [System.IO.File]::Exists($FullPath)) {
         $Context.Response.StatusCode = 404
         $Context.Response.Close()
         continue
       }
 
-      $Ext = [System.IO.Path]::GetExtension($FullPath).ToLowerInvariant()
       $Context.Response.ContentType = if ($MimeTypes.ContainsKey($Ext)) { $MimeTypes[$Ext] } else { "application/octet-stream" }
-      if ($Context.Request.HttpMethod -eq 'HEAD') {
-        $Context.Response.ContentLength64 = (Get-Item $FullPath).Length
+      if ($Method -eq 'HEAD') {
+        $Context.Response.ContentLength64 = ([System.IO.FileInfo]::new($FullPath)).Length
         $Context.Response.Close()
         continue
       }
@@ -60,5 +90,6 @@ try {
     }
   }
 } finally {
-  $Listener.Stop()
+  try { $Listener.Stop() } catch { }
+  $Listener.Close()
 }

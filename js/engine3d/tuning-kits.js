@@ -109,6 +109,14 @@ export const TUNING_KITS = Object.fromEntries(KIT_GROUPS.flatMap(([kits, ids]) =
 
 // Motoren, deren Serienmodell schon Einzeldrosselklappen mit Trichtern hat
 const STOCK_ITB = ['bmw-s54b32', 'i6-32-na-itb', 'v10-30-f1', 'v12-35-f1', 'bmw-s65b40', 'i4-1000-superbike', 'v2-90-ltwin'];
+// V-/W-Motoren, bei denen ein Schraubenkompressor (sc-screw / Serie) im V-Tal sitzt und mit itb.glb kollidiert
+const VALLEY_BLOWER = new Set([
+  'v8-62-supercharged',
+  'v8-crossplane', 'v8-flatplane', 'v8-40-biturbo', 'mercedes-m156-62', 'bmw-s65b40',
+  'v10-supercar', 'v10-84-viper', 'v10-30-f1',
+  'w12-60-tt', 'w16-80-quad',
+  'v2-90-ltwin'
+]);
 
 const TURBO_KIT = {
   turbo_gt15: 'turbo-s',
@@ -191,7 +199,7 @@ export const MATERIAL_OPTIONS = {
   throttleBody: ['stock', 'ported_oem', 'bored_15', 'dbw_82mm', 'dual_plenum'],
   oilSystem: ['oil_stock', 'oil_baffled', 'oil_drysump'],
   downpipe: ['dp_stock', 'dp_300cell', 'dp_200cell', 'dp_100cell'],
-  injectors: ['inj_120', 'inj_180', 'inj_240', 'inj_330', 'inj_550', 'inj_850', 'inj_1200', 'inj_1700', 'inj_2600'],
+  injectors: ['inj_120', 'inj_180', 'inj_240', 'inj_330', 'inj_550', 'inj_850', 'inj_1200', 'inj_1700', 'inj_2600', 'inj_4000'],
   ignitionSystem: ['ign_stock', 'ign_dual_mag', 'ign_iridium', 'ign_redtop', 'ign_cop', 'ign_cdi', 'ign_magneto'],
   camshaft: ['cam_stock', 'cam_street', 'cam_sport', 'cam_track', 'cam_race', 'cam_drag'],
   twoStrokeReeds: ['reed_stock', 'reed_carbon', 'reed_vforce'],
@@ -213,7 +221,7 @@ export const BOLT_ON_OPTIONS = {
   dieselPump: ['dpump_stock', 'dpump_cp3', 'dpump_bosio_r520', 'dpump_firad80', 'dpump_firad120', 'dpump_dual', 'dpump_p_pump'],
   clutch: ['cl_converter'],
   twoStrokeReeds: ['reed_rotary'],
-  twoStrokeCarb: ['2t_carb_12', '2t_carb_16', '2t_carb_19', '2t_carb_21', '2t_carb_24', '2t_carb_28', '2t_carb_30', '2t_carb_34', '2t_carb_38', '2t_carb_40'],
+  twoStrokeCarb: ['2t_carb_12', '2t_carb_16', '2t_carb_19', '2t_carb_21', '2t_carb_24', '2t_carb_28', '2t_carb_30', '2t_carb_34', '2t_carb_38', '2t_carb_40', '2t_carb_blowthrough'],
   rotaryPorting: ['rport_peripheral']
 };
 // Anbauteil -> Bauvorschrift in bolt-ons*.js, wenn sie anders heißt als der Slot
@@ -293,7 +301,7 @@ export function planTuning(id, parts, stock) {
       addUnit(unit);
       addUnit(filterUnit());
       addBoltOn('turboCharger', parts.turboCharger, { ctx: { turboUnit: unit, filterUnit: filterUnit() } });
-      if (changed('airFilter')) handled.add('airFilter');
+      if (changed('airFilter') && parts.airFilter !== 'itb') handled.add('airFilter');
       if (['twin_turbo', 'seq_twin', 'compound_diesel', 'triple_diesel_pro', 'quad_turbo'].includes(parts.turboCharger)) plan.approx.push('turboCharger');
     } else if (changed('superCharger') && !blower && stock.superCharger !== 'sc_none' && !(turbo && changed('turboCharger'))) {
       // Sternmotor ohne Lader: das Laufrad entfällt, das Gehäuse bleibt als Gemischverteiler
@@ -353,12 +361,20 @@ export function planTuning(id, parts, stock) {
     }
   }
 
-  const valleyBlower = id === 'v8-62-supercharged' && blower && !turbo && !CENTRIFUGAL.includes(parts.superCharger);
+  const valleyBlower =
+    blower &&
+    !turbo &&
+    !CENTRIFUGAL.includes(parts.superCharger) &&
+    (id === 'v8-62-supercharged' || (plan.kits.includes('sc-screw') && VALLEY_BLOWER.has(id)));
+  const boostedCarb = boosted && parts.carbSystem && parts.carbSystem !== 'efi';
   if (changed('airFilter') && !handled.has('airFilter')) {
     if (parts.airFilter === 'itb') {
-      if (boosted) {
+      if (boostedCarb) {
+        // Blow-Through-Vergaser unter Ladedruck lässt sich nicht mit Einzeldrosseln kombinieren
+        need('airFilter', false);
+      } else if (boosted) {
         // Unter Ladedruck sitzen die Trichter in einem Druckplenum; ohne Umbausatz werden die Drosseln nachgebaut.
-        // Sitzt ein Kompressor fest im V-Tal (v8-62-supercharged), würde itb.glb mitten durch den Lader schneiden.
+        // Sitzt ein Kompressor fest im V-Tal (z. B. v8-62-supercharged oder sc-screw auf V8/V10/W), würde itb.glb mitten durch den Lader schneiden.
         if (!stockItb && !valleyBlower) useKit('itb');
         addBoltOn('airFilter', 'itb', { builder: 'itbPlenum' });
       } else if (itb || (!openStacks && (stockItb || useKit('itb')))) need('airFilter', true);
@@ -470,16 +486,16 @@ const FOCUS = {
   oilSystem: [/^oil_cooler_/, /^drysump_/, /^oil_pan$/],
   fuelRegulator: [/^fuel_pressure_regulator_/],
   downpipe: [/^test_pipe/, /^downpipe/, /^catalyst/],
-  pistonsRods: [/^piston_\d/],
+  pistonsRods: [/^piston_\d/, /^rotor_\d/],
   valvesprings: [/valve_spring/],
-  flywheel: [/^flywheel$/],
-  clutch: [/^torque_converter/, /^pressure_plate$/, /^clutch_pack/],
-  blockMaterial: [/^engine_block$/],
+  flywheel: [/^flywheel$/, /^magneto_rotor$/, /^propeller_hub$/],
+  clutch: [/^torque_converter/, /^pressure_plate$/, /^clutch_pack/, /^clutch_drum$/, /^clutch_basket$/],
+  blockMaterial: [/^engine_block$/, /^crankcase_left$/, /^crankcase_right$/, /^crankcase$/, /^rotor_housing/],
   intakeManifold: [/^intake_manifold/],
   throttleBody: [/^throttle_body/],
   headValvetrain: [/^head_cover/],
   vvlSystem: [/^vvt_unit/],
-  camshaft: [/camshaft/, /^valve_cover/],
+  camshaft: [/camshaft/, /cam_ring/, /^valve_cover/],
   coolingSystem: [/^radiator/, /^cowling/],
   midpipe: [/^exhaust_mid/],
   muffler: [/^muffler/],
@@ -490,6 +506,7 @@ const FOCUS = {
   twoStrokeSilencer: [/^silencer/],
   twoStrokeCarb: [/^carb_body/],
   twoStrokeReeds: [/^rotary_valve/, /^reed_petals/],
+  twoStrokePorting: [/^cylinder(_\d+)?$/],
   rotaryPorting: [/^peripheral_port/, /^side_housing/],
   rotarySeals: [/^apex_seal/],
   injectors: [/^fuel_injector/],

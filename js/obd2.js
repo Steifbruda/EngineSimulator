@@ -188,6 +188,25 @@
       }
     }
 
+    _resolveSubsystem(code, defSubsystem, physics) {
+      if (!physics || !physics.health) return defSubsystem;
+      const h = physics.health;
+      const hw = physics.hw || {};
+      if (code === 'P0524') {
+        return physics.damageEnabled && h.block < 50 ? 'block' : 'cooling';
+      }
+      if (code === 'P0234') {
+        return h.block < h.turbo || h.turbo >= 98 ? 'block' : 'turbo';
+      }
+      if (code === 'P0300') {
+        return h.valvetrain < h.ignition ? 'valvetrain' : 'ignition';
+      }
+      if (code === 'P0544') {
+        return (!hw.hasTurbo && !hw.hasSuper) || h.catalyst < h.turbo ? 'catalyst' : 'turbo';
+      }
+      return defSubsystem;
+    }
+
     _log(code, physics) {
       const def = EngineSim.OBD_DTC_CATALOG[code];
       if (!def) return;
@@ -200,10 +219,7 @@
         egtC: Math.round(physics.exhaustTempC),
         throttlePct: Math.round(physics.effectiveThrottle * 100)
       };
-      const effectiveSubsystem =
-        code === 'P0524' && physics.damageEnabled && physics.health && physics.health.block < 50
-          ? 'block'
-          : def.subsystem;
+      const effectiveSubsystem = this._resolveSubsystem(code, def.subsystem, physics);
       if (existing) {
         if (existing.status !== 'Aktiv') {
           existing.count += 1;
@@ -283,7 +299,7 @@
         h.turbo < 55 &&
         physics.effectiveThrottle > 0.7 &&
         physics.rpm > Math.min(2800, redline * 0.52) &&
-        underBoostTarget > 0.45;
+        underBoostTarget > 0.30;
       this._track('P0299', underBoost, physics, dt, 0.35);
 
       // Knocking
@@ -402,10 +418,26 @@
       this.physics = physics;
       this.callbacks = callbacks || {};
       this.isScanning = false;
+      this._lastDtcSig = null;
+      this._lastHealthRowSig = null;
 
       this._bindElements();
       this._bindEvents();
       this.renderAll();
+    }
+
+    _setStatusClass(el, statusClass) {
+      if (!el) return;
+      el.style.color = '';
+      el.classList.remove('status-ok', 'status-warn', 'status-crit', 'status-info', 'status-muted');
+      if (statusClass) el.classList.add(statusClass);
+    }
+
+    _resolveSubsystem(code, defSubsystem, physics) {
+      if (physics && physics.obd && typeof physics.obd._resolveSubsystem === 'function') {
+        return physics.obd._resolveSubsystem(code, defSubsystem, physics);
+      }
+      return defSubsystem;
     }
 
     _bindElements() {
@@ -503,7 +535,7 @@
       }
       if (this.obdDamageModeBadge) {
         this.obdDamageModeBadge.textContent = on ? 'Schäden AKTIV' : 'Schäden DEAKTIVIERT';
-        this.obdDamageModeBadge.style.color = on ? '#fb923c' : '#94a3b8';
+        this._setStatusClass(this.obdDamageModeBadge, on ? 'status-warn' : 'status-muted');
       }
     }
 
@@ -550,13 +582,13 @@
       if (this.obdMilState) {
         if (this.physics.engineSeized) {
           this.obdMilState.textContent = 'ROT (MOTORSCHADEN!)';
-          this.obdMilState.style.color = '#ef4444';
+          this._setStatusClass(this.obdMilState, 'status-crit');
         } else if (dtcs.length > 0) {
           this.obdMilState.textContent = activeCount > 0 ? 'EIN (Aktive Fehler!)' : 'EIN (Gespeichert)';
-          this.obdMilState.style.color = '#f59e0b';
+          this._setStatusClass(this.obdMilState, 'status-warn');
         } else {
           this.obdMilState.textContent = 'AUS (System OK)';
-          this.obdMilState.style.color = '#22c55e';
+          this._setStatusClass(this.obdMilState, 'status-ok');
         }
       }
 
@@ -565,28 +597,47 @@
       }
 
       if (!this.obdDtcList) return;
+      const dtcSig =
+        dtcs.length === 0
+          ? 'EMPTY'
+          : dtcs
+              .map((d) => {
+                const f = d.freezeFrame;
+                const repSub = this._resolveSubsystem(d.code, d.subsystem, this.physics);
+                const subH = Math.round(this.physics.health[repSub] ?? 100);
+                const needsRep = this.physics.damageEnabled && subH < 98 ? 1 : 0;
+                return `${d.code}|${d.status}|${d.count}|${d.lastSeen}|${repSub}|${needsRep}|${subH}|${f.rpm},${f.boostBar},${f.afr},${f.coolantC},${f.egtC},${f.throttlePct}`;
+              })
+              .join(';');
+      if (dtcSig === this._lastDtcSig) return;
+      this._lastDtcSig = dtcSig;
+
       if (dtcs.length === 0) {
         this.obdDtcList.innerHTML =
           '<div class="obd-empty">✓ Fehlerspeicher sauber – Keine OBD-II Fehlercodes (DTCs) hinterlegt.</div>';
         return;
       }
 
+      const subLabels = {
+        block: 'Block',
+        valvetrain: 'Ventiltrieb',
+        turbo: 'Lader',
+        catalyst: 'Kat',
+        ignition: 'Zündung',
+        cooling: 'Kühlung'
+      };
       this.obdDtcList.innerHTML = '';
       for (const d of dtcs) {
         const card = document.createElement('div');
         card.className = `obd-dtc-card ${d.severity}`;
         const f = d.freezeFrame;
-        const repairSubsystem =
-          d.code === 'P0524'
-            ? this.physics.damageEnabled && this.physics.health.block < 50
-              ? 'block'
-              : 'cooling'
-            : d.subsystem;
+        const catDef = EngineSim.OBD_DTC_CATALOG[d.code];
+        const repairSubsystem = this._resolveSubsystem(d.code, catDef ? catDef.subsystem : d.subsystem, this.physics);
         const subHealth = this.physics.health[repairSubsystem] ?? 100;
         const needsRepair = this.physics.damageEnabled && subHealth < 98;
         const repairLabel =
-          d.code === 'P0524' && repairSubsystem === 'block'
-            ? `🔧 Block reparieren (${Math.round(subHealth)}%)`
+          catDef && repairSubsystem !== catDef.subsystem && subLabels[repairSubsystem]
+            ? `🔧 ${subLabels[repairSubsystem]} reparieren (${Math.round(subHealth)}%)`
             : `🔧 Reparieren (${Math.round(subHealth)}%)`;
         card.innerHTML = `
           <div class="obd-dtc-top">
@@ -599,8 +650,8 @@
               ${needsRepair ? `<button class="btn btn-accent btn-sm" data-repair="${repairSubsystem}">${repairLabel}</button>` : ''}
             </div>
           </div>
-          <div style="font-size:11px;color:#cbd5e1;"><strong>Ursache:</strong> ${d.cause}</div>
-          <div style="font-size:11px;color:#86efac;"><strong>Abhilfe:</strong> ${d.remedy}</div>
+          <div class="obd-dtc-cause"><strong>Ursache:</strong> ${d.cause}</div>
+          <div class="obd-dtc-remedy"><strong>Abhilfe:</strong> ${d.remedy}</div>
           <div class="obd-freeze">Freeze-Frame @ ${d.lastSeen}: ${f.rpm} U/min • Boost ${f.boostBar.toFixed(2)} bar • ${f.afr.toFixed(1)} AFR • ${f.coolantC}°C Wasser • ${f.egtC}°C Abgas • ${f.throttlePct}% Gas</div>
         `;
         const repBtn = card.querySelector('[data-repair]');
@@ -648,31 +699,71 @@
     renderHealth() {
       const p = this.physics;
       const h = p.health;
-      const keys = Object.keys(h);
-      const minHealth = Math.min(...keys.map((k) => h[k]));
-      const avgHealth = Math.round(keys.reduce((s, k) => s + h[k], 0) / keys.length);
+      const family = p.getEngineFamily();
+      const isDiesel = family === 'diesel';
+      const isTwoStroke = family === 'twostroke';
+      const isRotary = family === 'rotary';
+      const downpipeSupported = EngineSim.isSlotCompatible
+        ? EngineSim.isSlotCompatible('downpipe', p.preset, p.parts)
+        : true;
+
+      const visibleMeta = [];
+      for (const meta of SUBSYSTEM_META) {
+        if (meta.key === 'ignition' && isDiesel) continue;
+        if (meta.key === 'catalyst' && !isTwoStroke && !downpipeSupported) continue;
+        let name = meta.name;
+        let slot = meta.slot;
+        if (meta.key === 'block' && isRotary) {
+          name = 'Rotoren & Dichtleisten (Apex)';
+          slot = 'rotarySeals';
+        } else if (meta.key === 'valvetrain' && isTwoStroke) {
+          name = '2T Zylinder & Steuerzeiten';
+          slot = 'twoStrokePorting';
+        } else if (meta.key === 'valvetrain' && isRotary) {
+          name = 'Wankel Gehäuse-Porting';
+          slot = 'rotaryPorting';
+        } else if (meta.key === 'catalyst' && isTwoStroke) {
+          name = '2T Resonanzauspuff (Birne)';
+          slot = 'twoStrokePipe';
+        } else if (meta.key === 'fuelSystem' && isDiesel) {
+          name = 'Diesel Einspritzung & Pumpe';
+          slot = 'dieselPump';
+        }
+        visibleMeta.push({ key: meta.key, name, slot });
+      }
+
+      const activeKeys = visibleMeta.map((m) => m.key);
+      const minHealth = activeKeys.length > 0 ? Math.min(...activeKeys.map((k) => h[k] ?? 100)) : 100;
+      const avgHealth =
+        activeKeys.length > 0
+          ? Math.round(activeKeys.reduce((s, k) => s + (h[k] ?? 100), 0) / activeKeys.length)
+          : 100;
 
       if (this.obdEngineState) {
         if (p.engineSeized && p.damageEnabled) {
           this.obdEngineState.textContent = '0 % (KAPITALER SCHADEN!)';
-          this.obdEngineState.style.color = '#ef4444';
+          this._setStatusClass(this.obdEngineState, 'status-crit');
         } else if (!p.damageEnabled) {
           this.obdEngineState.textContent = `${avgHealth} % (Schutz aktiv)`;
-          this.obdEngineState.style.color = '#38bdf8';
+          this._setStatusClass(this.obdEngineState, 'status-info');
         } else {
           this.obdEngineState.textContent = `${avgHealth} % (Min ${Math.round(minHealth)}%)`;
-          this.obdEngineState.style.color = minHealth < 45 ? '#ef4444' : minHealth < 80 ? '#f59e0b' : '#22c55e';
+          this._setStatusClass(
+            this.obdEngineState,
+            minHealth < 45 ? 'status-crit' : minHealth < 80 ? 'status-warn' : 'status-ok'
+          );
         }
       }
 
       if (!this.obdHealthGrid) return;
       // Update existing rows in-place so keyboard focus & text selection survive 50ms redraws (fixes #12!)
-      const existingRows = this.obdHealthGrid.querySelectorAll('.obd-part-row[data-subsys]');
-      const needRebuild = existingRows.length !== SUBSYSTEM_META.length;
+      const rowSig = activeKeys.join(',');
+      const needRebuild = this._lastHealthRowSig !== rowSig;
       if (needRebuild) {
+        this._lastHealthRowSig = rowSig;
         this.obdHealthGrid.innerHTML = '';
       }
-      for (const meta of SUBSYSTEM_META) {
+      for (const meta of visibleMeta) {
         const val = Math.round(h[meta.key] ?? 100);
         let dispName = meta.name;
         let partDesc = '-';
@@ -683,10 +774,14 @@
           else if (p.hw.hasSuper) partDesc = scOpt.name;
           else partDesc = tcOpt ? tcOpt.name : '-';
         } else if (meta.key === 'fuelSystem' && p.hw.isCarbureted) {
-          dispName = p.preset.isTwoStroke ? '2T Vergaser & Bedüsung' : 'Vergaser & Bedüsung';
-          const cSlot = p.preset.isTwoStroke ? 'twoStrokeCarb' : 'carbSystem';
+          dispName = isTwoStroke ? '2T Vergaser & Bedüsung' : 'Vergaser & Bedüsung';
+          const cSlot = isTwoStroke ? 'twoStrokeCarb' : 'carbSystem';
           const cOpt = EngineSim.findPartOption(cSlot, p.parts[cSlot]);
           partDesc = `${cOpt ? cOpt.name : 'Vergaser'} (#${p.ecu.carb.mainJet} HD)`;
+        } else if (meta.key === 'fuelSystem' && isDiesel) {
+          const dpOpt = EngineSim.findPartOption('dieselPump', p.parts.dieselPump);
+          const injOpt = EngineSim.findPartOption('injectors', p.parts.injectors);
+          partDesc = dpOpt && injOpt ? `${dpOpt.name} • ${injOpt.badge}` : dpOpt ? dpOpt.name : '-';
         } else {
           const opt = EngineSim.findPartOption(meta.slot, p.parts[meta.slot]);
           partDesc = opt ? opt.name : '-';
@@ -702,7 +797,7 @@
             <div class="obd-part-head">
               <div>
                 <strong class="obd-sub-name" style="font-size:12px;"></strong>
-                <div class="obd-sub-part" style="font-size:10.5px;color:#94a3b8;"></div>
+                <div class="obd-sub-part"></div>
               </div>
               <div style="display:flex;align-items:center;gap:8px;">
                 <strong class="obd-sub-val" style="font-family:monospace;"></strong>

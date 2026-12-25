@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261224at';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261224at';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261224at';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261225a';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261225a';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261225a';
 import {
   createPiston,
   createConrod,
@@ -11,11 +11,18 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261224at';
+} from './parts-core.js?v=20261225a';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
 const GRID_Y = -1.6;
+
+function isVisibleInTree(obj, stopAt) {
+  for (let cur = obj; cur && cur !== stopAt; cur = cur.parent) {
+    if (!cur.visible) return false;
+  }
+  return true;
+}
 
 function tagGroup(obj, partId, label, group, dims = '') {
   obj.name = partId;
@@ -85,6 +92,7 @@ export class Engine3DView {
     this.anim = null;
     this.explodeTargets = [];
     this.turboSpinAngle = 0;
+    this._isolatedPartId = null;
 
     // Detailmodell zum Preset (assets/models/engines/<id>.glb), wird bei Bedarf nachgeladen
     this.model = null;
@@ -110,7 +118,7 @@ export class Engine3DView {
       this.raycaster.setFromCamera(ndc, this.camera);
       const hits = this.raycaster.intersectObjects(this.root.children, true);
       if (hits.length > 0) {
-        const hit = hits.find((h) => h.object.visible && h.object.userData && h.object.userData.label);
+        const hit = hits.find((h) => isVisibleInTree(h.object, this.root) && h.object.userData && h.object.userData.label);
         if (hit) {
           this.onSelectPart({
             partId: hit.object.userData.partId,
@@ -153,7 +161,8 @@ export class Engine3DView {
     const w = Math.max(120, Math.round(rect.width));
     const h = Math.max(120, Math.round(rect.height));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+    if (this.renderer.getPixelRatio() !== dpr) this.renderer.setPixelRatio(dpr);
+    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
@@ -187,16 +196,29 @@ export class Engine3DView {
     this.mats.liner.depthWrite = !this.transparent;
   }
 
+  _disposeMats() {
+    if (!this.mats) return;
+    for (const mat of Object.values(this.mats)) {
+      if (mat && typeof mat.dispose === 'function') mat.dispose();
+    }
+    this.mats = null;
+  }
+
   _signature(physics) {
     const p = physics.preset;
     const hw = physics.hw || {};
     const engine = [p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, p.rodLengthMm, p.bankAngleDeg];
     // Das Detailmodell zeigt Umbauten selbst (_updateTuning), nur die prozedurale Ansicht wird dafür neu gebaut
     if (this.model) return engine.join('|');
+    const isTwin = hw.isTwinTurbo || hw.turboVisualKind === 'twin' || hw.turboVisual === 'twin';
     return [
       ...engine,
+      Boolean(p.isTwoStroke) ? '2T' : '4T',
+      p.fuelType || '',
+      p.isWEngine ? 'W' : (p._uiArch || p.category || ''),
+      (p.crankThrowsDeg || []).join(','),
       hw.hasTurbo ? 'T' : 'N',
-      hw.turboVisualKind || '',
+      isTwin ? 'twin' : (hw.turboVisualKind || hw.turboVisual || ''),
       hw.hasSuper ? 'S' : '',
       physics.parts ? physics.parts.intercooler : ''
     ].join('|');
@@ -220,8 +242,10 @@ export class Engine3DView {
     this.onLoadStatus('');
     const model = new EngineModel(gltf);
     disposeObjectTree(this.root);
+    this._disposeMats();
     this.root.clear();
     this.explodeTargets = [];
+    this._isolatedPartId = null;
     this.model = model;
     this.engineSignature = signature.split('|').slice(0, 7).join('|');
     this.tuningKey = '';
@@ -273,7 +297,7 @@ export class Engine3DView {
     if (visual !== (model.tuning || JSON.stringify([[], null, 1, null, null, [], {}, [], []]))) {
       if (!isStockPlan(plan)) this.onLoadStatus('Lädt Umbauteile…');
       try {
-        const tuning = await loadTuning(id, plan, loadGlb);
+        const tuning = await loadTuning(id, plan, this._loadGlb || loadGlb);
         if (!current()) {
           for (const kit of tuning.kits || []) disposeObjectTree(kit);
           for (const unit of Object.values(tuning.units || {})) disposeObjectTree(unit);
@@ -335,8 +359,10 @@ export class Engine3DView {
     this.home = null;
     this.grid.position.y = GRID_Y;
     disposeObjectTree(this.root);
+    this._disposeMats();
     this.root.clear();
     this.explodeTargets = [];
+    this._isolatedPartId = null;
     this.mats = createMaterials();
     this.setTransparent(this.transparent);
 
@@ -398,7 +424,7 @@ export class Engine3DView {
 
   _buildReciprocating(p, hw, boreR, crankR, rodLen, pistonH, isDiesel, isTwoStroke, addExplode) {
     const mats = this.mats;
-    const isW = p.category === 'W-Motor';
+    const isW = Boolean(p.isWEngine || p.category === 'W-Motor' || p._uiArch === 'w');
     const isV = p.type === 'v';
     const isBoxer = p.type === 'boxer';
     const cyls = p.cylinders;
@@ -412,7 +438,16 @@ export class Engine3DView {
     // Determine bank count & z-offset per cylinder
     const isMultiBank = isV || isBoxer || isW;
     const perBank = isMultiBank ? Math.ceil(cyls / 2) : cyls;
-    const totalLen = (perBank - 1) * spacing;
+    const bankOf = [];
+    for (let i = 0; i < cyls; i++) {
+      if (!isMultiBank) bankOf.push(0);
+      else if (Array.isArray(p.bankIndices) && p.bankIndices[i] !== undefined) bankOf.push(p.bankIndices[i] ? 1 : 0);
+      else bankOf.push(i < perBank ? 0 : 1);
+    }
+    const bankMaxCount = isMultiBank
+      ? Math.max(bankOf.filter((b) => b === 0).length, bankOf.filter((b) => b === 1).length, 1)
+      : cyls;
+    const totalLen = (bankMaxCount - 1) * spacing;
 
     // Main crankshaft spine
     const shaftGeo = new THREE.CylinderGeometry(crankR * 0.34, crankR * 0.34, totalLen + spacing * 1.35, 20);
@@ -444,44 +479,57 @@ export class Engine3DView {
     this.root.add(tagGroup(oilPan, 'oil_pan', 'Ölwanne & Ölpumpe', 'cooling'));
     addExplode(oilPan, 0, -1.6, 0);
 
-    const blockBox = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 3.4 : 2.3), blockH * 0.68, blockLen), mats.block);
-    blockBox.position.y = blockH * 0.34;
+    const blockBoxH = isBoxer ? boreR * 2.2 : blockH * 0.68;
+    const blockBox = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 3.4 : 2.3), blockBoxH, blockLen), mats.block);
+    blockBox.position.y = isBoxer ? 0 : blockBoxH * 0.5;
     blockGroup.add(tagGroup(blockBox, 'block', 'Motorblock', 'block', `${cyls}-Zyl • ${p.boreMm}×${p.strokeMm} mm`));
     addExplode(blockGroup, 0, 0.25, 0);
 
     const headY = crankR + rodLen + pistonH * 0.68;
+    const cycleDeg = isTwoStroke ? 360 : 720;
+    const bankToWorld = (lx, ly, bz, bAng) =>
+      new THREE.Vector3(
+        lx * Math.cos(bAng) + ly * Math.sin(bAng),
+        -lx * Math.sin(bAng) + ly * Math.cos(bAng),
+        bz
+      );
+    const plenumY = isBoxer ? boreR * 2.2 : headY * Math.cos(halfBankRad) + boreR * 1.55;
+    const exColX = isBoxer ? headY + boreR * 0.45 : headY * Math.sin(halfBankRad) + boreR * 2.05;
+    const exColY = isBoxer ? -boreR * 2.1 : headY * Math.cos(halfBankRad) - boreR * 0.85;
+    const bankPosCounter = [0, 0];
 
     // Build each cylinder
     for (let i = 0; i < cyls; i++) {
-      const bankIdx = isMultiBank ? (i < perBank ? 0 : 1) : 0;
-      const bankPosIdx = isMultiBank ? (bankIdx === 0 ? i : i - perBank) : i;
+      const bankIdx = bankOf[i];
+      const bankPosIdx = isMultiBank ? bankPosCounter[bankIdx]++ : i;
       const z = bankPosIdx * spacing - totalLen * 0.5 + (bankIdx === 1 ? spacing * 0.16 : 0);
 
       let bankAngle = 0;
       if (isW) {
-        const sub = i % 2 === 0 ? -0.18 : 0.18;
+        const sub = bankPosIdx % 2 === 0 ? -0.18 : 0.18;
         bankAngle = (bankIdx === 0 ? -halfBankRad : halfBankRad) + sub;
       } else if (isV || isBoxer) {
         bankAngle = bankIdx === 0 ? -halfBankRad : halfBankRad;
       }
 
-      // Use firingOffsetsDeg (accurate for Inline R4/R6/V8 crossplane/flatplane!)
-      const throwDeg = p.crankThrowsDeg && p.crankThrowsDeg[i] !== undefined
-        ? p.crankThrowsDeg[i]
-        : (p.firingOffsetsDeg[i] || 0);
-      const throwRad = (throwDeg * Math.PI) / 180;
+      // Align crank pin & piston phase with physics.js (TDC at crankAngleDeg === fireOffsetDeg)
+      const fireOffsetDeg =
+        Array.isArray(p.firingOffsetsDeg) && p.firingOffsetsDeg[i] !== undefined
+          ? p.firingOffsetsDeg[i]
+          : (i * cycleDeg) / cyls;
+      const pinAngleRad = bankAngle - (fireOffsetDeg * Math.PI) / 180;
 
       // Crank web + counterweight on crankshaft group
       const webGeo = new THREE.BoxGeometry(crankR * 0.72, crankR * 1.45, 0.09);
       const web = new THREE.Mesh(webGeo, mats.crank);
-      web.position.set(Math.sin(throwRad) * crankR * 0.36, Math.cos(throwRad) * crankR * 0.36, z);
-      web.rotation.z = -throwRad;
+      web.position.set(Math.sin(pinAngleRad) * crankR * 0.36, Math.cos(pinAngleRad) * crankR * 0.36, z);
+      web.rotation.z = -pinAngleRad;
       crankGroup.add(web);
 
       const pinGeo = new THREE.CylinderGeometry(crankR * 0.26, crankR * 0.26, 0.16, 12);
       pinGeo.rotateX(Math.PI / 2);
       const pin = new THREE.Mesh(pinGeo, mats.journal);
-      pin.position.set(Math.sin(throwRad) * crankR, Math.cos(throwRad) * crankR, z);
+      pin.position.set(Math.sin(pinAngleRad) * crankR, Math.cos(pinAngleRad) * crankR, z);
       crankGroup.add(pin);
 
       // Bank container rotated by bankAngle around Z
@@ -513,10 +561,11 @@ export class Engine3DView {
       // Intake & Exhaust valves (4-stroke)
       let vIn = null, vEx = null;
       if (!isTwoStroke) {
+        const inSide = isMultiBank ? (bankIdx === 0 ? 1 : -1) : -1;
         vIn = createValve(boreR, true, mats);
-        vIn.position.set(-boreR * 0.36, headY, 0);
+        vIn.position.set(inSide * boreR * 0.36, headY, 0);
         vEx = createValve(boreR, false, mats);
-        vEx.position.set(boreR * 0.36, headY, 0);
+        vEx.position.set(-inSide * boreR * 0.36, headY, 0);
         bankPivot.add(vIn, vEx);
       }
 
@@ -525,25 +574,38 @@ export class Engine3DView {
       plug.position.set(0, headY + boreR * 0.48, 0);
       bankPivot.add(tagGroup(plug, 'spark', isDiesel ? 'Injektor / Düse' : 'Zündkerze & Spule', 'ignition'));
 
-      // Exhaust header runner tube
-      const runnerCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(boreR * 0.9, headY, z),
-        new THREE.Vector3(boreR * 2.1, headY + 0.15, z),
-        new THREE.Vector3(boreR * 2.55, headY - 0.55, 0)
-      ]);
-      const runner = new THREE.Mesh(new THREE.TubeGeometry(runnerCurve, 12, boreR * 0.24, 8, false), mats.exhaust);
-      if (bankIdx === 1) runner.rotation.y = Math.PI;
-      exhaustGroup.add(runner);
+      // Exhaust & intake runner tubes (bank-aware, without rotation.y = Math.PI mirroring)
+      if (isMultiBank) {
+        const inSign = bankIdx === 0 ? 1 : -1;
+        const exSign = -inSign;
+        const exPort = bankToWorld(exSign * boreR * 0.9, headY, z, bankAngle);
+        const exMid = bankToWorld(exSign * boreR * 1.85, headY - 0.12, z, bankAngle);
+        const exEnd = new THREE.Vector3(exSign * exColX, exColY, 0);
+        const runner = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([exPort, exMid, exEnd]), 12, boreR * 0.24, 8, false), mats.exhaust);
+        exhaustGroup.add(runner);
 
-      // Intake runner tube
-      const inCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-boreR * 0.9, headY, z),
-        new THREE.Vector3(-boreR * 1.9, headY + 0.28, z),
-        new THREE.Vector3(-boreR * 2.25, headY + 0.5, 0)
-      ]);
-      const inRunner = new THREE.Mesh(new THREE.TubeGeometry(inCurve, 10, boreR * 0.22, 8, false), mats.intakeMetal);
-      if (bankIdx === 1) inRunner.rotation.y = Math.PI;
-      intakeGroup.add(inRunner);
+        const inPort = bankToWorld(inSign * boreR * 0.9, headY, z, bankAngle);
+        const inMid = bankToWorld(inSign * boreR * 1.45, headY + 0.22, z, bankAngle);
+        const inEnd = new THREE.Vector3(-inSign * boreR * 0.32, plenumY, z * 0.72);
+        const inRunner = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([inPort, inMid, inEnd]), 10, boreR * 0.22, 8, false), mats.intakeMetal);
+        intakeGroup.add(inRunner);
+      } else {
+        const runnerCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(boreR * 0.9, headY, z),
+          new THREE.Vector3(boreR * 2.1, headY + 0.15, z),
+          new THREE.Vector3(boreR * 2.55, headY - 0.55, 0)
+        ]);
+        const runner = new THREE.Mesh(new THREE.TubeGeometry(runnerCurve, 12, boreR * 0.24, 8, false), mats.exhaust);
+        exhaustGroup.add(runner);
+
+        const inCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-boreR * 0.9, headY, z),
+          new THREE.Vector3(-boreR * 1.9, headY + 0.28, z),
+          new THREE.Vector3(-boreR * 2.25, headY + 0.5, 0)
+        ]);
+        const inRunner = new THREE.Mesh(new THREE.TubeGeometry(inCurve, 10, boreR * 0.22, 8, false), mats.intakeMetal);
+        intakeGroup.add(inRunner);
+      }
 
       this.anim.cylinders.push({
         idx: i,
@@ -551,98 +613,125 @@ export class Engine3DView {
         conrod,
         vIn,
         vEx,
+        flameDisc,
         flameMat,
         crankR,
         rodLen,
-        throwDeg,
         headY,
         bankAngle,
-        fireOffset: p.firingOffsetsDeg[i] || 0
+        fireOffsetDeg
       });
     }
 
     tagGroup(crankGroup, 'crankshaft', 'Kurbelwelle & Gegengewichte', 'block', `Hub ${p.strokeMm} mm`);
 
-    // Cylinder head + copper gasket + valve cover + rotating camshafts & timing belt (Issue #31)
-    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 3.5 : 2.35), boreR * 0.85, blockLen), mats.head);
-    headMesh.position.y = headY + boreR * 0.42;
-    headGroup.add(tagGroup(headMesh, 'head', 'Zylinderkopf', 'block'));
+    // Cylinder head + copper gasket + valve cover + rotating camshafts & timing belt (separate per bank on V/Boxer/W)
+    const bankAngles = isMultiBank ? [-halfBankRad, halfBankRad] : [0];
+    const headW = boreR * (isW ? 2.85 : 2.35);
+    for (const bAng of bankAngles) {
+      const bankHead = new THREE.Group();
+      bankHead.rotation.z = -bAng;
 
-    const gasket = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 3.52 : 2.38), 0.04, blockLen + 0.02), mats.gasket);
-    gasket.position.y = headY;
-    headGroup.add(tagGroup(gasket, 'head', 'Zylinderkopfdichtung', 'block'));
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(headW, boreR * 0.85, blockLen), mats.head);
+      headMesh.position.y = headY + boreR * 0.42;
+      bankHead.add(tagGroup(headMesh, 'head', 'Zylinderkopf', 'block'));
 
-    // Overhead camshafts (rotate at 1/2 crankshaft speed on 4-stroke)
-    if (!isTwoStroke) {
-      const camGroup = new THREE.Group();
-      const camOffsets = isMultiBank ? [-boreR * 0.9, boreR * 0.9] : [-boreR * 0.36, boreR * 0.36];
-      for (const cx of camOffsets) {
-        const cam = new THREE.Group();
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.11, boreR * 0.11, blockLen * 0.96, 12), mats.journal);
-        bar.rotation.x = Math.PI / 2;
-        cam.add(bar);
-        // Cam sprocket wheel on front
-        const spr = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.42, boreR * 0.42, 0.09, 18), mats.brass);
-        spr.rotation.x = Math.PI / 2;
-        spr.position.z = -totalLen * 0.5 - spacing * 0.56;
-        cam.add(spr);
-        cam.position.set(cx, headY + boreR * 0.86, 0);
-        camGroup.add(cam);
-        this.anim.cams.push(cam);
+      const gasket = new THREE.Mesh(new THREE.BoxGeometry(headW + 0.03, 0.04, blockLen + 0.02), mats.gasket);
+      gasket.position.y = headY;
+      bankHead.add(tagGroup(gasket, 'head', 'Zylinderkopfdichtung', 'block'));
+
+      if (!isTwoStroke) {
+        const camGroup = new THREE.Group();
+        for (const cx of [-boreR * 0.36, boreR * 0.36]) {
+          const cam = new THREE.Group();
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.11, boreR * 0.11, blockLen * 0.96, 12), mats.journal);
+          bar.rotation.x = Math.PI / 2;
+          cam.add(bar);
+          const spr = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.42, boreR * 0.42, 0.09, 18), mats.brass);
+          spr.rotation.x = Math.PI / 2;
+          spr.position.z = -totalLen * 0.5 - spacing * 0.56;
+          cam.add(spr);
+          cam.position.set(cx, headY + boreR * 0.86, 0);
+          camGroup.add(cam);
+          this.anim.cams.push(cam);
+        }
+        const beltLen = headY + boreR * 0.86;
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(0.14, beltLen, 0.08), mats.oilPan);
+        belt.position.set(0, beltLen * 0.5, -totalLen * 0.5 - spacing * 0.56);
+        bankHead.add(tagGroup(belt, 'timing_belt', 'Steuerkette / Zahnriemen', 'block'));
+        bankHead.add(tagGroup(camGroup, 'camshaft', 'Nockenwellen (½ KW-Drehzahl)', 'block'));
       }
-      // Timing belt/chain strip connecting crank pulley to cam sprockets
-      const beltLen = headY + boreR * 0.86;
-      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.14, beltLen, 0.08), mats.oilPan);
-      belt.position.set(0, beltLen * 0.5, -totalLen * 0.5 - spacing * 0.56);
-      headGroup.add(tagGroup(belt, 'timing_belt', 'Steuerkette / Zahnriemen', 'block'));
-      headGroup.add(tagGroup(camGroup, 'camshaft', 'Nockenwellen (½ KW-Drehzahl)', 'block'));
+
+      const cover = new THREE.Mesh(new THREE.BoxGeometry(headW * 0.82, boreR * 0.55, blockLen * 0.96), mats.valveCover);
+      cover.position.y = headY + boreR * 1.25;
+      bankHead.add(tagGroup(cover, 'valve_cover', 'Ventildeckel', 'block'));
+      headGroup.add(bankHead);
+      if (isMultiBank) {
+        addExplode(bankHead, Math.sin(bAng) * 1.45, Math.cos(bAng) * 1.45, 0);
+      }
+    }
+    if (!isMultiBank) {
+      addExplode(headGroup, 0, 1.55, 0);
     }
 
-    const cover = new THREE.Mesh(new THREE.BoxGeometry(boreR * (isMultiBank ? 2.8 : 1.9), boreR * 0.55, blockLen * 0.96), mats.valveCover);
-    cover.position.y = headY + boreR * 1.25;
-    headGroup.add(tagGroup(cover, 'valve_cover', 'Ventildeckel', 'block'));
-    addExplode(headGroup, 0, 1.55, 0);
-
     // Exhaust collector + downpipe + muffler
-    const downpipeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(boreR * 2.55, headY - 0.55, 0),
-      new THREE.Vector3(boreR * 2.65, -0.45, totalLen * 0.25),
-      new THREE.Vector3(boreR * 2.65, -0.85, totalLen * 0.8 + 1.1)
-    ]);
-    const dpMesh = new THREE.Mesh(new THREE.TubeGeometry(downpipeCurve, 14, boreR * 0.26, 10, false), mats.exhaust);
-    exhaustGroup.add(dpMesh);
-    const muffler = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.52, boreR * 0.52, 1.25, 16), mats.turboCold);
-    muffler.rotation.x = Math.PI / 2;
-    muffler.position.set(boreR * 2.65, -0.85, totalLen * 0.8 + 1.6);
-    exhaustGroup.add(muffler);
-    tagGroup(exhaustGroup, 'exhaust', 'Fächerkrümmer, Downpipe & ESD', 'exhaust');
-    addExplode(exhaustGroup, 1.65, 0, 0);
+    if (isMultiBank) {
+      for (const sgn of [-1, 1]) {
+        const downpipeCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(sgn * exColX, exColY, 0),
+          new THREE.Vector3(sgn * (exColX + 0.1), Math.min(exColY - 0.35, -0.45), totalLen * 0.25),
+          new THREE.Vector3(sgn * (exColX + 0.1), -0.85, totalLen * 0.8 + 1.1)
+        ]);
+        exhaustGroup.add(new THREE.Mesh(new THREE.TubeGeometry(downpipeCurve, 14, boreR * 0.26, 10, false), mats.exhaust));
+        const muffler = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.48, boreR * 0.48, 1.25, 16), mats.turboCold);
+        muffler.rotation.x = Math.PI / 2;
+        muffler.position.set(sgn * (exColX + 0.1), -0.85, totalLen * 0.8 + 1.6);
+        exhaustGroup.add(muffler);
+      }
+      tagGroup(exhaustGroup, 'exhaust', 'Fächerkrümmer, Downpipe & ESD', 'exhaust');
+      addExplode(exhaustGroup, 0, -1.2, 0.8);
+    } else {
+      const downpipeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(boreR * 2.55, headY - 0.55, 0),
+        new THREE.Vector3(boreR * 2.65, -0.45, totalLen * 0.25),
+        new THREE.Vector3(boreR * 2.65, -0.85, totalLen * 0.8 + 1.1)
+      ]);
+      const dpMesh = new THREE.Mesh(new THREE.TubeGeometry(downpipeCurve, 14, boreR * 0.26, 10, false), mats.exhaust);
+      exhaustGroup.add(dpMesh);
+      const muffler = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.52, boreR * 0.52, 1.25, 16), mats.turboCold);
+      muffler.rotation.x = Math.PI / 2;
+      muffler.position.set(boreR * 2.65, -0.85, totalLen * 0.8 + 1.6);
+      exhaustGroup.add(muffler);
+      tagGroup(exhaustGroup, 'exhaust', 'Fächerkrümmer, Downpipe & ESD', 'exhaust');
+      addExplode(exhaustGroup, 1.65, 0, 0);
+    }
 
     // Intake plenum + fuel rail
     const plenum = new THREE.Mesh(new THREE.CylinderGeometry(boreR * 0.55, boreR * 0.55, blockLen * 0.92, 16), mats.intake);
     plenum.rotation.x = Math.PI / 2;
-    plenum.position.set(-boreR * 2.25, headY + 0.52, 0);
+    plenum.position.set(isMultiBank ? 0 : -boreR * 2.25, isMultiBank ? plenumY : headY + 0.52, 0);
     intakeGroup.add(plenum);
     tagGroup(intakeGroup, 'intake', 'Ansaugbrücke & Luftfilter', 'intake');
 
     const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, blockLen * 0.9, 10), mats.fuelRail);
     rail.rotation.x = Math.PI / 2;
-    rail.position.set(-boreR * 1.25, headY + 0.55, 0);
+    rail.position.set(isMultiBank ? 0 : -boreR * 1.25, isMultiBank ? plenumY - 0.32 : headY + 0.55, 0);
     intakeGroup.add(tagGroup(rail, 'fuel_rail', 'Einspritzleiste / Fuel-Rail', 'fuel'));
-    addExplode(intakeGroup, -1.65, 0, 0);
+    addExplode(intakeGroup, isMultiBank ? 0 : -1.65, isMultiBank ? 1.65 : 0, 0);
 
     // Supercharger blower housing on top of intake/valley if installed
     if (hw.hasSuper) {
       const sc = new THREE.Mesh(new THREE.BoxGeometry(boreR * 1.6, boreR * 0.9, blockLen * 0.65), mats.turboCold);
-      sc.position.set(0, headY + boreR * 1.95, 0);
+      sc.position.set(0, (isMultiBank ? plenumY + boreR * 0.95 : headY + boreR * 1.95), 0);
       this.root.add(tagGroup(sc, 'supercharger', 'Kompressor / Blower', 'supercharger'));
       addExplode(sc, 0, 2.3, 0);
     }
 
     // Turbocharger + Intercooler if installed
+    const isTwinTurbo = Boolean(hw.isTwinTurbo || hw.turboVisualKind === 'twin' || hw.turboVisual === 'twin');
     if (hw.hasTurbo) {
-      const turbo = createTurboAssembly(Math.max(0.55, boreR * 1.25), hw.turboVisualKind === 'twin', mats);
-      turbo.group.position.set(boreR * 2.85, headY - 0.55, 0);
+      const turbo = createTurboAssembly(Math.max(0.55, boreR * 1.25), isTwinTurbo, mats);
+      turbo.group.position.set(isMultiBank ? exColX + boreR * 0.3 : boreR * 2.85, isMultiBank ? exColY : headY - 0.55, 0);
       this.root.add(turbo.group);
       addExplode(turbo.group, 2.3, 0.2, 0);
       this.anim.turboSpinners = turbo.spinners;
@@ -690,7 +779,8 @@ export class Engine3DView {
     tagGroup(housingGroup, 'rotary_housing', 'Trochoid-Gehäuse & Seitenteile', 'block');
 
     if (hw.hasTurbo) {
-      const turbo = createTurboAssembly(R * 0.55, hw.turboVisualKind === 'twin', mats);
+      const isTwinTurbo = Boolean(hw.isTwinTurbo || hw.turboVisualKind === 'twin' || hw.turboVisual === 'twin');
+      const turbo = createTurboAssembly(R * 0.55, isTwinTurbo, mats);
       turbo.group.position.set(R * 1.65, 0, 0);
       this.root.add(turbo.group);
       addExplode(turbo.group, 1.4, 0, 0);
@@ -745,19 +835,23 @@ export class Engine3DView {
       flameDisc.position.y = crankR + rodLen + pistonH * 0.55;
       piv.add(piston, conrod, flameDisc);
 
+      const fireOffsetDeg =
+        Array.isArray(p.firingOffsetsDeg) && p.firingOffsetsDeg[i] !== undefined
+          ? p.firingOffsetsDeg[i]
+          : (i * 720) / count;
       this.anim.cylinders.push({
         idx: i,
         piston,
         conrod,
         vIn: null,
         vEx: null,
+        flameDisc,
         flameMat,
         crankR,
         rodLen,
-        throwDeg: 0,
         headY: crankR + rodLen + pistonH * 0.65,
         bankAngle,
-        fireOffset: p.firingOffsetsDeg[i] || 0
+        fireOffsetDeg
       });
     }
   }
@@ -799,9 +893,10 @@ export class Engine3DView {
     }
 
     // Animate reciprocating pistons, rods, valves, flames
+    const hideFlames = Boolean(this._isolatedPartId);
     for (const c of a.cylinders) {
       const st = physics.cylinderStates[c.idx];
-      const ang = ((physics.crankAngleDeg + c.throwDeg) * Math.PI) / 180 - (c.bankAngle || 0);
+      const ang = ((physics.crankAngleDeg - c.fireOffsetDeg) * Math.PI) / 180;
       const pinX = Math.sin(ang) * c.crankR;
       const pinY = Math.cos(ang) * c.crankR;
       const pistonY = pinY + Math.sqrt(Math.max(0.01, c.rodLen * c.rodLen - pinX * pinX));
@@ -813,7 +908,11 @@ export class Engine3DView {
       if (st) {
         if (c.vIn) c.vIn.position.y = c.headY - st.intakeLift * 0.24;
         if (c.vEx) c.vEx.position.y = c.headY - st.exhaustLift * 0.24;
-        if (c.flameMat) c.flameMat.opacity = Math.min(0.95, st.flameIntensity * 0.92);
+        const opacity = hideFlames ? 0 : Math.min(0.95, st.flameIntensity * 0.92);
+        if (c.flameMat) c.flameMat.opacity = opacity;
+        if (c.flameDisc) c.flameDisc.visible = !hideFlames && opacity > 0.02;
+      } else if (c.flameDisc && hideFlames) {
+        c.flameDisc.visible = false;
       }
     }
 
@@ -888,7 +987,12 @@ export class Engine3DView {
       throttle: Math.max(0, Math.min(1, physics.effectiveThrottle || 0)),
       spin: this.turboSpinAngle
     });
-    this.model.glow(physics.cylinderStates, physics.headerGlow, this.explode < 0.02);
+    this.model.glow(
+      physics.cylinderStates,
+      physics.headerGlow,
+      this.explode < 0.02 && !this._isolatedPartId,
+      physics.preset && physics.preset.firingOffsetsDeg
+    );
     this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
@@ -897,7 +1001,7 @@ export class Engine3DView {
   setPartVisibility(partId, visible) {
     const show = Boolean(visible);
     this.root.traverse((obj) => {
-      if (obj.userData && obj.userData.partId === partId) {
+      if (obj.isMesh && obj.userData && obj.userData.partId === partId) {
         obj.visible = show;
         if (show) {
           for (let p = obj.parent; p && p !== this.root; p = p.parent) p.visible = true;
@@ -907,6 +1011,7 @@ export class Engine3DView {
   }
 
   isolatePart(partId) {
+    this._isolatedPartId = partId || null;
     this.root.traverse((obj) => {
       if (obj.isMesh && obj.userData && obj.userData.partId) {
         const match = obj.userData.partId === partId;
@@ -916,9 +1021,16 @@ export class Engine3DView {
         }
       }
     });
+    if (this.anim && this.anim.cylinders) {
+      for (const c of this.anim.cylinders) if (c.flameDisc) c.flameDisc.visible = false;
+    }
+    if (this.model && this.model.flames) {
+      for (const f of this.model.flames) f.mesh.visible = false;
+    }
   }
 
   showAllParts() {
+    this._isolatedPartId = null;
     if (this.model) this.model.showAll();
     this.root.traverse((obj) => {
       obj.visible = true;
@@ -933,6 +1045,7 @@ export class Engine3DView {
     }
     if (this.model) this.model.dispose();
     disposeObjectTree(this.root);
+    this._disposeMats();
     if (this.grid) {
       if (this.grid.geometry) this.grid.geometry.dispose();
       if (this.grid.material) {

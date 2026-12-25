@@ -62,6 +62,11 @@ export class Track {
       p.x -= x * f;
       p.z -= z * f;
     });
+    for (let i = fixed; i < points.length; i++) {
+      const prev = points[i - 1];
+      const next = points[(i + 1) % points.length];
+      points[i].heading = Math.atan2(next.z - prev.z, -(next.x - prev.x));
+    }
     this.points = points;
     let s = 0;
     points.forEach((p, i) => {

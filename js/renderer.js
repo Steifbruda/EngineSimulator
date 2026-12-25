@@ -8,12 +8,14 @@
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(100, Math.round(rect.width));
     const h = Math.max(100, Math.round(rect.height));
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
     }
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(pw / w, 0, 0, ph / h, 0, 0);
     return { ctx, w, h };
   }
 
@@ -58,6 +60,9 @@
       this.oilParticles = [];
       this.hoveredZone = null;
       this.rockAngle = 0;
+      this._wankelContDeg = 0;
+      this._wankelPrevCrankDeg = null;
+      this._wankelPresetId = null;
     }
 
     _addHitZone(group, label, x, y, w, h) {
@@ -262,6 +267,7 @@
       ctx.save();
 
       // 1. Oil Pan (4-Stroke / Rotary) OR Crankcase Scavenging Chamber + Reed Valve (2-Stroke)
+      let reedHitRect = null;
       if (physics.preset.isTwoStroke && blockBottomY < h - 32) {
         const scW = Math.min(180, Math.max(66, exX - inX));
         const scX = crankX - scW / 2;
@@ -291,7 +297,7 @@
         ctx.moveTo(scX - 2, scY + 18);
         ctx.lineTo(scX + 10, scY + 18 + reedOpen * 7);
         ctx.stroke();
-        this._addHitZone('intake', '2T Membranblock', scX - 10, scY + 4, 24, 22);
+        reedHitRect = { x: scX - 10, y: scY + 4, w: 24, h: 22 };
       } else if (physics.preset.type !== 'radial' && blockBottomY < h - 32) {
         const panW = Math.min(200, Math.max(76, exX - inX - 6));
         const panX = crankX - panW / 2;
@@ -367,9 +373,9 @@
       }
 
       const vtKind = hw.valvetrainKind || 'dohc';
+      const camY = Math.max(36, headY - 12);
       if (!physics.preset.isTwoStroke && physics.preset.type !== 'rotary') {
         const beltX = Math.max(24, inX - 8);
-        const camY = Math.max(36, headY - 12);
 
         if (vtKind === 'ohv') {
           // OHV Pushrod engine: low cam gear driven off crank + oscillating angled pushrod
@@ -438,7 +444,30 @@
           }
           this._drawGearWheel(ctx, beltX, crankY, 7.5, crankRad, '#94a3b8');
         }
-        this._addHitZone('internals', 'Kopf, Nocken & Kurbeltrieb', inX - 18, camY - 16, exX - inX + 36, crankY - camY + 38);
+      }
+
+      // Internals hitzone for ALL architectures (4-stroke, 2-stroke, and Wankel)
+      const internalsLabel =
+        physics.preset.type === 'rotary'
+          ? 'Gehäuse, Porting & Apex-Seals'
+          : physics.preset.isTwoStroke
+          ? 'Zylinder, Porting & Kurbeltrieb'
+          : 'Kopf, Nocken & Kurbeltrieb';
+      const internalsTop = physics.preset.type === 'rotary' ? Math.max(24, headY - 26) : camY - 16;
+      const internalsBot =
+        physics.preset.type === 'rotary'
+          ? Math.max(crankY + 22, blockBottomY - 6)
+          : crankY + 22;
+      this._addHitZone(
+        'internals',
+        internalsLabel,
+        inX - 18,
+        internalsTop,
+        Math.max(40, exX - inX + 36),
+        Math.max(40, internalsBot - internalsTop)
+      );
+      if (reedHitRect) {
+        this._addHitZone('intake', '2T Membranblock', reedHitRect.x, reedHitRect.y, reedHitRect.w, reedHitRect.h);
       }
 
       // 3. Ignition Coils (Gasoline) OR High-Pressure Stainless Common-Rail Bar (Diesel) on top of head
@@ -717,9 +746,9 @@
       this._addHitZone('intake', 'Ansaugung & Luftfilter', Math.max(4, plenumX - 38), pipeY - 22, 68, 44);
 
       // 6. Supercharger (Kompressor) with architecture-accurate housing, rotors/scoop & belt
+      const scX = Math.max(26, plenumX + 8);
+      const scY = Math.max(46, pipeY - 36);
       if (hw.hasSuper) {
-        const scX = Math.max(26, plenumX + 8);
-        const scY = Math.max(46, pipeY - 36);
         const sKind = hw.superKind || 'roots';
 
         // Ribbed drive belt from crank pulley to supercharger pulley
@@ -852,14 +881,21 @@
       // Turbocharger(s) bolted right onto exhaust collector!
       let downpipeStartX = colX;
       let downpipeStartY = colY;
+      let turboOutletX = colX + 4;
+      let turboOutletY = colY + 6;
 
       if (hw.hasTurbo) {
-        this.turboSpinAngle += (0.1 + physics.turboSpool * 0.95) * ts;
+        if (physics.rpm > 10 || physics.turboSpool > 0.005) {
+          this.turboSpinAngle += (Math.min(0.08, physics.rpm / 12000) + physics.turboSpool * 0.95) * ts;
+        }
         const isBig = hw.turboId === 'big_turbo' || hw.turboId === 'single_gtx35';
-        const isTwin = hw.turboVisual === 'twin';
+        const tcOpt = hw.turboId && EngineSim.findPartOption ? EngineSim.findPartOption('turboCharger', hw.turboId) : null;
+        const isTwin = Boolean(hw.isTwinTurbo || hw.turboVisual === 'twin' || (tcOpt && tcOpt.visualKind === 'twin'));
         const turboR = isBig ? 21 : 16;
         const tX = colX + 4;
         const tY = colY - 4;
+        turboOutletX = tX;
+        turboOutletY = tY + turboR * 0.6;
 
         // Draw primary (and second snail if Twin-Turbo) with volute, V-band, and 8 billet blades
         const snails = isTwin ? [{ x: tX, y: tY - 12, r: 13 }, { x: tX + 6, y: tY + 14, r: 13 }] : [{ x: tX, y: tY, r: turboR }];
@@ -955,34 +991,56 @@
             ctx.fill();
           }
         }
+      }
 
-        // Charge pipe + Intercooler (Ladeluftkühler) routing under engine to throttle body
+      // Charge pipe + Intercooler (Ladeluftkühler) + WMI routing for BOTH Turbo & Supercharger
+      if (hw.hasTurbo || hw.hasSuper) {
         const icActive = parts.intercooler !== 'none';
         const icY = Math.min(h - 30, Math.max(crankY + 26, blockBottomY + 6));
-        const icX1 = plenumX - 8;
-        const icX2 = tX;
+        const icX1 = Math.max(10, plenumX - 8);
+        const icX2 = hw.hasTurbo
+          ? turboOutletX
+          : Math.min(w - 28, Math.max(icX1 + 84, exX - 4));
+        const icW = Math.min(130, Math.max(54, (icX2 - icX1) * 0.55));
+        const icCenterX = (icX1 + icX2) * 0.5;
+        const icLeft = icCenterX - icW / 2;
+        const icRight = icCenterX + icW / 2;
 
-        // Warm charge pipe from turbo down to LLK
+        // Warm charge pipe from turbo or supercharger outlet to LLK
         ctx.strokeStyle = physics.boostBar > 0.25 ? '#fb923c' : '#64748b';
         ctx.lineWidth = 4.5;
         ctx.beginPath();
-        ctx.moveTo(tX, tY + turboR * 0.6);
-        ctx.lineTo(icX2, icY);
-        ctx.lineTo(icX1, icY);
+        if (hw.hasTurbo) {
+          ctx.moveTo(turboOutletX, turboOutletY);
+          ctx.lineTo(icX2, icY);
+          ctx.lineTo(icActive ? icRight : icX1, icY);
+        } else {
+          // Route from supercharger outlet down along intake side (clear of cylinders) into LLK right end-tank
+          const warmPipeX = Math.max(icX1 + 10, Math.min(inX - 12, scX + 14));
+          ctx.moveTo(scX + 12, scY + 10);
+          ctx.lineTo(warmPipeX, scY + 10);
+          if (icActive) {
+            ctx.lineTo(warmPipeX, icY - 10);
+            ctx.lineTo(icRight + 8, icY - 10);
+            ctx.lineTo(icRight + 8, icY);
+            ctx.lineTo(icRight, icY);
+          } else {
+            ctx.lineTo(warmPipeX, icY);
+            ctx.lineTo(icX1, icY);
+          }
+        }
         ctx.stroke();
 
-        // Cool return pipe from LLK up to Throttle Body
+        // Cool return pipe from LLK up to Throttle Body / Plenum
         ctx.strokeStyle = physics.boostBar > 0.25 ? '#38bdf8' : '#64748b';
         ctx.beginPath();
-        ctx.moveTo(icX1, icY);
+        ctx.moveTo(icActive ? icLeft : icX1, icY);
+        ctx.lineTo(icX1, icY);
         ctx.lineTo(icX1, pipeY + 4);
         ctx.lineTo(plenumX, pipeY);
         ctx.stroke();
 
         if (icActive) {
-          const icW = Math.min(130, Math.max(54, (icX2 - icX1) * 0.55));
-          const icCenterX = (icX1 + icX2) * 0.5;
-          const icLeft = icCenterX - icW / 2;
           ctx.fillStyle = parts.intercooler === 'water_air' ? '#0c4a6e' : '#1e293b';
           ctx.strokeStyle = parts.intercooler === 'fmic_race' ? '#38bdf8' : '#64748b';
           ctx.lineWidth = 1.6;
@@ -1022,9 +1080,11 @@
             ctx.closePath();
             ctx.fill();
           }
+        } else {
+          this._addHitZone('intercooling', 'Ladeluftkühlung & WMI', icLeft - 8, icY - 8, icW + 16, 16);
         }
 
-        // BOV puff ring on cool pipe
+        // BOV / bypass puff ring on cool pipe
         if (physics.bovPulse > 0.1) {
           ctx.strokeStyle = `rgba(125, 211, 252, ${physics.bovPulse * 0.9})`;
           ctx.lineWidth = 2;
@@ -1048,8 +1108,10 @@
       ctx.lineTo(exhEndX, exhEndY);
       ctx.stroke();
 
-      // Catalytic Converter honeycomb cutaway (4-stroke only, unless catless — fixes #140)
-      if (!isTwoStroke && parts.downpipe !== 'dp_catless') {
+      // Catalytic Converter honeycomb cutaway (only when engine supports downpipe/cat, unless catless)
+      const hasDownpipeSlot = !EngineSim.isSlotCompatible || EngineSim.isSlotCompatible('downpipe', physics.preset, parts);
+      const hasMufflerSlot = !EngineSim.isSlotCompatible || EngineSim.isSlotCompatible('muffler', physics.preset, parts);
+      if (!isTwoStroke && hasDownpipeSlot && parts.downpipe !== 'dp_catless') {
         const catW = parts.downpipe === 'dp_stock' ? 14 : 10;
         const catX = downpipeStartX + 3;
         const catY = (downpipeStartY + exhMidY) * 0.5 - 8;
@@ -1137,7 +1199,7 @@
           ctx.stroke();
           ctx.setLineDash([]);
         }
-      } else if (parts.muffler === 'muf_titanium' || parts.muffler === 'muf_hoodstack') {
+      } else if (hasMufflerSlot && (parts.muffler === 'muf_titanium' || parts.muffler === 'muf_hoodstack')) {
         // Pie-cut TIG titanium straight pipe with rainbow heat-tint tip
         const tiGrad = ctx.createLinearGradient(exhEndX - 18, exhEndY, exhEndX + 4, exhEndY);
         tiGrad.addColorStop(0, '#94a3b8');
@@ -1158,7 +1220,62 @@
           ctx.lineTo(wx + 1.5, exhEndY + 4);
           ctx.stroke();
         }
-      } else {
+      } else if (hasMufflerSlot && parts.muffler === 'muf_tdi_owl') {
+        // Open 3" straight-pipe "TDI Eule" with slash-cut soot-rimmed tip
+        const owlGrad = ctx.createLinearGradient(exhEndX - 20, exhEndY, exhEndX + 4, exhEndY);
+        owlGrad.addColorStop(0, '#64748b');
+        owlGrad.addColorStop(0.75, '#94a3b8');
+        owlGrad.addColorStop(1, '#334155');
+        ctx.strokeStyle = owlGrad;
+        ctx.lineWidth = 7.5;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(exhEndX - 20, exhEndY);
+        ctx.lineTo(exhEndX + 4, exhEndY);
+        ctx.stroke();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(exhEndX + 2, exhEndY - 4);
+        ctx.lineTo(exhEndX + 5, exhEndY + 4);
+        ctx.stroke();
+      } else if (hasMufflerSlot && parts.muffler === 'muf_dual_stacks') {
+        // Dual 5" Chrome Big-Rig Diesel Stacks
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'butt';
+        for (const dy of [-4.5, 4.5]) {
+          ctx.beginPath();
+          ctx.moveTo(exhEndX - 18, exhEndY + dy * 0.6);
+          ctx.lineTo(exhEndX + 4, exhEndY + dy);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(exhEndX - 14, exhEndY - 6);
+        ctx.lineTo(exhEndX - 14, exhEndY + 6);
+        ctx.stroke();
+      } else if (hasMufflerSlot && parts.muffler === 'muf_sidepipes') {
+        // Straight Side-Pipe with perforated heat shield
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(exhEndX - 22, exhEndY);
+        ctx.lineTo(exhEndX + 4, exhEndY);
+        ctx.stroke();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([2, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(exhEndX - 20, exhEndY - 4.5);
+        ctx.lineTo(exhEndX - 2, exhEndY - 4.5);
+        ctx.moveTo(exhEndX - 20, exhEndY + 4.5);
+        ctx.lineTo(exhEndX - 2, exhEndY + 4.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (hasMufflerSlot) {
         const mufH = parts.muffler === 'muf_stock' ? 18 : 14;
         const topMuf = mufY - mufH / 2 + 5;
         ctx.fillStyle = parts.muffler === 'muf_stock' ? '#1e293b' : '#334155';
@@ -1189,7 +1306,11 @@
           ctx.stroke();
         }
       }
-      this._addHitZone('exhaust', 'Abgasanlage & Krümmer', exX, hdrY - 14, exhEndX - exX + 10, exhEndY - hdrY + 28);
+      const exhHitLeft = Math.min(exX, colX, downpipeStartX, exhEndX);
+      const exhHitRight = Math.max(exX, colX, downpipeStartX, exhEndX) + 10;
+      const exhHitTop = Math.min(hdrY - 14, exhEndY - 14);
+      const exhHitBot = Math.max(hdrY + 14, exhEndY + 14);
+      this._addHitZone('exhaust', 'Abgasanlage & Krümmer', exhHitLeft, exhHitTop, exhHitRight - exhHitLeft, exhHitBot - exhHitTop);
 
       // Exhaust puffs, Diesel Rolling Coal soot clouds, & Two-Stroke blue oil smoke
       const smoke = physics.smokeLevel || 0;
@@ -1790,6 +1911,11 @@
       const crankR = Math.max(7, Math.min(42, baseCrankR * strokeScale));
       const rodLen = Math.max(crankR * 1.4, baseCrankR * 2.7);
       const cylW = Math.max(14, Math.min(92, w * 0.16 * boreScale));
+      const pistonH = crankR * 1.05;
+      const wallTop = -(rodLen + crankR) - pistonH * 0.45 - 24;
+      const wallBottom = Math.min(-2, -(rodLen - crankR) + pistonH * 0.55 + Math.min(6, crankR * 0.25));
+      const wallH = wallBottom - wallTop;
+      const headReach = -wallTop;
 
       // Draw representative front V-pair (Left Bank cyl 0, Right Bank cyl half)
       const halfCount = Math.floor(p.cylinders / 2);
@@ -1798,10 +1924,16 @@
         { idx: halfCount, angle: halfBankRad }
       ];
 
-      // Crankshaft web
-      const leadRad = ((physics.crankAngleDeg - p.firingOffsetsDeg[0]) * Math.PI) / 180;
-      const pinX = crankX + Math.sin(leadRad) * crankR;
-      const pinY = crankY - Math.cos(leadRad) * crankR;
+      // World crankpin angles aligned with each bank's rotated conrod big-end
+      const leadRad = ((physics.crankAngleDeg - (p.firingOffsetsDeg[0] || 0)) * Math.PI) / 180;
+      const leadPinRad = leadRad - halfBankRad;
+      const pinX = crankX + Math.sin(leadPinRad) * crankR;
+      const pinY = crankY - Math.cos(leadPinRad) * crankR;
+
+      const bank1Rad = ((physics.crankAngleDeg - (p.firingOffsetsDeg[halfCount] || 0)) * Math.PI) / 180;
+      const bank1PinRad = bank1Rad + halfBankRad;
+      const pinAngleDiff = (((bank1PinRad - leadPinRad) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+      const hasSeparateBank1Pin = Math.abs(pinAngleDiff) > 0.05;
 
       ctx.save();
       // Sculpted V-block crankcase skirt + central valley casting
@@ -1819,18 +1951,19 @@
       ctx.fill();
       ctx.stroke();
 
-      // Timing chains from crankshaft up toward both cylinder heads
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([3, 3]);
-      for (const bAng of [-halfBankRad, halfBankRad]) {
-        const chReach = crankR + rodLen + 48;
-        ctx.beginPath();
-        ctx.moveTo(crankX, crankY);
-        ctx.lineTo(crankX + Math.sin(bAng) * chReach, crankY - Math.cos(bAng) * chReach);
-        ctx.stroke();
+      // Timing chains from crankshaft up toward both cylinder heads (4-stroke only)
+      if (!p.isTwoStroke) {
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 3]);
+        for (const bAng of [-halfBankRad, halfBankRad]) {
+          ctx.beginPath();
+          ctx.moveTo(crankX, crankY);
+          ctx.lineTo(crankX + Math.sin(bAng) * headReach, crankY - Math.cos(bAng) * headReach);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
       }
-      ctx.setLineDash([]);
 
       // Central V-valley intake plenum manifold box
       ctx.fillStyle = '#1e293b';
@@ -1849,10 +1982,6 @@
         ctx.save();
         ctx.translate(crankX, crankY);
         ctx.rotate(bank.angle);
-
-        const wallTop = -(crankR + rodLen + 48);
-        const wallBottom = -(crankR + rodLen - 54);
-        const wallH = wallBottom - wallTop;
 
         // Cylinder cavity + subtle honing crosshatch
         ctx.fillStyle = '#0b1120';
@@ -1874,11 +2003,10 @@
         ctx.restore();
 
         // Local piston position along rotated bank axis
-        const cylAngle = (physics.crankAngleDeg - p.firingOffsetsDeg[bank.idx]) * (Math.PI / 180);
+        const cylAngle = (physics.crankAngleDeg - (p.firingOffsetsDeg[bank.idx] || 0)) * (Math.PI / 180);
         const localPinX = Math.sin(cylAngle) * crankR;
         const localPinY = -Math.cos(cylAngle) * crankR;
         const pistonDist = -(crankR * Math.cos(cylAngle) + Math.sqrt(Math.max(1, rodLen * rodLen - localPinX * localPinX)));
-        const pistonH = crankR * 1.05;
         const crownY = pistonDist - pistonH * 0.45;
         const vChamberH = Math.max(4, crownY - wallTop);
 
@@ -1917,6 +2045,13 @@
         ctx.fillRect(-cylW / 2 - 2, wallTop - 4, 4, 4);
         ctx.fillRect(cylW / 2 - 2, wallTop - 4, 4, 4);
 
+        if (p.isTwoStroke) {
+          const portY = Math.max(wallTop + 14, wallBottom - pistonH * 0.75);
+          ctx.fillStyle = st.intakeLift > 0.1 ? 'rgba(56, 189, 248, 0.85)' : '#1e293b';
+          ctx.fillRect(-cylW / 2 - 6, portY, 8, 12);
+          ctx.fillStyle = st.exhaustLift > 0.1 ? 'rgba(251, 146, 60, 0.85)' : '#1e293b';
+          ctx.fillRect(cylW / 2 - 2, portY - 8, 8, 14);
+        }
         this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, physics.preset.fuelType === 'diesel', Boolean(p.isTwoStroke), physics);
         this._drawPistonAndRod(ctx, 0, 0, 0, crankR, cylAngle, localPinX, localPinY, 0, pistonDist, cylW, pistonH, false, physics);
 
@@ -1929,12 +2064,30 @@
         ctx.fill();
       }
 
-      // Main crank counterweight & pin
+      // Secondary crank web & pin for Bank 1 when split-pin / cross-plane offsets differ
+      if (hasSeparateBank1Pin) {
+        const pin1X = crankX + Math.sin(bank1PinRad) * crankR;
+        const pin1Y = crankY - Math.cos(bank1PinRad) * crankR;
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(crankX - Math.sin(bank1PinRad) * crankR * 0.58, crankY + Math.cos(bank1PinRad) * crankR * 0.58);
+        ctx.lineTo(pin1X, pin1Y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(pin1X, pin1Y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Main crank counterweight & pin (aligned with Bank 0)
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 12;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(crankX - Math.sin(leadRad) * crankR * 0.65, crankY + Math.cos(leadRad) * crankR * 0.65);
+      ctx.moveTo(crankX - Math.sin(leadPinRad) * crankR * 0.65, crankY + Math.cos(leadPinRad) * crankR * 0.65);
       ctx.lineTo(pinX, pinY);
       ctx.stroke();
 
@@ -1945,7 +2098,6 @@
       ctx.fill();
 
       ctx.restore();
-      const headReach = crankR + rodLen + 48;
       return {
         inX: crankX - Math.sin(halfBankRad) * headReach - cylW * 0.4,
         inY: crankY - Math.cos(halfBankRad) * headReach,
@@ -1963,9 +2115,13 @@
       const p = physics.preset;
       const crankX = w * 0.5;
       const crankY = h * 0.52;
-      const crankR = Math.max(8, Math.min(34, h * 0.1));
+      const crankR = Math.max(8, Math.min(34, h * 0.1, (w - 210) / 7));
       const rodLen = crankR * 2.5;
       const cylW = Math.max(14, Math.min(68, h * 0.22));
+      const pistonH = crankR * 1.05;
+      const wallTop = -(rodLen + crankR) - pistonH * 0.45 - 24;
+      const wallBottom = Math.min(-2, -(rodLen - crankR) + pistonH * 0.55 + Math.min(6, crankR * 0.25));
+      const reach = -wallTop;
 
       ctx.save();
       // Split bolted Boxer crankcase halves (classic center seam)
@@ -1986,16 +2142,18 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Horizontal timing belt runs out to both left & right cylinder heads
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 3;
-      const headDist = crankR + rodLen + 40;
-      ctx.beginPath();
-      ctx.moveTo(crankX, crankY - 6);
-      ctx.lineTo(crankX - headDist, crankY - 6);
-      ctx.moveTo(crankX, crankY + 6);
-      ctx.lineTo(crankX + headDist, crankY + 6);
-      ctx.stroke();
+      // Horizontal timing belt runs out to both left & right cylinder heads (4-stroke only)
+      if (!p.isTwoStroke) {
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 3;
+        const headDist = reach - 6;
+        ctx.beginPath();
+        ctx.moveTo(crankX, crankY - 6);
+        ctx.lineTo(crankX - headDist, crankY - 6);
+        ctx.moveTo(crankX, crankY + 6);
+        ctx.lineTo(crankX + headDist, crankY + 6);
+        ctx.stroke();
+      }
 
       const banks = [
         { idx: 0, dir: -1, yOff: -16 },
@@ -2004,22 +2162,19 @@
 
       for (const b of banks) {
         const st = physics.cylinderStates[b.idx];
-        const angle = ((physics.crankAngleDeg - p.firingOffsetsDeg[b.idx]) * Math.PI) / 180;
+        const angle = ((physics.crankAngleDeg - (p.firingOffsetsDeg[b.idx] || 0)) * Math.PI) / 180;
         const rot = b.dir < 0 ? -Math.PI / 2 : Math.PI / 2;
 
         ctx.save();
         ctx.translate(crankX, crankY + b.yOff * 0.4);
         ctx.rotate(rot);
 
-        const wallTop = -(crankR + rodLen + 46);
-        const wallBottom = -(crankR + rodLen - 50);
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(-cylW / 2, wallTop, cylW, wallBottom - wallTop);
 
         const pinX = Math.sin(angle) * crankR;
         const pinY = -Math.cos(angle) * crankR;
         const pistonY = -(crankR * Math.cos(angle) + Math.sqrt(Math.max(1, rodLen * rodLen - pinX * pinX)));
-        const pistonH = crankR * 1.05;
         const crownY = pistonY - pistonH * 0.45;
 
         ctx.fillStyle = strokeColor(st.stroke, st.flameIntensity, st.pressureBar);
@@ -2030,6 +2185,13 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(-cylW / 2, wallTop, cylW, wallBottom - wallTop);
 
+        if (p.isTwoStroke) {
+          const portY = Math.max(wallTop + 14, wallBottom - pistonH * 0.75);
+          ctx.fillStyle = st.intakeLift > 0.1 ? 'rgba(56, 189, 248, 0.85)' : '#1e293b';
+          ctx.fillRect(-cylW / 2 - 6, portY, 8, 12);
+          ctx.fillStyle = st.exhaustLift > 0.1 ? 'rgba(251, 146, 60, 0.85)' : '#1e293b';
+          ctx.fillRect(cylW / 2 - 2, portY - 8, 8, 14);
+        }
         this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, physics.preset.fuelType === 'diesel', Boolean(p.isTwoStroke), physics);
         this._drawPistonAndRod(ctx, 0, 0, 0, crankR, angle, pinX, pinY, 0, pistonY, cylW, pistonH, false, physics);
         ctx.restore();
@@ -2041,7 +2203,6 @@
       ctx.fill();
 
       ctx.restore();
-      const reach = crankR + rodLen + 46;
       return {
         inX: crankX - reach,
         inY: crankY - cylW * 0.4,
@@ -2062,6 +2223,12 @@
       const crankR = Math.max(8, Math.min(25, Math.min(w, h) * 0.065));
       const rodLen = crankR * 2.65;
       const cylW = Math.max(14, Math.min(44, Math.min(w, h) * 0.12));
+      const pistonH = crankR * 0.95;
+      const radialPadTop = Math.max(14, Math.min(22, crankR * 0.85));
+      const radialPadBot = Math.min(4, crankR * 0.12);
+      const wallTop = -(rodLen + crankR) - pistonH * 0.45 - radialPadTop;
+      const wallBottom = Math.min(-crankR, -(rodLen - crankR) + pistonH * 0.55 + radialPadBot);
+      const reach = -wallTop;
       const count = p.cylinders;
 
       const crankRad = (physics.crankAngleDeg * Math.PI) / 180;
@@ -2125,12 +2292,9 @@
         ctx.translate(cx, cy);
         ctx.rotate(bankAngle);
 
-        const wallTop = -(crankR + rodLen + 36);
-        const wallBottom = -(crankR + rodLen - 34);
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(-cylW / 2, wallTop, cylW, wallBottom - wallTop);
 
-        const pistonH = crankR * 0.95;
         const crownY = pistonDist - pistonH * 0.45;
         ctx.fillStyle = strokeColor(st.stroke, st.flameIntensity, st.pressureBar);
         ctx.fillRect(-cylW / 2 + 2, wallTop + 2, cylW - 4, Math.max(4, crownY - wallTop));
@@ -2149,6 +2313,14 @@
           ctx.moveTo(cylW / 2, fy);
           ctx.lineTo(cylW / 2 + 5, fy);
           ctx.stroke();
+        }
+        if (p.isTwoStroke) {
+          const portH = Math.max(6, Math.min(11, pistonH * 0.48));
+          const portY = Math.max(wallTop + 10, wallBottom - pistonH * 0.75);
+          ctx.fillStyle = st.intakeLift > 0.1 ? 'rgba(56, 189, 248, 0.85)' : '#1e293b';
+          ctx.fillRect(-cylW / 2 - 5, portY, 6, portH);
+          ctx.fillStyle = st.exhaustLift > 0.1 ? 'rgba(251, 146, 60, 0.85)' : '#1e293b';
+          ctx.fillRect(cylW / 2 - 1, portY - portH * 0.5, 6, portH + 2);
         }
         this._drawValvesAndPlug(ctx, 0, wallTop, cylW, st, physics.preset.fuelType === 'diesel', Boolean(p.isTwoStroke), physics);
         this._drawPistonAndRod(ctx, 0, 0, 0, crankR, relAngle, localPinX, localPinY, 0, pistonDist, cylW, pistonH, false, physics);
@@ -2169,7 +2341,6 @@
       ctx.fill();
 
       ctx.restore();
-      const reach = crankR + rodLen + 36;
       return {
         inX: cx - reach * 0.75,
         inY: cy - reach * 0.55,
@@ -2189,14 +2360,29 @@
       const R = Math.min(w, h) * 0.31;
       const e = R * 0.145; // Eccentricity
 
+      // Continuous unwrapped eccentric shaft angle (mod 1080° = 1 full rotor turn) so chamber dots never jump 120°
+      const presetId = physics.preset ? physics.preset.id : null;
+      const rawCrankDeg = ((physics.crankAngleDeg % 360) + 360) % 360;
+      if (this._wankelPresetId !== presetId || this._wankelPrevCrankDeg === null) {
+        this._wankelPresetId = presetId;
+        this._wankelPrevCrankDeg = rawCrankDeg;
+        this._wankelContDeg = rawCrankDeg;
+      } else {
+        let delta = rawCrankDeg - this._wankelPrevCrankDeg;
+        if (delta < -180) delta += 360;
+        else if (delta > 180) delta -= 360;
+        this._wankelContDeg = (((this._wankelContDeg + delta) % 1080) + 1080) % 1080;
+        this._wankelPrevCrankDeg = rawCrankDeg;
+      }
+
       ctx.save();
-      // Outer machined aluminum epitrochoid water-cooling jacket housing
+      // Outer machined aluminum epitrochoid water-cooling jacket housing (waists at left/right: R - e)
       ctx.beginPath();
       const steps = 120;
       for (let i = 0; i <= steps; i++) {
         const t = (i / steps) * Math.PI * 2;
-        const x = cx + (R + 10) * Math.cos(t) + e * Math.cos(3 * t);
-        const y = cy + (R + 10) * Math.sin(t) + e * Math.sin(3 * t);
+        const x = cx + (R + 10) * Math.cos(t) - e * Math.cos(3 * t);
+        const y = cy + (R + 10) * Math.sin(t) - e * Math.sin(3 * t);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -2207,13 +2393,13 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Inner epitrochoid rotor chamber
+      // Inner epitrochoid rotor chamber (waists at left/right: cx ± (R - e), lobes top/bottom: cy ± (R + e))
       const traceChamber = () => {
         ctx.beginPath();
         for (let i = 0; i <= steps; i++) {
           const t = (i / steps) * Math.PI * 2;
-          const x = cx + R * Math.cos(t) + e * Math.cos(3 * t);
-          const y = cy + R * Math.sin(t) + e * Math.sin(3 * t);
+          const x = cx + R * Math.cos(t) - e * Math.cos(3 * t);
+          const y = cy + R * Math.sin(t) - e * Math.sin(3 * t);
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
@@ -2226,42 +2412,46 @@
       ctx.strokeStyle = '#64748b';
       ctx.stroke();
 
-      // Glowing Intake (left) & Exhaust (right-lower) ports scaled to selected rotaryPorting!
+      // Glowing Intake (upper-left waist) & Exhaust (lower-left waist) ports scaled to selected rotaryPorting
       const rPortId = physics.hw ? physics.hw.rotaryPortId : 'rport_stock';
       const portSize = rPortId === 'rport_peripheral' ? 14 : rPortId === 'rport_full_bridge' ? 11 : rPortId === 'rport_half_bridge' ? 9 : 6;
+      const leftWaistX = cx - R + e;
+      const rightWaistX = cx + R - e;
       ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
       ctx.beginPath();
-      ctx.roundRect(cx - R - e - 4, cy - portSize * 0.5 - 12, 10, portSize, 3);
+      ctx.roundRect(leftWaistX - 8, cy - portSize * 0.5 - 14, 10, portSize, 3);
       ctx.fill();
       ctx.fillStyle = 'rgba(251, 146, 60, 0.78)';
       ctx.beginPath();
-      ctx.roundRect(cx - R - e - 4, cy + 12, 10, portSize, 3);
+      ctx.roundRect(leftWaistX - 8, cy + 14 - portSize * 0.5, 10, portSize, 3);
       ctx.fill();
 
-      // Combustion chamber glow on right side (spark plug side)
+      // Combustion chamber glow at right waist (spark plug side)
       const st0 = physics.cylinderStates[0];
       if (st0 && st0.flameIntensity > 0.04) {
         traceChamber();
-        const grad = ctx.createRadialGradient(cx + R * 0.72, cy, 4, cx + R * 0.72, cy, R * 0.55);
+        const grad = ctx.createRadialGradient(rightWaistX - R * 0.14, cy, 4, rightWaistX - R * 0.14, cy, R * 0.52);
         grad.addColorStop(0, `rgba(255, 190, 50, ${st0.flameIntensity * 0.9})`);
         grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
         ctx.fillStyle = grad;
         ctx.fill();
       }
 
-      // Eccentric shaft angle & rotor rotation (1/3 shaft speed)
-      const shaftRad = (physics.crankAngleDeg * Math.PI) / 180;
-      const rotorCx = cx + e * Math.cos(shaftRad);
-      const rotorCy = cy + e * Math.sin(shaftRad);
-      const rotorAngle = shaftRad / 3;
+      // Eccentric shaft & rotor rotation (1/3 shaft speed):
+      // At contShaftRad = 0 (ignition TDC), rotor center shifts +e toward right waist and flat flank faces right waist,
+      // while all 3 vertices at radius R satisfy v_k = (cx + R cos a_k - e cos 3a_k, cy + R sin a_k - e sin 3a_k) exactly!
+      const contShaftRad = (this._wankelContDeg * Math.PI) / 180;
+      const rotorCx = cx + e * Math.cos(contShaftRad);
+      const rotorCy = cy + e * Math.sin(contShaftRad);
+      const rotorAngle = contShaftRad / 3 + Math.PI / 3;
 
-      // Reuleaux triangular rotor vertices
+      // Reuleaux triangular rotor vertices touching the epitrochoid cleanly at radius R
       const verts = [];
       for (let k = 0; k < 3; k++) {
         const a = rotorAngle + (k * 2 * Math.PI) / 3;
         verts.push({
-          x: rotorCx + R * 0.86 * Math.cos(a),
-          y: rotorCy + R * 0.86 * Math.sin(a)
+          x: rotorCx + R * Math.cos(a),
+          y: rotorCy + R * Math.sin(a)
         });
       }
 
@@ -2283,15 +2473,15 @@
       ctx.strokeStyle = '#cbd5e1';
       ctx.stroke();
 
-      // Apex seals
+      // Apex seals riding along the epitrochoid inner wall
       ctx.fillStyle = '#f59e0b';
       for (const v of verts) {
         ctx.beginPath();
-        ctx.arc(v.x, v.y, 4, 0, Math.PI * 2);
+        ctx.arc(v.x, v.y, 3.8, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Stationary center gear with machined teeth & eccentric shaft
+      // Rotor internal gear with machined teeth & eccentric shaft
       ctx.save();
       const gearR = R * 0.22;
       ctx.fillStyle = '#1e293b';
@@ -2300,7 +2490,7 @@
       ctx.beginPath();
       const teeth = 16;
       for (let t = 0; t <= teeth * 2; t++) {
-        const a = (t / (teeth * 2)) * Math.PI * 2;
+        const a = rotorAngle + (t / (teeth * 2)) * Math.PI * 2;
         const tr = t % 2 === 0 ? gearR + 2.5 : gearR - 1.5;
         const gx = rotorCx + Math.cos(a) * tr;
         const gy = rotorCy + Math.sin(a) * tr;
@@ -2317,15 +2507,15 @@
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(shaftRad) * 9, cy + Math.sin(shaftRad) * 9);
+      ctx.lineTo(cx + Math.cos(contShaftRad) * 9, cy + Math.sin(contShaftRad) * 9);
       ctx.stroke();
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.arc(cx, cy, 6, 0, Math.PI * 2);
       ctx.fill();
 
-      // Live rotating chamber status indicators around housing (Intake / Compression / Power / Exhaust)
-      const faceColors = ['rgba(56,189,248,0.45)', 'rgba(234,179,8,0.42)', 'rgba(249,115,22,0.52)'];
+      // Live continuously rotating chamber status indicators around housing
+      const faceColors = ['rgba(56,189,248,0.52)', 'rgba(234,179,8,0.48)', 'rgba(249,115,22,0.58)'];
       for (let k = 0; k < 3; k++) {
         const a = rotorAngle + ((k + 0.5) * 2 * Math.PI) / 3;
         const fx = rotorCx + R * 0.62 * Math.cos(a);
@@ -2336,21 +2526,21 @@
         ctx.fill();
       }
 
-      // Leading/Trailing spark plugs
-      ctx.fillStyle = st0.combustionFlash > 0.1 ? '#fde047' : '#94a3b8';
-      ctx.fillRect(cx + R + e - 2, cy - 18, 12, 5);
-      ctx.fillRect(cx + R + e - 2, cy + 13, 12, 5);
+      // Leading/Trailing spark plugs mounted at the right waist
+      ctx.fillStyle = st0 && st0.combustionFlash > 0.1 ? '#fde047' : '#94a3b8';
+      ctx.fillRect(rightWaistX - 2, cy - 16, 12, 5);
+      ctx.fillRect(rightWaistX - 2, cy + 11, 12, 5);
 
       ctx.restore();
       return {
-        inX: cx - R - e,
+        inX: leftWaistX - 10,
         inY: cy - 18,
-        exX: cx + R + e,
+        exX: rightWaistX + 10,
         exY: cy - 18,
         crankX: cx,
         crankY: cy,
         headY: cy - R * 0.7,
-        blockBottomY: cy + R,
+        blockBottomY: cy + R + e + 10,
         cylXs: []
       };
     }
@@ -2604,7 +2794,7 @@
       }
 
       let maxRpm = Math.ceil(Math.max(physics.preset.maxRpm, physics.ecu.revLimiterRpm) / 1000) * 1000;
-      let maxValY = Math.max(100, physics.preset.peakTorqueNm * 1.25);
+      let maxValY = Math.max(10, physics.preset.peakTorqueNm * 1.25);
       for (const r of runs) {
         for (const pt of r.samples) {
           if (pt.rpm > maxRpm) maxRpm = Math.ceil(pt.rpm / 1000) * 1000;
@@ -2612,7 +2802,19 @@
           if (pt.torqueNm > maxValY) maxValY = pt.torqueNm;
         }
       }
-      const estMaxScale = Math.max(100, Math.ceil(maxValY / 100) * 100);
+      const yStep =
+        maxValY <= 16
+          ? 2
+          : maxValY <= 40
+          ? 5
+          : maxValY <= 80
+          ? 10
+          : maxValY <= 160
+          ? 20
+          : maxValY <= 400
+          ? 50
+          : 100;
+      const estMaxScale = Math.max(10, Math.ceil(maxValY / yStep) * yStep);
 
       // Distinct comparison styles per slot (oldest dotted -> middle dashed -> newest solid bright)
       const styleSets = [
@@ -2635,11 +2837,12 @@
         ctx.lineTo(padL + plotW, y);
         ctx.stroke();
 
-        const val = Math.round(estMaxScale * (1 - i / 4));
+        const rawVal = estMaxScale * (1 - i / 4);
+        const valText = estMaxScale < 40 && rawVal % 1 !== 0 ? rawVal.toFixed(1) : String(Math.round(rawVal));
         ctx.fillStyle = '#64748b';
         ctx.font = '500 10px Inter, system-ui, sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText(String(val), padL - 6, y + 3);
+        ctx.fillText(valText, padL - 6, y + 3);
       }
 
       const steps = Math.max(2, Math.floor(maxRpm / 1000));

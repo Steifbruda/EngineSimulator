@@ -82,7 +82,8 @@ export function surface(part, max = 1500) {
   const m = partMatrix(part);
   const nm = new THREE.Matrix3().getNormalMatrix(m);
   const out = [];
-  const step = Math.max(1, Math.floor(pos.count / max));
+  const limit = max > 0 ? max : 1500;
+  const step = Math.max(1, Math.floor(pos.count / limit));
   for (let i = 0; i < pos.count; i += step) {
     const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m);
     const n = nor ? new THREE.Vector3().fromBufferAttribute(nor, i).applyMatrix3(nm).normalize() : UP.clone();
@@ -160,7 +161,7 @@ export function overlapVolume(box, list) {
 }
 
 // Ende eines rohrförmigen Teils: Mittelpunkt und Radius des Rohrquerschnitts am Ende, das am weitesten von "from" weg liegt
-export function pipeEnd(parts, from) {
+export function pipeEnd(parts, from, { preferLowZ = false } = {}) {
   const pts = parts.flatMap((p) => surface(p).map((s) => s.p));
   if (!pts.length) return null;
   const axis = axisOf(boxOf(parts), false);
@@ -179,7 +180,10 @@ export function pipeEnd(parts, from) {
   };
   const a = ring(lo, lo + len * 0.08);
   const b = ring(hi - len * 0.08, hi);
-  const far = a.c.distanceTo(from) > b.c.distanceTo(from) ? a : b;
+  const far =
+    preferLowZ && Math.abs(axis.z) > 0.7
+      ? (a.c.z <= b.c.z ? a : b)
+      : (a.c.distanceTo(from) > b.c.distanceTo(from) ? a : b);
   const near = far === a ? b : a;
   const dir = far.c.clone().sub(near.c);
   if (dir.lengthSq() < 1e-8) dir.copy(axis);
@@ -612,7 +616,7 @@ export function exhaustOutlets(model) {
   if (!sets.length) sets = bySuffix(model.parts, 'exhaust_manifold').map(([, p]) => p);
   const out = [];
   for (const parts of sets) {
-    const e = pipeEnd(parts, from);
+    const e = pipeEnd(parts, from, { preferLowZ: true });
     if (!e) continue;
     e.r = THREE.MathUtils.clamp(e.r || 0.025, 0.016, 0.05);
     out.push(e);

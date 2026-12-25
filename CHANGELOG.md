@@ -16,7 +16,7 @@
 - **Weitere Fälle:** Downpipe mit Kat bzw. Testrohr am Turbinenauslass (W16, Triturbo-Diesel), Lachgasflasche bei Vergasermotoren, Ölkühler/Trockensumpf ohne Ölfilter/Ölwanne, Druckregler ohne Benzinverteiler, Rutschkupplung am Sternmotor, Einspritzdüsen- und Zündanlagen-Farben für alle Größen.
 
 ### 🧊 3D-Modelle für alle Motoren
-- **63 Detailmodelle, 17.120 Einzelteile:** Jedes Motorteil ist ein eigener, benannter Knoten mit Explosionsrichtung und Werkstatt-Kategorie. Geladen wird nur das Modell des gewählten Motors (0,2–1,6 MB).
+- **67 Motoren-Presets insgesamt:** 63 GLB-Detailmodelle (17.120 Einzelteile), 3 prozedurale Simson-3D-Modelle sowie der Trabant-Alias. Jedes Motorteil der Detailmodelle ist ein eigener, benannter Knoten mit Explosionsrichtung und Werkstatt-Kategorie. Geladen wird nur das Modell des gewählten Motors (0,2–1,6 MB).
 - **Bewegung aus der Simulation:** Kurbeltrieb, Ventiltrieb, Drosselklappen, Lader und Wankelläufer werden direkt aus dem Kurbelwinkel berechnet, inkl. Nebenpleuel beim Sternmotor.
 
 ### 🔧 Umbauteile im 3D-Modell (#49)
@@ -31,12 +31,12 @@
 
 ### 🏁 3D-Testfahrt mit Detailfahrzeug (#46)
 - **Sportcoupé aus 186 benannten Einzelteilen** (`assets/models/car.glb`, 0,8 MB): Karosserie, Verglasung, Leuchten, Innenraum, Fahrwerk, Bremsen und Abgasanlage. Räder drehen und lenken, Lenkrad, Schalthebel und Pedale bewegen sich, Bremslichter und glühende Scheiben folgen der Simulation.
-- **11 zusätzliche Fahrzeugmodelle** (`assets/models/vehicles/`: Kompaktsport, Sportwagen, Supersportwagen, Muscle Car, Sport-Coupé, Sportlimousine, Klassiker GT, Performance-SUV, Heavy-Duty Pickup, Schwerlast-LKW und Superbike / Motorrad) mit automatischer Zuordnung zum aktiven Motor-Preset sowie manueller Auswahl im HUD; das bisherige Simulator-Coupé (`car.glb`) bleibt wählbar und dient als Fallback.
+- **17 wählbare Fahrzeuge:** 11 GLB-Detailfahrzeuge (`assets/models/vehicles/`: Kompaktsport, Sportwagen, Supersportwagen, Muscle Car, Sport-Coupé, Sportlimousine, Klassiker GT, Performance-SUV, Heavy-Duty Pickup, Schwerlast-LKW und Superbike / Motorrad), 5 prozedurale Fahrzeuge sowie das bisherige Simulator-Coupé (`car.glb`, dient auch als Fallback) – mit automatischer Zuordnung zum aktiven Motor-Preset sowie manueller Auswahl im HUD.
 - **16 Rennstrecken-3D-Assets** (`assets/models/track/`: Startbrücke, Startampel, Boxengaragen, Kontrollturm, Tribünen, Beton- und Kunststoffbarrieren, Reifenstapel, Leitkegel, Flutlichtmasten, Werbebanner, Fahnen, Streckenposten, Bäume und Büsche) über `InstancedMesh` asynchron nachgeladen.
 - **Der Motor der Werkstatt sitzt im Motorraum**, inklusive Umbauteilen. Haube schließen, öffnen oder durchsichtig schalten.
 - **Fahrdynamik:** Querkräfte und Schräglauf je Achse, Handbremse, Nicken und Wanken, Schlupfanzeige, unterschiedliche Haftung auf Asphalt, Randstein und Wiese.
 - **Geschlossene Strecke** mit ¼-Meile, Kurven, Randsteinen, Leitplanken und Pylonen.
-- **Bedienung:** Kupplung, Handbremse, Rückwärtsgang, Automatik, Launch Control; Tasten und mehrere Finger gleichzeitig.
+- **Bedienung:** Kupplung, Handbremse, Rückwärtsgang, Automatik, ESP/TC umschaltbar (`[F]`), Launch Control; Tasten und mehrere Finger gleichzeitig.
 - Beim Verlassen des Tabs wird die Szene vollständig freigegeben.
 
 ### ⛽ Vergaser
@@ -77,7 +77,7 @@ Aus `EngineCalculator-1.0.18` übernommen (`js/presets.js`):
 
 ### ♿ Ergonomie & Barrierefreiheit (DGUV 215-450, `#37` – `#44`)
 - **Tastaturbedienung (`#37`):** `Space` blockiert keine fokussierten Buttons/Zellen mehr; `ArrowUp`/`ArrowDown` auf Slidern lösen kein Gas/Bremse mehr aus; `.ecu-cell`-Zellen sind per Tastatur erreichbar.
-- **ARIA & Labels (`#38`):** `role="tablist"`/`role="tab"`/`aria-selected`, `role="img"` + `aria-label` auf allen 6 `<canvas>`, `aria-label` auf zentralen Such-/Auswahl-/Kennfeld-Feldern, `aria-live="polite"` für Status-/Warnmeldungen.
+- **ARIA & Labels (`#38`):** `role="tablist"`/`role="tab"`/`aria-selected`, `role="img"` + `aria-label` auf allen 7 `<canvas>` (inkl. `#bldCrankCanvas`), `aria-label` auf zentralen Such-/Auswahl-/Kennfeld-Feldern, `aria-live="polite"` für Status-/Warnmeldungen.
 - **Kontrast & Layout (`#39`, `#41`):** Bessere Kontraste bei aktiven Tabs/Buttons und Hinweistexten; kein Abschneiden mehr in `.specs-grid-wide`, `scope-panel`-Header und Dyno-Hinweis.
 - **Sicherheit & Rückmeldung (`#42`, `#43`, `#44`):** `confirm()`-Abfragen bei Löschen/Reset/Map laden, Ladeanzeige für `engine-r4.glb`, längerer 3D-Toast mit Hover-Pause & `✕`-Button, eindeutiges Label `🧬 Motor-Setup`, `prefers-reduced-motion`, **⏸/▶ Pause**-Button und Audio-Start nur noch bei echten Bedienelementen.
 

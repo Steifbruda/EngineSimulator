@@ -10,11 +10,6 @@ export function createMaterials() {
       opacity: 0.34,
       depthWrite: false
     }),
-    blockSolid: new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      metalness: 0.74,
-      roughness: 0.38
-    }),
     liner: new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       metalness: 0.85,

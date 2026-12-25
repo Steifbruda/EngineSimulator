@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, basis, lathe, cyl, hex,
   torus, box, roundBox, Assembly, addTag, optName, obstacles, overlapVolume, radiatorCore, fan, clamp
-} from './bolt-on-core.js?v=20261224at';
+} from './bolt-on-core.js?v=20261225a';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -49,10 +49,15 @@ function carRadiator(model, option) {
   const engineFront = boxOf(core).min.x;
   const obs = obstacles(model);
   const depth = t + 0.07;
-  let x = engineFront - 0.05 - t / 2;
+  const ewpBack = st.ewp ? Math.max(t / 2 + 0.03, 0.08 * k) : t / 2 + 0.02;
+  const yPad = st.ewp ? 0.1 * k + 0.05 : 0.05;
+  let x = engineFront - 0.05 - ewpBack;
   let best = null;
   for (let i = 0; i < 30; i++) {
-    const b = new THREE.Box3(V(x - depth + t / 2, fr.crankY - w / 2 - 0.05, cz - h / 2), V(x + t / 2, fr.crankY + w / 2 + 0.05, cz + h / 2));
+    const b = new THREE.Box3(
+      V(x - depth + t / 2, fr.crankY - w / 2 - yPad, cz - h / 2),
+      V(x + ewpBack, fr.crankY + w / 2 + yPad, cz + h / 2)
+    );
     const ov = overlapVolume(b, obs);
     if (!best || ov < best.ov - 1e-7) best = { ov, x };
     if (ov < 1e-6) break;
@@ -92,16 +97,42 @@ function carRadiator(model, option) {
   const r = 0.016 * k;
   hose(hoses, inlet, thermo.clone().add(V(-0.018, 0, 0)), r, st.hose, 0.04);
   if (st.ewp) {
-    const pp = outlet.clone().add(V(0.06, 0, -0.02));
+    const outSign = st.dual ? 1 : -1;
+    const pp = V(c.x - 0.02 * k, outTank.y + outSign * (0.045 + 0.014 * k), outlet.z);
     const e = ewp(asm, pp, X, k);
     hose(hoses, outlet, pp.clone().add(V(-0.004, 0, 0)), r, st.hose, -0.01);
     hose(hoses, e.inlet, pump, r, st.hose, -0.02);
-    asm.add(roundBox(0.06, 0.04, 0.02, 0.006), 'kunststoff', basis(tankY[0].clone().add(V(t / 2 + 0.02, 0, h * 0.2)), X, UP));
+    asm.add(roundBox(0.04, 0.04, 0.02, 0.006), 'kunststoff', basis(tankY[0].clone().add(V(0, -0.035, h * 0.2)), X, UP));
   } else {
     hose(hoses, outlet, pump, r, st.hose, -0.03);
   }
   if (st.swirl) {
-    const sp = thermo.clone().add(V(-0.07, 0.09 * k, 0.04));
+    const radBox = new THREE.Box3(
+      V(x - depth + t / 2, fr.crankY - w / 2 - yPad, cz - h / 2 - 0.02),
+      V(x + ewpBack + 0.02, fr.crankY + w / 2 + yPad, cz + h / 2 + 0.04)
+    );
+    const swirlObs = [...obs, radBox];
+    const swirlHalf = V(0.034 * k, 0.034 * k, 0.062 * k);
+    const cands = [];
+    for (const dx of [-0.07, -0.04, 0.0, -0.11]) {
+      for (const dy of [0.09, -0.09, 0.15, -0.15, 0.22, -0.22]) {
+        for (const dz of [0.04, 0.09, 0.14]) {
+          cands.push(thermo.clone().add(V(dx * k, dy * k, dz * k)));
+        }
+      }
+    }
+    for (const s of [1, -1]) {
+      cands.push(V(x, fr.crankY + s * (w / 2 + 0.1 * k), cz + h * 0.35));
+    }
+    let bestSp = null;
+    for (const cand of cands) {
+      const sb = new THREE.Box3(cand.clone().sub(swirlHalf), cand.clone().add(swirlHalf));
+      const ov = overlapVolume(sb, swirlObs);
+      const score = ov * 1e6 + cand.distanceTo(thermo);
+      if (!bestSp || score < bestSp.score) bestSp = { score, ov, p: cand };
+      if (ov < 1e-8 && cand.distanceTo(thermo) < 0.22 * k) break;
+    }
+    const sp = bestSp.p;
     asm.add(cyl(0.03 * k, 0.03 * k, 0.1 * k, 24), 'alu', frame(sp.clone().add(V(0, 0, -0.05 * k)), UP));
     asm.add(cyl(0.018, 0.018, 0.012), 'rot', frame(sp.clone().add(V(0, 0, 0.05 * k)), UP));
     hoses.tube([sp.clone().add(V(0, 0, 0.03)), sp.clone().lerp(thermo, 0.5).add(V(0, 0, 0.04)), thermo.clone().add(V(-0.01, 0, 0.012))], 0.006, 'geflecht');
@@ -177,14 +208,17 @@ function radialCooling(model, option) {
     const len = Math.max(sizeOf(b).y, sizeOf(b).z);
     asm.add(box(0.003, len * 0.95, Math.max(0.05, Math.min(sizeOf(b).y, sizeOf(b).z, sizeOf(b).x) * 0.9)), 'aluguss', basis(V(b.max.x + 0.006, c.y, c.z), X, u));
   }
+  const rearParts = find(model, /^(exhaust_collector_ring|intake_pipe(_\d+)?)$/);
+  const ringMaxX = rearParts.length ? boxOf(rearParts).max.x : hx1;
+  const rearX = Math.max(hx1 + 0.08, ringMaxX + 0.045);
   if (option === 'cool_ewp' || option === 'cool_endurance') {
-    // Elektrisches Kühlgebläse bzw. Ölkühler für Dauerlast
-    const fc = V(hx1 + 0.08, fr.crankY + R * 0.55, fr.crankZ - R * 0.55);
+    // Elektrisches Kühlgebläse hinter dem Abgas-Sammelring
+    const fc = V(rearX, fr.crankY + R * 0.55, fr.crankZ - R * 0.55);
     fan(asm, fc, X, 0.07);
     asm.add(cyl(0.075, 0.075, 0.04, 32), 'dunkel', frame(fc.clone().add(V(-0.02, 0, 0)), X));
   }
   if (option === 'cool_endurance') {
-    const oc = V(hx1 + 0.06, fr.crankY - R * 0.6, fr.crankZ - R * 0.5);
+    const oc = V(rearX, fr.crankY - R * 0.6, fr.crankZ - R * 0.5);
     radiatorCore(asm, oc, X, V(0, 1, 0), 0.16, 0.1, 0.04);
   }
   return { meshes: asm.meshes() };
@@ -239,7 +273,7 @@ function dieselPump(model, option) {
       const at = V(hb.max.x + 0.03 * k, centerOf(hb).y, hb.max.z - 0.03 * k);
       asm.add(roundBox(0.05 * k, 0.07 * k, 0.06 * k, 0.008), 'alu', basis(at, X, UP));
       for (const s of [-1, 1]) asm.add(hex(0.008, 0.012), 'blau', frame(at.clone().add(V(0.012, s * 0.02 * k, 0.035 * k)), UP));
-      addTag(asm, 'FIRAD +120%', at.clone().add(V(0.0301 * k, 0, 0)), X, UP, 0.06 * k);
+      addTag(asm, 'FIRAD +120%', at.clone().add(V(0.0251 * k, 0, 0)), X, UP, 0.06 * k);
     } else {
       const ref = injectors.length ? boxOf(injectors[0][1]) : core;
       addTag(asm, option === 'dpump_bosio_r520' ? 'BOSIO 520' : 'FIRAD +80%', V(ref.min.x - 0.03, centerOf(ref).y, ref.max.z + 0.002), UP, X.clone().negate(), 0.05);

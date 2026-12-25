@@ -28,6 +28,7 @@ body:
         - Werkstatt (Teilebau)
         - Steuergerät (ECU)
         - OBD-II Diagnose
+        - 3D-Testfahrt
     validations:
       required: true
 

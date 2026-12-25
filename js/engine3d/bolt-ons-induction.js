@@ -3,35 +3,62 @@
 // Einspritzung statt Vergaser, ITB-Druckplenum, Zweitakt-Vergasergrößen und Drehschieber-Einlass.
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
-  lathe, cyl, hex, torus, box, roundBox, Assembly, addTag, optName, optData, placeUnit, unitBox, nearestOn,
+  lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261224at';
+} from './bolt-on-core.js?v=20261225a';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
 
 // ---------- Anschlusspunkte der Ladeluftstrecke ----------
 
-// Verdichteraustritt: Ende des heißen Ladeluftrohrs am Verdichter, sonst Oberseite des Verdichters/Kompressors
-export function compressorOutlet(model) {
-  const comp = find(model, /^(compressor_housing|supercharger_housing|blower_case)(_\d+)?$/);
-  const hot = find(model, /^charge_pipe_hot(_\d+)?(_[a-z]+)?$/);
-  if (hot.length && comp.length) {
-    const e = nearestOn(hot, centerOf(boxOf(comp)));
-    if (e) return { p: e.p, from: 'pipe' };
+// Alle Verdichteraustritte priorisiert (compressor_housing > supercharger_housing > blower_case),
+// jeweils am eigenen heißen Ladeluftrohr oder an der Gehäuseoberseite
+export function compressorOutlets(model) {
+  const hotAll = find(model, /^charge_pipe_hot(_\d+)?(_[a-z_]+)?$/);
+  const scPipes = find(model, /^charge_pipe_supercharger(_\d+)?(_[a-z_]+)?$/);
+  const compGroups = bySuffix(model.parts, 'compressor_housing');
+  const scGroups = bySuffix(model.parts, 'supercharger_housing');
+  const blowerGroups = bySuffix(model.parts, 'blower_case');
+
+  const selected = [];
+  if (compGroups.length || scGroups.length) {
+    selected.push(...compGroups.map(([sf, p]) => ['compressor_housing', sf, p]));
+    selected.push(...scGroups.map(([sf, p]) => ['supercharger_housing', sf, p]));
+  } else if (blowerGroups.length) {
+    selected.push(...blowerGroups.map(([sf, p]) => ['blower_case', sf, p]));
   }
-  if (comp.length) {
-    const b = boxOf(comp.slice(0, 1));
+
+  const out = [];
+  for (const [kind, suffix, parts] of selected) {
+    const b = boxOf(parts);
     const c = centerOf(b);
-    return { p: V(c.x, c.y, b.max.z), from: 'housing' };
+    const ownPipes =
+      kind === 'supercharger_housing'
+        ? (scPipes.length ? scPipes : hotAll)
+        : (suffix ? find(model, new RegExp(`^charge_pipe_hot${suffix}(_[a-z_]+)?$`)) : hotAll);
+    const pipes = ownPipes.length ? ownPipes : hotAll;
+    if (pipes.length) {
+      const e = nearestOn(pipes, c);
+      if (e && e.p.distanceTo(c) < Math.max(sizeOf(b).length() * 1.2, 0.25)) {
+        out.push({ p: e.p, from: 'pipe', kind, suffix, c });
+        continue;
+      }
+    }
+    out.push({ p: V(c.x, c.y, b.max.z), from: 'housing', kind, suffix, c });
   }
-  return null;
+  return out;
+}
+
+// Primärer Verdichteraustritt (priorisiert)
+export function compressorOutlet(model) {
+  return compressorOutlets(model)[0] || null;
 }
 
 // Eintritt in die Drosselklappe: Ende des kalten Ladeluftrohrs bzw. Stirnseite der Drosselklappe
 export function throttleInlet(model) {
   const tb = find(model, /^throttle_body(_\d+)?$/);
-  const cold = find(model, /^charge_pipe_cold(_\d+)?(_[a-z]+)?$/);
+  const cold = find(model, /^(charge_pipe_cold|charge_pipe_supercharger)(_\d+)?(_[a-z_]+)?$/);
   if (tb.length) {
     const b = boxOf(tb.slice(0, 1));
     const c = centerOf(b);
@@ -264,13 +291,17 @@ function intercooler(model, option, ctx) {
   const coolers = find(model, /^intercooler_[a-z_]+(_\d+)?$/);
   const hotPipes = find(model, /^charge_pipe_hot(_\d+)?(_[a-z_]+)?$/);
   const coldPipes = find(model, /^(charge_pipe_cold|charge_pipe_supercharger)(_\d+)?(_[a-z_]+)?$/);
-  const comp = compressorOutlet(model);
+  const comps = compressorOutlets(model);
   const ti = throttleInlet(model);
   const label = optName('intercooler', option, 'Ladeluftkühlung');
   const hide = [];
   const meshes = [];
   const hidePipes = () => hide.push(/^(charge_pipe_hot|charge_pipe_cold|charge_pipe_supercharger)(_\d+)?(_[a-z_]+)?$/);
-  const hotP = comp ? comp.p : ti ? ti.p.clone().addScaledVector(ti.a, -0.2) : null;
+  const hotPs = comps.map((c) => c.p);
+  const hotP = hotPs[0] || (ti ? ti.p.clone().addScaledVector(ti.a, -0.2) : null);
+  const hotCentroid = hotPs.length
+    ? hotPs.reduce((acc, p) => acc.add(p), V(0, 0, 0)).multiplyScalar(1 / hotPs.length)
+    : hotP;
   const coldP = ti ? ti.p : null;
 
   if (option === 'none') {
@@ -279,7 +310,17 @@ function intercooler(model, option, ctx) {
     if (hotP && coldP) {
       hidePipes();
       const pipe = new Assembly(model, 'charge_pipe_cold', 'Direktes Ladeluftrohr (ohne Ladeluftkühler)', 'intercooling', 'Ladeluft', V(0, 0, 0.15), false, { exactId: true });
-      chargePipe(pipe, arch(hotP, coldP, 0.06), 0.024 * Math.min(1.2, k));
+      const r = 0.024 * Math.min(1.2, k);
+      if (hotPs.length > 1) {
+        const col = coldP.clone().lerp(hotCentroid, 0.35);
+        col.z = Math.max(col.z, coldP.z + 0.04);
+        const rBranch = r * 0.78;
+        for (const p of hotPs) chargePipe(pipe, arch(p, col, 0.05), rBranch);
+        pipe.add(sphere(r * 1.18, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
+        chargePipe(pipe, [col, col.clone().lerp(coldP, 0.5).add(V(0, 0, 0.02)), coldP], r);
+      } else {
+        chargePipe(pipe, arch(hotP, coldP, 0.06), r);
+      }
       meshes.push(...pipe.meshes());
     }
     return { meshes, hide: (id) => hide.some((re) => re.test(id)) };
@@ -288,7 +329,7 @@ function intercooler(model, option, ctx) {
   if (option === 'water_air' || option === 'wmi_meth') {
     if (coolers.length) hide.push(/^intercooler_[a-z_]+(_\d+)?$/);
     const asm = new Assembly(model, 'intercooler_w2a', label, 'intercooling', 'Ladeluft', V(0, 0, 0.16), false, { housing: true });
-    const start = hotP || (coldP ? coldP.clone().addScaledVector(ti.a, -0.25) : fr.center.clone().add(V(-0.2, 0, 0.1)));
+    const start = hotCentroid || (coldP ? coldP.clone().addScaledVector(ti.a, -0.25) : fr.center.clone().add(V(-0.2, 0, 0.1)));
     const end = coldP || fr.center;
     // Kern nahe an der Drosselklappe, Durchströmung in Rohrrichtung
     const flow = end.clone().sub(start);
@@ -308,8 +349,17 @@ function intercooler(model, option, ctx) {
     if (coolers.length || hotPipes.length || coldPipes.length) hidePipes();
     const hotPipe = new Assembly(model, 'charge_pipe_hot', `Ladeluftrohr heiß (${label})`, 'intercooling', 'Ladeluft', V(0, 0, 0.14), false, { exactId: true });
     const coldPipe = new Assembly(model, 'charge_pipe_cold', `Ladeluftrohr kalt (${label})`, 'intercooling', 'Ladeluft', V(0, 0, 0.14), false, { exactId: true });
-    chargePipe(hotPipe, arch(start, inP, 0.04), 0.022 * Math.min(1.2, k));
-    chargePipe(coldPipe, [outP, outP.clone().addScaledVector(flow, 0.03), end.clone().addScaledVector(flow, -0.03), end], 0.022 * Math.min(1.2, k));
+    const r = 0.022 * Math.min(1.2, k);
+    if (hotPs.length > 1) {
+      const col = inP.clone().addScaledVector(flow, -0.05);
+      const rBranch = r * 0.78;
+      for (const p of hotPs) chargePipe(hotPipe, arch(p, col, 0.04), rBranch);
+      hotPipe.add(sphere(r * 1.18, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
+      chargePipe(hotPipe, [col, col.clone().lerp(inP, 0.5), inP], r);
+    } else {
+      chargePipe(hotPipe, arch(start, inP, 0.04), r);
+    }
+    chargePipe(coldPipe, [outP, outP.clone().addScaledVector(flow, 0.03), end.clone().addScaledVector(flow, -0.03), end], r);
     // Kühlwasser zum Wärmetauscher
     const water = core.clone().addScaledVector(side, ch / 2).add(V(0, 0, -0.02));
     heatExchanger(model, asm, water);
@@ -344,11 +394,21 @@ function intercooler(model, option, ctx) {
     return { meshes: clones, hide: /^intercooler_[a-z_]+(_\d+)?$/ };
   }
   const asm = new Assembly(model, 'intercooler_front', label, 'intercooling', 'Ladeluft', V(-0.25, 0, 0), false, { housing: true });
-  const fc = frontCooler(model, option, asm, hotP, coldP);
+  const fc = frontCooler(model, option, asm, hotCentroid, coldP);
   const hotPipe = new Assembly(model, 'charge_pipe_hot', `Ladeluftrohr heiß (${label})`, 'intercooling', 'Ladeluft', V(-0.12, 0, 0.1), false, { exactId: true });
   const coldPipe = new Assembly(model, 'charge_pipe_cold', `Ladeluftrohr kalt (${label})`, 'intercooling', 'Ladeluft', V(-0.12, 0, 0.1), false, { exactId: true });
   const r = 0.022 * Math.min(1.2, k);
-  if (hotP) chargePipe(hotPipe, [hotP, hotP.clone().add(V(0, 0, 0.04)), V(Math.min(hotP.x, fc.hotPort.x + 0.12), hotP.y, Math.max(fc.hotPort.z, hotP.z - 0.05)), fc.hotPort.clone().add(V(0.06, 0, 0)), fc.hotPort], r);
+  if (hotPs.length > 1) {
+    const col = fc.hotPort.clone().add(V(0.08, 0, 0.03));
+    const rBranch = r * 0.78;
+    for (const p of hotPs) {
+      chargePipe(hotPipe, [p, p.clone().add(V(0, 0, 0.04)), V(Math.min(p.x, col.x + 0.12), (p.y + col.y) / 2, Math.max(col.z, p.z - 0.04)), col], rBranch);
+    }
+    hotPipe.add(sphere(r * 1.18, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
+    chargePipe(hotPipe, [col, col.clone().lerp(fc.hotPort, 0.5), fc.hotPort], r);
+  } else if (hotP) {
+    chargePipe(hotPipe, [hotP, hotP.clone().add(V(0, 0, 0.04)), V(Math.min(hotP.x, fc.hotPort.x + 0.12), hotP.y, Math.max(fc.hotPort.z, hotP.z - 0.05)), fc.hotPort.clone().add(V(0.06, 0, 0)), fc.hotPort], r);
+  }
   if (coldP) chargePipe(coldPipe, [fc.coldPort, fc.coldPort.clone().add(V(0.06, 0, 0)), V(Math.min(coldP.x, fc.coldPort.x + 0.15), (fc.coldPort.y + coldP.y) / 2, Math.max(coldP.z, fc.coldPort.z) + 0.04), coldP.clone().addScaledVector(ti.a, -0.05), coldP], r);
   if (hotP && coldP && (hotPipes.length || coldPipes.length)) hidePipes();
   meshes.push(...asm.meshes(), ...hotPipe.meshes(), ...coldPipe.meshes());
@@ -495,7 +555,7 @@ function carbSystem(model, option, ctx) {
   });
   // Unter Ladedruck: kaltes Ladeluftrohr neu bis an den Stutzen der Druckhaube führen
   let hideCold = false;
-  const cold = find(model, /^charge_pipe_cold(_\d+)?(_[a-z]+)?$/);
+  const cold = find(model, /^(charge_pipe_cold|charge_pipe_supercharger)(_\d+)?(_[a-z_]+)?$/);
   if (boosted && cold.length && spigots.length) {
     const s = spigots[0];
     const up = pipeEnd(cold, s.p);
@@ -513,12 +573,12 @@ function carbSystem(model, option, ctx) {
     meshes,
     hide: (id) =>
       /^(throttle_body|throttle_plate|fuel_injector|fuel_rail)(_\d+)*$/.test(id) ||
-      (hideCold && /^charge_pipe_cold(_\d+)?(_[a-z_]+)?$/.test(id)) ||
+      (hideCold && /^(charge_pipe_cold|charge_pipe_supercharger)(_\d+)?(_[a-z_]+)?$/.test(id)) ||
       (!boosted && /^(air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/.test(id))
   };
 }
 
-// ---------- Einzeldrosseln ohne Umbausatz (Wankel, Motorrad) ----------
+// ---------- Einzeldrosseln ohne Umbausatz (Wankel, Motorrad, Kompressor-V) ----------
 
 function itbRetro(model) {
   const fr = engineFrame(model);
@@ -541,9 +601,71 @@ function itbRetro(model) {
     mouths.push(mouth.clone().addScaledVector(dir, r * 1.6));
     return { meshes: asm.meshes(), hide: /^(air_filter|air_filter_cap|air_filter_base)(_\d+)?$/, mouths };
   }
-  const manifold = find(model, /^(intake_manifold|intake_runner)(_\d+)?$/);
   const blower = find(model, /^supercharger_housing(_\d+)?$/);
-  const ref = manifold.length ? boxOf(manifold) : blower.length ? boxOf(blower) : boxOf(find(model, /^throttle_body(_\d+)?$/));
+  // Schraubenkompressor im V-Tal: Einzeldrossel-Trichter nach oben (+Z) auf dem Kompressorgehäuse anordnen
+  if (blower.length) {
+    const bb = boxOf(blower);
+    const bc = centerOf(bb);
+    const bs = sizeOf(bb);
+    const pistons = find(model, /^piston(_\d+)*$/).map((p) => centerOf(boxOf([p])));
+    const left = pistons.filter((p) => p.y < fr.crankY - 0.02);
+    const right = pistons.filter((p) => p.y > fr.crankY + 0.02);
+    const isTwoBank = left.length > 0 && right.length > 0;
+    const marginX = Math.min(0.03, bs.x * 0.12);
+    const xMin = bb.min.x + marginX;
+    const xMax = bb.max.x - marginX;
+    const fitRowXs = (pts) => {
+      const n = Math.max(1, pts.length);
+      if (n === 1) return [bc.x];
+      const raw = pts.map((p) => THREE.MathUtils.clamp(p.x, xMin, xMax)).sort((a, b) => a - b);
+      // Wenn Zylinderpaare sehr dicht liegen (z. B. W12/W16), gleichmäßig über die Gehäuselänge verteilen
+      const minGap = raw.reduce((m, x, idx) => (idx ? Math.min(m, x - raw[idx - 1]) : m), Infinity);
+      if (minGap < (xMax - xMin) / (n * 1.8)) {
+        return Array.from({ length: n }, (_, idx) => xMin + ((xMax - xMin) * idx) / (n - 1));
+      }
+      return raw;
+    };
+    const rows = isTwoBank
+      ? [
+          { y: bc.y - Math.min(bs.y * 0.25, 0.048), xs: fitRowXs(left) },
+          { y: bc.y + Math.min(bs.y * 0.25, 0.048), xs: fitRowXs(right) }
+        ]
+      : [{ y: bc.y, xs: fitRowXs(pistons.length ? pistons : [bc]) }];
+    const maxPerRow = Math.max(...rows.map((row) => row.xs.length), 1);
+    const r = THREE.MathUtils.clamp(
+      Math.min(0.019 * k, (xMax - xMin) / Math.max(2, maxPerRow * 3.1), bs.y * (isTwoBank ? 0.15 : 0.28)),
+      0.009,
+      0.022
+    );
+    const zBase = bb.max.z - 0.004;
+    for (const row of rows) {
+      for (const x of row.xs) {
+        const start = V(x, row.y, zBase);
+        asm.add(cyl(r * 1.15, r * 1.15, 0.01, 24), 'aluguss', frame(start, UP));
+        asm.add(cyl(r, r, 0.036 * k, 24), 'alu', frame(start.clone().add(V(0, 0, 0.01)), UP));
+        const t0 = start.clone().add(V(0, 0, 0.01 + 0.036 * k));
+        asm.add(lathe([[r * 0.95, 0], [r, r * 0.9], [r * 1.32, r * 1.55], [r * 1.65, r * 1.85], [r * 1.7, r * 1.88]], 32), 'alu', frame(t0, UP));
+        mouths.push(t0.clone().add(V(0, 0, r * 1.85)));
+      }
+      if (row.xs.length > 1) {
+        const sideShift = Math.sign(row.y - bc.y) || 1;
+        asm.rod(
+          V(row.xs[0] - 0.012, row.y + sideShift * r * 1.25, zBase + 0.025 * k),
+          V(row.xs[row.xs.length - 1] + 0.012, row.y + sideShift * r * 1.25, zBase + 0.025 * k),
+          0.0035,
+          'stahl'
+        );
+      }
+    }
+    return {
+      meshes: asm.meshes(),
+      hide: /^(throttle_body|throttle_plate|efi_throttle(_[a-z_]+)?|air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/,
+      mouths
+    };
+  }
+  const manifold = find(model, /^(intake_manifold|intake_runner)(_\d+)?$/);
+  const efi = find(model, /^efi_throttle(_[a-z_]+)?$/);
+  const ref = manifold.length ? boxOf(manifold) : efi.length ? boxOf(efi) : boxOf(find(model, /^throttle_body(_\d+)?$/));
   if (ref.isEmpty()) return null;
   const side = Math.sign(centerOf(ref).y - fr.crankY) || -1;
   const out = V(0, side, 0);
@@ -565,10 +687,16 @@ function itbRetro(model) {
     asm.add(box(0.006, 0.02 * k, 0.012), 'stahl', frame(start.clone().addScaledVector(out, 0.035 * k).add(V(0, 0, r * 1.2)), UP));
   }
   if (xs.length > 1) asm.rod(V(xs[0] - 0.02, edge + side * 0.03 * k, z + r * 1.3), V(xs[xs.length - 1] + 0.02, edge + side * 0.03 * k, z + r * 1.3), 0.004, 'stahl');
-  return { meshes: asm.meshes(), hide: /^(throttle_body|throttle_plate|air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/, mouths };
+  return {
+    meshes: asm.meshes(),
+    hide: /^(throttle_body|throttle_plate|efi_throttle(_[a-z_]+)?|air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/,
+    mouths
+  };
 }
 
 // ---------- Einzeldrosseln unter Ladedruck: Druckplenum über den Trichtern ----------
+
+const BOOST_KEEP_INTAKE = /^(air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/;
 
 function itbPlenum(model) {
   const stacks = find(model, /^(velocity_stack|itb_trumpet|intake_trumpet)(_\d+)*$/);
@@ -590,7 +718,7 @@ function itbPlenum(model) {
   const asm = new Assembly(model, 'itb_plenum', 'Carbon-Druckplenum für Einzeldrosseln (Turbo-ITB)', 'intake', 'Ansaugung', V(0, 0, 0.16), false, { housing: true });
   asm.add(roundBox(s.x, s.y, s.z, Math.min(0.03, s.y * 0.3)), 'carbon', basis(c, X, V(0, 1, 0)));
   // Einlassstutzen zum Ladeluftrohr
-  const cold = find(model, /^charge_pipe_cold(_\d+)?(_[a-z]+)?$/);
+  const cold = find(model, /^(charge_pipe_cold|charge_pipe_supercharger)(_\d+)?(_[a-z_]+)?$/);
   const fr = engineFrame(model);
   const awayY = Math.sign(c.y - fr.crankY) || 1;
   const spigot = V(b.min.x, c.y, c.z);
@@ -600,7 +728,13 @@ function itbPlenum(model) {
     if (end) asm.tube([spigot.clone().add(V(-0.05, 0, 0)), spigot.clone().add(V(-0.09, awayY * 0.01, 0)), end.p.clone().lerp(spigot, 0.3).add(V(0, 0, 0.03)), end.p], 0.024, 'alu');
   }
   addTag(asm, 'ITB BOOST', V(c.x, c.y, b.max.z + 0.001), UP, X.clone().negate(), Math.min(0.09, s.x * 0.4));
-  if (pre) return { meshes: [...pre.meshes, ...asm.meshes()], hide: pre.hide };
+  if (pre) {
+    // Aufgeladenen Motoren ohne itb.glb bleibt der Luftfilter & Ansaugschlauch am Verdichter erhalten
+    const hide = pre.hide
+      ? (id) => !BOOST_KEEP_INTAKE.test(id) && (typeof pre.hide === 'function' ? pre.hide(id) : pre.hide.test(id))
+      : null;
+    return { meshes: [...pre.meshes, ...asm.meshes()], hide };
+  }
   return { meshes: asm.meshes() };
 }
 
@@ -643,7 +777,7 @@ function twoStrokeCarb(model, option, ctx) {
   const turboFilterIds = new Set(model.parts.filter((p) => p.obj.userData.isTurboFilter).map((p) => p.obj.userData.partId));
   for (const [suffix] of bodies) {
     const re = suffix
-      ? new RegExp(`^(?:(?:carb_[a-z_]+?|air_filter|air_filter_base|air_filter_cap)${suffix}(?:_\\d+)?|filter_[a-z_]+?(?:_\\d+)?${suffix})$`)
+      ? new RegExp(`^(?:(?:carb_[a-z_]+?(?:_\\d+)?|air_filter|air_filter_base|air_filter_cap|filter_[a-z_]+?(?:_\\d+)?)${suffix})$`)
       : /^(carb_[a-z_]+|air_filter|air_filter_base|air_filter_cap|filter_[a-z_]+)(_\d+)*$/;
     const group = find(model, re).filter((p) => !p.obj.userData.isTurboFilter);
     const rubber = find(model, new RegExp(`^intake_rubber${suffix}$`));

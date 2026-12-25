@@ -30,7 +30,7 @@ import {
   makeWheelWellArch,
   makeCarWheel,
   makeSpokedWheel
-} from './vehicle-geo.js?v=20261224at';
+} from './vehicle-geo.js?v=20261225a';
 
 // ============================================================================
 // Hilfs-Texturen (geriffelte Streuscheibe, Analog-Tacho, Hupengitter)
@@ -156,6 +156,10 @@ function buildSimsonS51() {
 
   const body = new THREE.Group();
   body.name = 'body';
+  // Mitlenkende Vordergabel-Baugruppe (Tauchrohre, V-Streben, Schutzblech, Spritzlappen) um Vorderachse
+  const frontFork = new THREE.Group();
+  frontFork.name = 'caliper_fl';
+  frontFork.position.set(-0.605, 0.285, 0);
 
   // --- Originaler S51-Zentralrohrrahmen, Motorpratzen, Obergurt, Schwinge & Federbeine ---
   addTube(body, [[-0.415, 0.835, 0], [-0.455, 0.665, 0]], 0.023, frameM);
@@ -169,16 +173,16 @@ function buildSimsonS51() {
     addTube(body, [[0.56, 0.305, s * 0.098], [0.405, 0.67, s * 0.094]], 0.009, chromeM);
     addMesh(body, new THREE.CylinderGeometry(0.019, 0.019, 0.08, 16), frameM, 0.428, 0.615, s * 0.095, 0, 0, 0.40);
     addSpring(body, [0.54, 0.34, s * 0.098], [0.44, 0.59, s * 0.095], 0.022, 0.0046, 10, chromeM);
-    // Telegabel (Alu-Tauchrohre, 7-Rippen-Faltenbälge, Chrom-Standrohre)
-    addTube(body, [[-0.605, 0.285, s * 0.074], [-0.51, 0.525, s * 0.074]], 0.021, aluM);
+    // Telegabel (mitlenkende Alu-Tauchrohre in frontFork, 7-Rippen-Faltenbälge & Chrom-Standrohre am Rahmen)
+    addTube(frontFork, [[0, 0, s * 0.074], [0.095, 0.240, s * 0.074]], 0.021, aluM);
     addTube(body, [[-0.51, 0.525, s * 0.074], [-0.39, 0.85, s * 0.074]], 0.015, chromeM);
     for (let b = 0; b < 7; b++) {
       const t = b / 6;
       addMesh(body, new THREE.TorusGeometry(0.0215, 0.0058, 6, 14).rotateX(Math.PI / 2), rubberM, -0.522 + t * 0.056, 0.492 + t * 0.14, s * 0.074, 0, 0, -0.365);
     }
-    // Schutzblech-V-Streben vorn
-    addTube(body, [[-0.565, 0.38, s * 0.074], [-0.775, 0.445, s * 0.055]], 0.0045, chromeM);
-    addTube(body, [[-0.565, 0.38, s * 0.074], [-0.465, 0.545, s * 0.055]], 0.0045, chromeM);
+    // Schutzblech-V-Streben vorn (mitlenkend, bis zum Schutzblechradius r ≈ 0.30 m geführt)
+    addTube(frontFork, [[0.040, 0.095, s * 0.074], [-0.230, 0.200, s * 0.055]], 0.0045, chromeM);
+    addTube(frontFork, [[0.040, 0.095, s * 0.074], [0.140, 0.260, s * 0.055]], 0.0045, chromeM);
     // Fahrer- & Soziusfußrasten
     addMesh(body, new THREE.CylinderGeometry(0.014, 0.014, 0.115, 12).rotateX(Math.PI / 2), rubberM, -0.05, 0.275, s * 0.15);
     addMesh(body, new THREE.CylinderGeometry(0.012, 0.012, 0.088, 10).rotateX(Math.PI / 2), rubberM, 0.31, 0.38, s * 0.14);
@@ -301,11 +305,11 @@ function buildSimsonS51() {
   addTube(body, [[0.71, 0.72, -0.075], [0.72, 0.87, -0.072], [0.72, 0.87, 0.072], [0.71, 0.72, 0.075]], 0.0065, chromeM);
   for (const s of [-1, 1]) addTube(body, [[0.84, 0.71, s * 0.075], [0.67, 0.61, s * 0.06]], 0.006, chromeM);
 
-  // --- Eng anliegende silberne Schutzbleche vorn & hinten + schwarze Spritzlappen (wie Originalfoto!) ---
-  const fFend = new THREE.Mesh(makeCurvedFender(0.310, 0.108, 0.030, 0.58, 2.52, 30), fenderM);
-  fFend.position.set(-0.605, 0.285, 0);
-  body.add(fFend);
-  addMesh(body, new THREE.BoxGeometry(0.012, 0.088, 0.102), rubberM, -0.348, 0.232, 0, 0, 0, -0.40);
+  // --- Eng anliegende silberne Schutzbleche vorn (mitlenkend in frontFork) & hinten + schwarze Spritzlappen ---
+  const fFend = new THREE.Mesh(makeCurvedFender(0.310, 0.108, 0.030, -0.08, 2.52, 34), fenderM);
+  frontFork.add(fFend);
+  addMesh(frontFork, new THREE.BoxGeometry(0.012, 0.088, 0.102), rubberM, 0.313, -0.070, 0, 0, 0, -0.18);
+  root.add(frontFork);
   const rFend = new THREE.Mesh(makeCurvedFender(0.316, 0.116, 0.032, -0.08, 2.24, 30), fenderM);
   rFend.position.set(0.605, 0.285, 0);
   body.add(rFend);
@@ -382,7 +386,7 @@ function buildSimsonSchwalbe() {
     isBike: true,
     wheelRadius: 0.275,
     wheelbase: 1.20,
-    steerAxis: [-0.124, 0.992, 0],
+    steerAxis: [0.17, 0.985, 0],
     steerRatio: 1.0,
     exhaustTips: [[0.88, 0.215, -0.185]],
     cameras: {
@@ -431,22 +435,25 @@ function buildSimsonSchwalbe() {
   const body = new THREE.Group();
   body.name = 'body';
 
-  // --- 1. Einteiliges, hohles, stromlinienförmiges Schwalbe-Vorderradschutzblech (exakt nach Foto!) ---
+  // --- 1. Einteiliges, hohles, stromlinienförmiges Schwalbe-Vorderradschutzblech (mitlenkend um Vorderachse!) ---
+  const frontFork = new THREE.Group();
+  frontFork.name = 'caliper_fl';
+  frontFork.position.set(-0.60, 0.275, 0);
   const frontFenderCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.935, 0.495, 0), // Elegant nach vorn gezogene Schwalben-Schnabelspitze
-    new THREE.Vector3(-0.80, 0.595, 0),
-    new THREE.Vector3(-0.62, 0.630, 0),  // Flacher gestreckter Scheitel über dem Vorderrad
-    new THREE.Vector3(-0.44, 0.580, 0),
-    new THREE.Vector3(-0.375, 0.435, 0), // Eng hinter dem Reifen hinabgezogene Schürze
-    new THREE.Vector3(-0.365, 0.235, 0)
+    new THREE.Vector3(-0.335, 0.220, 0), // Elegant nach vorn gezogene Schwalben-Schnabelspitze (Welt: -0.935, 0.495)
+    new THREE.Vector3(-0.200, 0.320, 0),
+    new THREE.Vector3(-0.020, 0.355, 0), // Flacher gestreckter Scheitel über dem Vorderrad
+    new THREE.Vector3(0.160, 0.305, 0),
+    new THREE.Vector3(0.265, 0.180, 0),  // Frei hinter dem Reifen hinabgezogene Schürze (Welt: -0.335, 0.455; r > 0.310)
+    new THREE.Vector3(0.310, -0.040, 0)  // Welt: -0.290, 0.235; r = 0.313 > 0.310
   ]);
   const frontFenderGeo = makeSculptedShell(34, 18, (u, v) => {
     const s = 2 * v - 1; // -1..+1 quer über das Schutzblech
     const as = Math.abs(s);
     const p = frontFenderCurve.getPoint(u);
     const t = frontFenderCurve.getTangent(u);
-    // Breite schmal an der Spitze, weit über Gabel/Radlauf, leicht schmaler am unteren Rand
-    const halfW = (0.042 + 0.068 * Math.sin(Math.pow(u, 0.72) * Math.PI * 0.92)) * (u > 0.75 ? 1.0 - (u - 0.75) * 0.45 : 1.0);
+    // Breite schmal an der Spitze, weit über Gabel/Radlauf, unten sauber freilaufend über der Reifenflanke
+    const halfW = (0.042 + 0.068 * Math.sin(Math.pow(u, 0.72) * Math.PI * 0.92)) * (u > 0.75 ? 1.0 - (u - 0.75) * 0.18 : 1.0);
     // Seitliche Schürzentiefe (umschließt das obere Drittel des Vorderrads tief wie im Original!)
     const skirtDrop = (0.035 + 0.115 * Math.sin(Math.pow(u, 0.85) * Math.PI * 0.88)) * (as * as);
     // Feiner Mittelgrat (Sicke) oben
@@ -458,16 +465,18 @@ function buildSimsonSchwalbe() {
     const y = p.y + ny * (skirtDrop - ridge);
     return [x, y, z];
   }, { thickness: 0.010, flipNormal: false });
-  body.add(new THREE.Mesh(frontFenderGeo, paintM));
-  // Vorderschwinge + untere Federbein-Aufnahme + Chrom-Gabelschraube sichtbar unter dem Kotflügel!
+  frontFork.add(new THREE.Mesh(frontFenderGeo, paintM));
+  // Vorderschwinge + untere Federbein-Aufnahme + Chrom-Gabelschraube mitlenkend unter dem Kotflügel
   for (const s of [-1, 1]) {
-    addTube(body, [[-0.60, 0.275, s * 0.068], [-0.43, 0.295, s * 0.072]], 0.011, darkM);
-    addTube(body, [[-0.54, 0.29, s * 0.074], [-0.46, 0.50, s * 0.070]], 0.012, darkM);
-    addMesh(body, new THREE.CylinderGeometry(0.011, 0.011, 0.018, 12).rotateX(Math.PI / 2), chromeM, -0.46, 0.48, s * 0.106);
+    addTube(frontFork, [[0, 0, s * 0.068], [0.17, 0.020, s * 0.072]], 0.011, darkM);
+    addTube(frontFork, [[0.06, 0.015, s * 0.074], [0.14, 0.225, s * 0.070]], 0.012, darkM);
+    addMesh(frontFork, new THREE.CylinderGeometry(0.011, 0.011, 0.018, 12).rotateX(Math.PI / 2), chromeM, 0.14, 0.205, s * 0.106);
   }
+  root.add(frontFork);
 
   // --- 2. ECHTES SCHWALBE-KNIEBLECH (steil, fast vertikal, U-förmig offen nach hinten um die Beine geschwungen,
   //        mit rundem Übergang ins horizontale Trittbrett — exakt wie auf Originalfoto KR51.2 N 1983!) ---
+  const knieblechXFront = (u) => -0.395 + 0.135 * u + 0.012 * Math.sin(u * Math.PI);
   const knieblechGeo = makeSculptedShell(28, 30, (u, v) => {
     // u=0 oben an der Lampenmaske (y=0.71), u=1 unten am Trittbrett (y=0.235)
     // s = 2v - 1 in [-1, +1]: s=0 Frontmitte, |s|=1 hintere Außenkante der Bein-Flügel
@@ -480,8 +489,8 @@ function buildSimsonSchwalbe() {
     const yBot = 0.235;
     const y = yTop + (yBot - yTop) * u;
 
-    // Front-Linie bei s=0: eng hinter dem Frontschutzblech (-0.435 oben -> -0.295 unten für klaren Lenkspalt!)
-    const xFront = -0.435 + 0.140 * u - 0.014 * Math.sin(u * Math.PI);
+    // Front-Linie bei s=0: sauber hinter dem mitlenkenden Frontschutzblech mit freiem Lenkspalt
+    const xFront = knieblechXFront(u);
 
     // Horizontale Breite der Knieblech-Flügel (oben am Hals 0.15 m, im Kniebereich volle 0.275 m breit!)
     const widthProfile = 0.155 + 0.125 * Math.sin(Math.pow(u, 0.65) * Math.PI * 0.72) + 0.02 * u;
@@ -501,7 +510,7 @@ function buildSimsonSchwalbe() {
     for (let i = 0; i <= 16; i++) {
       const u = i / 16;
       const y = (0.705 - 0.045) + (0.235 - (0.705 - 0.045)) * u;
-      const xFront = -0.435 + 0.140 * u - 0.014 * Math.sin(u * Math.PI);
+      const xFront = knieblechXFront(u);
       const widthProfile = 0.155 + 0.125 * Math.sin(Math.pow(u, 0.65) * Math.PI * 0.72) + 0.02 * u;
       const angle = Math.PI * 0.56;
       const sweepBack = (0.135 + 0.050 * Math.sin(u * Math.PI) + 0.105 * Math.pow(Math.max(0, (u - 0.60) / 0.40), 1.8)) * (1 - Math.cos(angle));
@@ -509,11 +518,11 @@ function buildSimsonSchwalbe() {
     }
     addTube(body, edgePts, 0.0055, rubberM, 20, 6);
   }
-  // Inneres Steuerrohr + schwarzer Batteriefachdeckel innen im Knieblech (sichtbar von hinten/Seite!)
-  addTube(body, [[-0.39, 0.86, 0], [-0.34, 0.46, 0]], 0.024, darkM);
-  addMesh(body, new THREE.BoxGeometry(0.02, 0.14, 0.14), darkM, -0.345, 0.58, 0, 0, 0, -0.18);
+  // Inneres Steuerrohr (positiver Nachlauf, passend zu steerAxis) + schwarzer Batteriefachdeckel innen im Knieblech
+  addTube(body, [[-0.36, 0.86, 0], [-0.412, 0.56, 0]], 0.024, darkM);
+  addMesh(body, new THREE.BoxGeometry(0.02, 0.14, 0.14), darkM, -0.330, 0.58, 0, 0, 0, -0.18);
   // Vintage „Schwalbe“-Schriftzug vorne rechts auf dem Knieblech
-  addMesh(body, new THREE.PlaneGeometry(0.125, 0.036), schwalbeScriptM, -0.355, 0.56, -0.228, 0, Math.PI + 0.58, -0.10);
+  addMesh(body, new THREE.PlaneGeometry(0.125, 0.036), schwalbeScriptM, -0.295, 0.56, -0.228, 0, Math.PI + 0.58, -0.10);
 
   // --- 3. Eckig-konische Lampenmaske (nahtlos über dem Knieblech, Superellipsen-Querschnitt!) ---
   const maskGeo = makeSculptedShell(18, 32, (u, v) => {
@@ -531,18 +540,18 @@ function buildSimsonSchwalbe() {
     return [x + seY * 0.018, cy + seY * rY, seZ * rZ];
   }, { thickness: 0.012 });
   body.add(new THREE.Mesh(maskGeo, paintM));
-  // Frontplatte der Lampenmaske + schwarzer KR51/2-Lampenring + echter optischer 3D-Scheinwerfer + Hupe!
-  addMesh(body, new THREE.BoxGeometry(0.02, 0.21, 0.18), paintM, -0.505, 0.768, 0, 0, 0, 0.14);
-  addMesh(body, new THREE.BoxGeometry(0.026, 0.158, 0.158), rubberM, -0.522, 0.798, 0, 0, 0, 0.12);
+  // Frontplatte der Lampenmaske + schwarzer KR51/2-Lampenring + echter optischer 3D-Scheinwerfer + Hupe (bündig geneigt!)
+  addMesh(body, new THREE.BoxGeometry(0.02, 0.21, 0.18), paintM, -0.506, 0.768, 0, 0, 0, -0.14);
+  addMesh(body, new THREE.BoxGeometry(0.026, 0.158, 0.158), rubberM, -0.516, 0.798, 0, 0, 0, -0.12);
   const head = new THREE.Group();
   head.name = 'light_head';
   const schwLamp = makeOpticalHeadlight(0.066, { bezelMat: chromeM, lensMat: flutedGlassM, depth: 0.048 });
-  schwLamp.position.set(-0.536, 0.798, 0);
-  schwLamp.rotation.z = 0.12;
+  schwLamp.position.set(-0.530, 0.798, 0);
+  schwLamp.rotation.z = -0.12;
   head.add(schwLamp);
   root.add(head);
-  // Runde verchromte Hupe direkt unter dem Scheinwerfer
-  addMesh(body, new THREE.CylinderGeometry(0.030, 0.030, 0.012, 18).rotateZ(Math.PI / 2), hornGrilleM, -0.512, 0.678, 0, 0, 0, 0.14);
+  // Runde verchromte Hupe direkt unter dem Scheinwerfer (bündig vor der Frontplatte)
+  addMesh(body, new THREE.CylinderGeometry(0.030, 0.030, 0.012, 18).rotateZ(Math.PI / 2), hornGrilleM, -0.530, 0.678, 0, 0, 0, -0.14);
 
   // --- 4. Geriffelte Alu-Trittbretter + geschwungener Motortunnel mit Kederband & Rändelmutter ---
   for (const s of [-1, 1]) {
@@ -686,7 +695,7 @@ function buildSimsonSchwalbe() {
   // --- Originales Lenkerblech mit Rundtacho, Parklicht, Griffen, Ochsenaugen-Blinkern & Chromspiegel ---
   const steer = new THREE.Group();
   steer.name = 'steering_wheel';
-  steer.position.set(-0.39, 0.895, 0);
+  steer.position.set(-0.36, 0.895, 0);
   const cowlCover = makeSymmetricLoft([
     { x: -0.085, profile: [[0, 0], [0.005, 0.088], [0.036, 0.092], [0.044, 0]] },
     { x: 0.0, profile: [[0.005, 0], [0.01, 0.132], [0.052, 0.128], [0.064, 0]] },
@@ -830,7 +839,7 @@ function buildTrabant601() {
   }
 
   // Unterboden, offener Motorraum & Spritzwand
-  addMesh(body, new THREE.BoxGeometry(2.54, 0.055, 1.18), darkM, 0.44, 0.265, 0);
+  addMesh(body, new THREE.BoxGeometry(2.54, 0.055, 1.08), darkM, 0.44, 0.265, 0);
   addMesh(body, new THREE.BoxGeometry(0.92, 0.035, 1.06), darkM, -1.24, 0.265, 0);
   addMesh(body, new THREE.BoxGeometry(0.06, 0.56, 1.24), darkM, -0.71, 0.56, 0);
 
@@ -1167,7 +1176,7 @@ function buildBierkastenMoped() {
   ], 14);
   for (let gx = 0; gx < 5; gx++) {
     for (let gz = 0; gz < 4; gz++) {
-      if (gx >= 1 && gx <= 3 && gz >= 1 && gz <= 2) continue;
+      if (gx >= 1 && gx <= 4 && gz >= 1 && gz <= 2) continue;
       const bx = cX0 + 0.085 + gx * 0.122;
       const bz = -0.155 + gz * 0.103;
       addMesh(body, bottleGeo, bottleM, bx, 0.39, bz);
@@ -1178,9 +1187,9 @@ function buildBierkastenMoped() {
   }
   // Gestepptes Leder-Sitzkissen
   const padGeo = makeSymmetricLoft([
-    { x: -0.22, profile: [[0.545, 0], [0.555, 0.125], [0.625, 0.13], [0.642, 0.09], [0.648, 0]] },
-    { x: 0.02, profile: [[0.545, 0], [0.555, 0.14], [0.635, 0.145], [0.652, 0.10], [0.658, 0]] },
-    { x: 0.24, profile: [[0.545, 0], [0.555, 0.13], [0.63, 0.135], [0.645, 0.095], [0.65, 0]] }
+    { x: -0.22, profile: [[0.545, 0], [0.555, 0.118], [0.625, 0.122], [0.642, 0.085], [0.648, 0]] },
+    { x: 0.02, profile: [[0.545, 0], [0.555, 0.128], [0.635, 0.132], [0.652, 0.092], [0.658, 0]] },
+    { x: 0.24, profile: [[0.545, 0], [0.555, 0.120], [0.63, 0.124], [0.645, 0.088], [0.65, 0]] }
   ], { longSteps: 14 });
   body.add(new THREE.Mesh(padGeo, seatM));
 
@@ -1231,13 +1240,13 @@ function buildMonstertruck() {
     wheelbase: 3.00,
     hoodOpenRad: -0.78,
     steerAxis: [0.92, 0.39, 0],
-    exhaustTips: [[0.66, 2.74, -0.98], [0.66, 2.74, 0.98]],
+    exhaustTips: [[0.66, 2.74, -1.09], [0.66, 2.74, 1.09]],
     exhaustDirs: [[0, 1, 0], [0, 1, 0]],
     cameras: {
       cockpitEye: [-0.08, 2.34, 0.42],
       cockpitLook: [-12.0, 1.98, 0.38],
-      hoodEye: [-0.90, 2.26, 0],
-      hoodLook: [-12.9, 1.82, 0],
+      hoodEye: [-0.86, 2.54, 0],
+      hoodLook: [-12.9, 2.02, 0],
       chaseDist: 8.6,
       chaseHeight: 3.2
     },
@@ -1361,7 +1370,7 @@ function buildMonstertruck() {
     addMesh(body, new THREE.BoxGeometry(4.60, 0.028, 0.018), chromeM, 0.0, 1.82, s * 0.962);
     addMesh(body, new THREE.BoxGeometry(1.90, 0.024, 0.016), chromeM, 0.0, 1.37, s * 0.955);
     addMesh(body, new THREE.PlaneGeometry(1.48, 0.44), doorGraphicM, -0.18, 1.59, s * 0.996, 0, s > 0 ? 0 : Math.PI, 0);
-    addMesh(body, new THREE.PlaneGeometry(1.38, 0.24), bedGraphicM, 1.54, 1.90, s * 0.985, 0, s > 0 ? 0 : Math.PI, 0);
+    body.add(new THREE.Mesh(makeCurvedDecal(0.94, 2.14, 1.84, 1.99, (x, y) => zOutTruck(x, y) + 0.004, s, 20, 8), bedGraphicM));
     addMesh(body, new THREE.BoxGeometry(0.14, 0.032, 0.028), chromeM, 0.34, 1.86, s * 0.988);
     addMesh(body, new THREE.BoxGeometry(0.016, 0.66, 0.014), darkM, 0.56, 1.66, s * 0.978);
     body.add(makeWheelWellArch(-1.50, 1.24, 0.54, 0.28, darkM, s * 0.82));
@@ -1386,9 +1395,9 @@ function buildMonstertruck() {
   for (let vi = -4; vi <= 4; vi++) addMesh(body, new THREE.BoxGeometry(0.032, 0.46, 0.018), brightGrilleM, -2.414, 1.67, vi * 0.125);
   addMesh(body, new THREE.BoxGeometry(0.048, 0.48, 0.058), brightGrilleM, -2.422, 1.67, 0);
 
-  // Sichtbare verchromte V8-Fächerkrümmer & Sammlerrohre entlang des Rahmens hoch zu den Stacks!
+  // Sichtbare verchromte V8-Fächerkrümmer & Sammlerrohre entlang des Rahmens hoch zu den außenliegenden Stacks!
   for (const s of [-1, 1]) {
-    addTube(body, [[-1.55, 1.48, s * 0.48], [-1.35, 1.18, s * 0.54], [-0.40, 1.16, s * 0.56], [0.58, 1.38, s * 0.90], [0.66, 1.50, s * 0.96]], 0.044, brightGrilleM, 24, 10);
+    addTube(body, [[-1.55, 1.48, s * 0.48], [-1.35, 1.18, s * 0.54], [-0.40, 1.16, s * 0.56], [0.58, 1.22, s * 0.94], [0.66, 1.44, s * 1.065]], 0.044, brightGrilleM, 24, 10);
     for (const hx of [-1.72, -1.56, -1.40, -1.24]) {
       addTube(body, [[hx, 1.64, s * 0.42], [hx + 0.06, 1.42, s * 0.56], [-1.35, 1.18, s * 0.54]], 0.022, brightGrilleM, 10, 8);
     }
@@ -1457,8 +1466,8 @@ function buildMonstertruck() {
   addTube(body, [[0.72, 1.46, -0.78], [0.72, 2.74, -0.72], [0.72, 2.86, -0.50], [0.72, 2.86, 0.50], [0.72, 2.74, 0.72], [0.72, 1.46, 0.78]], 0.044, chromeM, 28, 12);
   for (const s of [-1, 1]) {
     addTube(body, [[0.72, 2.72, s * 0.68], [1.56, 1.46, s * 0.76]], 0.040, chromeM);
-    addMesh(body, new THREE.CylinderGeometry(0.064, 0.064, 1.24, 18), chromeM, 0.66, 2.04, s * 0.96);
-    addMesh(body, new THREE.CylinderGeometry(0.068, 0.064, 0.18, 18), chromeM, 0.66, 2.68, s * 0.98, s * 0.22, 0, 0);
+    addMesh(body, new THREE.CylinderGeometry(0.064, 0.064, 1.24, 18), chromeM, 0.66, 2.04, s * 1.065);
+    addMesh(body, new THREE.CylinderGeometry(0.068, 0.064, 0.18, 18), chromeM, 0.66, 2.68, s * 1.085, s * 0.22, 0, 0);
   }
   for (const lz of [-0.45, -0.15, 0.15, 0.45]) {
     addMesh(body, new THREE.CylinderGeometry(0.092, 0.075, 0.095, 18).rotateZ(Math.PI / 2), chromeM, 0.68, 2.97, lz);

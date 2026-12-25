@@ -21,7 +21,9 @@
     async init() {
       if (this.ready) {
         if (this.ctx && this.ctx.state === 'suspended') {
-          await this.ctx.resume();
+          try {
+            await this.ctx.resume();
+          } catch (_err) {}
         }
         return;
       }
@@ -32,7 +34,38 @@
         return this._initPromise;
       }
 
-      this._initPromise = this._doInit();
+      this._initPromise = this._doInit()
+        .then(() => {
+          if (!this.ready) {
+            this._initPromise = null;
+          }
+        })
+        .catch((err) => {
+          if (!this.ready) {
+            if (this.workletNode) {
+              try {
+                this.workletNode.disconnect();
+              } catch (_e) {}
+              this.workletNode.port.onmessage = null;
+              this.workletNode = null;
+            }
+            if (this.scriptNode) {
+              try {
+                this.scriptNode.disconnect();
+              } catch (_e) {}
+              this.scriptNode = null;
+            }
+            if (this.ctx) {
+              this.ctx.close().catch(() => {});
+              this.ctx = null;
+            }
+            this.gainNode = null;
+            this.dspFallback = null;
+            this.mode = 'none';
+          }
+          this._initPromise = null;
+          throw err;
+        });
       return this._initPromise;
     }
 
@@ -62,8 +95,8 @@
 
       if (canWorklet) {
         try {
-          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261224at');
-          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261224at');
+          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261225a');
+          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261225a');
           this.workletNode = new AudioWorkletNode(this.ctx, 'engine-audio-processor', {
             numberOfInputs: 0,
             numberOfOutputs: 1,
@@ -74,23 +107,33 @@
               this.scopeSamples.set(event.data.samples);
             }
           };
-          this.workletNode.port.postMessage({ type: 'gain', value: this.muted ? 0 : this.volume });
+          this.workletNode.port.postMessage({ type: 'gain', value: this.volume });
           this.workletNode.connect(this.gainNode);
           this.mode = 'worklet';
           this.ready = true;
-          if (this.ctx.state === 'suspended') {
-            await this.ctx.resume();
-          }
-          return;
         } catch (_err) {
-          // Fall back seamlessly to ScriptProcessorNode
+          // Disconnect and discard any partially created Worklet node before falling back
+          if (this.workletNode) {
+            try {
+              this.workletNode.disconnect();
+            } catch (_dErr) {}
+            this.workletNode.port.onmessage = null;
+            this.workletNode = null;
+          }
         }
       }
 
-      this._setupScriptFallback();
-      this.ready = true;
+      if (!this.ready) {
+        this._setupScriptFallback();
+        this.ready = true;
+      }
+
       if (this.ctx.state === 'suspended') {
-        await this.ctx.resume();
+        try {
+          await this.ctx.resume();
+        } catch (_resErr) {
+          // Autoplay policy may block resume until the next user gesture; keep graph intact
+        }
       }
     }
 
@@ -101,9 +144,9 @@
       this.scriptNode.onaudioprocess = (event) => {
         const left = event.outputBuffer.getChannelData(0);
         const right = event.outputBuffer.getChannelData(1);
-        this.dspFallback.processBlock(left, this.muted ? 0 : this.volume);
+        this.dspFallback.processBlock(left, this.volume);
         right.set(left);
-        this.scopeSamples.set(this.dspFallback.scopeBuffer);
+        this.scopeSamples.set(this.dspFallback.getOrderedScope());
       };
       this.scriptNode.connect(this.gainNode);
       this.mode = 'script';
@@ -112,7 +155,7 @@
     setVolume(val) {
       this.volume = Math.max(0, Math.min(1, val));
       if (this.workletNode) {
-        this.workletNode.port.postMessage({ type: 'gain', value: this.muted ? 0 : this.volume });
+        this.workletNode.port.postMessage({ type: 'gain', value: this.volume });
       }
     }
 
@@ -120,9 +163,6 @@
       this.muted = Boolean(muted);
       if (this.gainNode && this.ctx) {
         this.gainNode.gain.setTargetAtTime(this.muted ? 0 : 1.0, this.ctx.currentTime, 0.02);
-      }
-      if (this.workletNode) {
-        this.workletNode.port.postMessage({ type: 'gain', value: this.muted ? 0 : this.volume });
       }
     }
 
@@ -150,6 +190,11 @@
         ignitionOn: physics.ignitionOn && physics.fuelEnabled,
         starterActive: physics.starterActive,
         limiterCut: physics.limiterCutActive || physics.launchCutActive || physics.shiftCutActive,
+        dieselPopcornActive: Boolean(
+          physics.limiterCutActive &&
+            physics.ecu &&
+            (physics.ecu.revLimiterType === 'hard' || (physics.ecu.diesel && physics.ecu.diesel.popcornLimiter))
+        ),
         turboSpool: physics.turboSpool,
         bovPulse: physics.bovPulse,
         backfirePulse: physics.backfirePulse,

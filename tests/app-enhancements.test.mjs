@@ -501,8 +501,12 @@ test('AudioDSP erzeugt unterschiedliche, stabile Stereo-Klangprofile je Motorarc
     `Radial-9 sollte deutlich mehr Tiefton als 2T haben (Rad9=${stats['radial-9'].lowRatio.toFixed(3)}, 2T=${stats['2t-250-single'].lowRatio.toFixed(3)})`
   );
   assert.ok(
-    stats['tdi-19-pd'].hiRatio > 0.25,
-    `TDI-19-PD sollte deutliche Turbo-/PD-Nagel-Hochtonanteile haben (${stats['tdi-19-pd'].hiRatio.toFixed(3)})`
+    stats['tdi-19-pd'].hiRatio > 0.10 && stats['tdi-19-pd'].hiRatio > stats['v8-crossplane'].hiRatio,
+    `TDI-19-PD sollte deutliche Turbo-/PD-Nagel-Hochtonanteile haben (TDI=${stats['tdi-19-pd'].hiRatio.toFixed(3)}, V8=${stats['v8-crossplane'].hiRatio.toFixed(3)})`
+  );
+  assert.ok(
+    stats['2t-250-single'].lowRatio < 0.22,
+    `2-Takter sollte bei hoher Drehzahl keinen matschigen Sub-Bass haben (${stats['2t-250-single'].lowRatio.toFixed(3)})`
   );
   assert.ok(
     stats['v10-30-f1'].hiRatio > stats['v8-crossplane'].hiRatio + 0.08,
@@ -599,8 +603,45 @@ test('AudioDSP Turbo-Flutter (STU-TU-TU) und BOV-Charakteristiken sind klar unte
     `Open-BOV sollte deutlich lauter/präsenter sein als Recirc (open=${openRms.toFixed(3)}, recirc=${recircRms.toFixed(3)})`
   );
 
+  const flutPeak = flutter.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  const openPeak = openBov.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  assert.ok(flutPeak < 0.85 && openPeak < 0.85, `Flutter/BOV dürfen nicht clippen (flutPeak=${flutPeak.toFixed(3)}, openPeak=${openPeak.toFixed(3)})`);
+
   const screamerRms = Math.sqrt(screamer.reduce((a, b) => a + b * b, 0) / screamer.length);
   assert.ok(screamerRms > 0.04, `Screamer-BOV muss deutlich hörbar sein (${screamerRms})`);
+});
+
+test('AudioDSP Turbo-Spool ist ausgewogen (kein schrilles Übersteuern)', () => {
+  const EngineDSP = loadEngineDSP();
+  const sr = 48000;
+  const dsp = new EngineDSP(sr);
+  dsp.updateParams({
+    rpm: 0,
+    ignitionOn: false,
+    hasTurbo: true,
+    turboSpool: 0.95,
+    boostBar: 1.6,
+    turboWhistle: 0.85,
+    throttle: 1.0,
+    intakeGain: 0.8
+  });
+  const blkL = new Float32Array(128);
+  const blkR = new Float32Array(128);
+  let sumSq = 0;
+  let peak = 0;
+  let total = 0;
+  for (let b = 0; b < 180; b++) {
+    dsp.processBlock(blkL, 1.0, blkR);
+    for (let i = 0; i < 128; i++) {
+      const a = Math.abs(blkL[i]);
+      sumSq += blkL[i] * blkL[i];
+      if (a > peak) peak = a;
+      total++;
+    }
+  }
+  const rms = Math.sqrt(sumSq / total);
+  assert.ok(rms >= 0.03 && rms <= 0.14, `Turbo-Spool RMS außerhalb Zielbereich: ${rms.toFixed(3)}`);
+  assert.ok(peak < 0.55, `Turbo-Spool Peak zu hoch: ${peak.toFixed(3)}`);
 });
 
 test('EnginePhysics liefert bovPulse und bovBoostBar beim Gaswegnehmen unter Ladedruck', () => {

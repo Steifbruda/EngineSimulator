@@ -2,19 +2,19 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227j';
-import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227j';
-import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227j';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261227j';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227j';
-import { CarModel } from './car-model.js?v=20261227j';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261227j';
-import { Effects } from './effects.js?v=20261227j';
-import { RunTimer } from './run-timer.js?v=20261227j';
-import { Track } from './track.js?v=20261227j';
-import { TrackView } from './track-view.js?v=20261227j';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227j';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227j';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227k';
+import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227k';
+import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227k';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227k';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227k';
+import { CarModel } from './car-model.js?v=20261227k';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261227k';
+import { Effects } from './effects.js?v=20261227k';
+import { RunTimer } from './run-timer.js?v=20261227k';
+import { Track } from './track.js?v=20261227k';
+import { TrackView } from './track-view.js?v=20261227k';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227k';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227k';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];

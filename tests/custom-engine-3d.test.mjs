@@ -636,3 +636,94 @@ test('Auspuffflammen, Endrohr-Ausrichtung und Heiß-/Kalt-Glow stimmen über all
   checkHotMats(rt, 'i4-sport+single_gt30');
   rt.dispose();
 });
+
+test('2-Takt Filter/Auspuff, Wankel Filter/Zündspulen und water_air/wmi_meth Rohre bleiben kollisionsfrei', async () => {
+  const presets = EngineSim.PRESETS || [];
+  const boxVol = (b) => {
+    if (b.isEmpty()) return 0;
+    const s = b.getSize(new THREE.Vector3());
+    return s.x * s.y * s.z;
+  };
+  const pairOverlap = (partsA, partsB) => {
+    let vol = 0;
+    for (const a of partsA) {
+      const ba = new THREE.Box3().setFromObject(a.obj);
+      for (const b of partsB) {
+        if (a === b) continue;
+        vol += boxVol(ba.clone().intersect(new THREE.Box3().setFromObject(b.obj)));
+      }
+    }
+    return vol;
+  };
+  const vertsInsideCount = (srcParts, tgtParts) => {
+    let inside = 0;
+    const v = new THREE.Vector3();
+    const boxes = tgtParts.map((p) => new THREE.Box3().setFromObject(p.obj));
+    for (const sp of srcParts) {
+      const pos = sp.obj.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(sp.obj.matrixWorld);
+        if (boxes.some((b) => b.containsPoint(v))) inside++;
+      }
+    }
+    return inside;
+  };
+
+  // 1. Custom 2-Takt (Inline-6, V5, V10, W12, Boxer-6)
+  const twoStrokes = [
+    ['I6 2T', { id: 'c-i6-2t', type: 'inline', cylinders: 6, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' }],
+    ['V5 2T', { id: 'c-v5-2t', type: 'v', cylinders: 5, bankAngleDeg: 60, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' }],
+    ['V10 2T', { id: 'c-v10-2t', type: 'v', cylinders: 10, bankAngleDeg: 72, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' }],
+    ['W12 2T', { id: 'c-w12-2t', type: 'v', isWEngine: true, cylinders: 12, bankAngleDeg: 72, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' }],
+    ['Boxer-6 2T', { id: 'c-b6-2t', type: 'boxer', cylinders: 6, bankAngleDeg: 180, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' }]
+  ];
+  for (const [name, pr] of twoStrokes) {
+    const m = new EngineModel(buildCustomEngineModel(pr));
+    const filters = m.parts.filter((p) => /^air_filter_\d+$/.test(p.obj.userData.partId));
+    const chambers = m.parts.filter((p) => /^expansion_chamber_\d+$/.test(p.obj.userData.partId));
+    const silencers = m.parts.filter((p) => /^silencer_\d+$/.test(p.obj.userData.partId));
+    assert.equal(pairOverlap(filters, filters), 0, `${name}: rote Luftfilter überlappen sich`);
+    for (const ch of chambers) {
+      const idx = ch.obj.userData.partId.replace('expansion_chamber_', '');
+      const foreign = silencers.filter((s) => s.obj.userData.partId !== `silencer_${idx}`);
+      assert.equal(pairOverlap([ch], foreign), 0, `${name}: ${ch.obj.userData.partId} clippt in fremden Schalldämpfer`);
+    }
+    for (const f of m.exhaustFlames) {
+      const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(f.group.quaternion);
+      assert.ok(dir.x > 0.5, `${name}: Auspuffflamme zeigt nicht nach +X`);
+    }
+    m.dispose();
+  }
+
+  // 2. Custom Wankel (1-Rotor & 4-Rotor Sauger)
+  for (const rotors of [1, 4]) {
+    const m = new EngineModel(buildCustomEngineModel({ id: `c-w${rotors}`, type: 'rotary', cylinders: rotors, boreMm: 80, strokeMm: 80, rodLengthMm: 100, fuelType: 'gasoline', aspiration: 'na' }));
+    const filt = m.parts.filter((p) => /^air_filter/.test(p.obj.userData.partId));
+    const belt = m.parts.filter((p) => /belt|alternator|pulley/.test(p.obj.userData.partId));
+    const coils = m.parts.filter((p) => /^ignition_coil/.test(p.obj.userData.partId));
+    const exh = m.parts.filter((p) => /^exhaust_manifold/.test(p.obj.userData.partId));
+    assert.equal(pairOverlap(filt, belt), 0, `Wankel-${rotors}: Luftfilter clippt mit Lichtmaschine/Riemen`);
+    assert.equal(pairOverlap(coils, exh), 0, `Wankel-${rotors}: Zündspulen clippen mit Abgaskrümmer`);
+    m.dispose();
+  }
+
+  // 3. water_air & wmi_meth auf i4-20-wrc (echte Vertex-Prüfung gegen Abgaskrümmer & Lichtmaschine)
+  const wrcPreset = presets.find((e) => e.id === 'i4-20-wrc');
+  const wrcStock = stockParts('i4-20-wrc');
+  for (const icOpt of ['water_air', 'wmi_meth']) {
+    const m = new EngineModel(await load('./assets/models/engines/i4-20-wrc.glb'));
+    const res = watch(m);
+    res.scan();
+    const plan = planTuning('i4-20-wrc', { ...wrcStock, intercooler: icOpt }, wrcStock, wrcPreset);
+    m.applyTuning(await loadTuning('i4-20-wrc', plan, load));
+    const hp = m.parts.filter((p) => /^charge_pipe_hot/.test(p.obj.userData.partId));
+    const em = m.parts.filter((p) => /^exhaust_manifold/.test(p.obj.userData.partId));
+    const wmi = m.parts.filter((p) => /intercooler_w2a/.test(p.obj.userData.partId));
+    const alt = m.parts.filter((p) => /alternator|accessory_belt/.test(p.obj.userData.partId));
+    assert.equal(vertsInsideCount(hp, em), 0, `i4-20-wrc ${icOpt}: charge_pipe_hot durchdringt Abgaskrümmer`);
+    assert.equal(vertsInsideCount(wmi, alt), 0, `i4-20-wrc ${icOpt}: intercooler_w2a durchdringt Lichtmaschine/Riemen`);
+    res.scan();
+    m.dispose();
+    assert.equal(res.open.size, 0, `i4-20-wrc ${icOpt}: Ressourcen-Leak nach dispose()`);
+  }
+});

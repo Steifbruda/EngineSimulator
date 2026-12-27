@@ -5,7 +5,7 @@ import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
   lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, animatedPart, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261227j';
+} from './bolt-on-core.js?v=20261227k';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
@@ -318,8 +318,14 @@ function heatExchanger(model, asm, from) {
   const coreY = sizeOf(fr.core).y;
   const w = THREE.MathUtils.clamp(coreY * 1.15, 0.22, 0.42);
   const h = 0.115 * k;
-  const c = V(frontX - 0.055 * k, fr.crankY, fr.bottom + h / 2 + 0.018);
+  const c = V(frontX - 0.055 * k, fr.crankY, Math.max(fr.bottom + h * 0.52, fr.crankZ - 0.055 * k));
   radiatorCore(asm, c, X.clone().negate(), V(0, 1, 0), w, h, 0.032);
+  // Seitliche Aluguss-Endkästen & Haltebügel zum Motorblock (kein schwebender Kühler!)
+  for (const s of [-1, 1]) {
+    asm.add(roundBox(0.036, 0.024, h * 1.02, 0.005), 'aluguss', basis(c.clone().add(V(0, s * (w / 2 + 0.012), 0)), X, V(0, 1, 0)));
+    const brLen = Math.max(0.04, frontX + 0.015 - c.x);
+    asm.add(box(brLen, 0.014, 0.012), 'alu', frame(c.clone().add(V(brLen * 0.5, s * (w * 0.42), h * 0.46)), X));
+  }
   const sideSign = Math.abs(from.y - fr.crankY) > 0.02 ? Math.sign(from.y - fr.crankY) : -1;
   const pump = c.clone().add(V(0.045 * k, sideSign * (w / 2 + 0.028 * k), 0));
   asm.add(cyl(0.020 * k, 0.020 * k, 0.055 * k, 20), 'dunkel', frame(pump.clone().add(V(-0.028 * k, 0, 0)), X));
@@ -339,9 +345,9 @@ function heatExchanger(model, asm, from) {
       V(routeX, routeY, from.z + dz),
       V(pump.x + 0.045 * k, routeY, pump.z + dz + 0.02),
       pump.clone().add(V(0.045 * k, 0, dz))
-    ], 0.007, 'gummi');
+    ], 0.007, 'silikon_blau');
   }
-  asm.tube([pump.clone().add(V(-0.028 * k, 0, 0)), c.clone().add(V(0.018, sideSign * (w / 2), 0))], 0.007, 'gummi');
+  asm.tube([pump.clone().add(V(-0.028 * k, 0, 0)), c.clone().add(V(0.018, sideSign * (w / 2), 0))], 0.007, 'silikon_blau');
 }
 
 function intercooler(model, option, ctx) {
@@ -399,12 +405,12 @@ function intercooler(model, option, ctx) {
     const cd = 0.072 * ks;
     const obs = obstacles(model, /^(intercooler_|charge_pipe_)/);
 
-    // 4 saubere Kandidaten entlang der Ansaugseite/über der Drosselklappe testen (nie vor der Steuerkette!)
+    // Koaxialen Kandidaten bevorzugen, dann kompakte Ausweichpositionen gegen obs testen
     const candidates = [
-      end.clone().addScaledVector(flow, -0.14 * ks).add(V(0, intakeSideY * 0.075 * ks, 0.025 * ks)),
-      end.clone().addScaledVector(flow, -0.16 * ks).add(V(0, intakeSideY * 0.115 * ks, 0.0)),
-      end.clone().addScaledVector(flow, -0.12 * ks).add(V(0, intakeSideY * 0.06 * ks, 0.085 * ks)),
-      end.clone().addScaledVector(flow, -0.18 * ks).add(V(0, intakeSideY * 0.04 * ks, 0.05 * ks))
+      end.clone().addScaledVector(flow, -0.175 * ks),
+      end.clone().addScaledVector(flow, -0.175 * ks).add(V(0, intakeSideY * 0.055 * ks, 0.0)),
+      end.clone().addScaledVector(flow, -0.165 * ks).add(V(0, 0, 0.055 * ks)),
+      end.clone().addScaledVector(flow, -0.175 * ks).add(V(0, -intakeSideY * 0.055 * ks, 0.0))
     ];
     let core = candidates[0];
     let bestScore = Infinity;
@@ -447,16 +453,27 @@ function intercooler(model, option, ctx) {
     if (coolers.length || hotPipes.length || coldPipes.length) hidePipes();
     const hotPipe = new Assembly(model, 'charge_pipe_hot', `Ladeluftrohr heiß (${label})`, 'intercooling', 'Ladeluft', V(0, 0, 0.14), false, { exactId: true });
     const coldPipe = new Assembly(model, 'charge_pipe_cold', `Ladeluftrohr kalt (${label})`, 'intercooling', 'Ladeluft', V(0, 0, 0.14), false, { exactId: true });
+    const inLead = inP.clone().addScaledVector(flow, -0.048 * ks);
+    const routeHotToW2A = (pStart, pEnd, pEndLead) => {
+      const outY = Math.abs(pStart.y - fr.crankY) > 0.02 ? Math.sign(pStart.y - fr.crankY) : 1;
+      const p1 = pStart.clone().add(V(-0.025 * ks, outY * 0.065 * ks, 0.025 * ks));
+      const topZ = Math.max(fr.top + 0.05 * ks, pStart.z + 0.06 * ks, pEnd.z + 0.045 * ks);
+      const p2 = V(Math.min(pStart.x, fr.front + 0.04 * ks), p1.y * 0.85, topZ);
+      const p3 = V((p2.x + pEndLead.x) * 0.5, (p2.y + pEndLead.y) * 0.5, topZ);
+      return [pStart, p1, p2, p3, pEndLead, pEnd];
+    };
     if (hotPs.length > 1) {
-      const col = inP.clone().addScaledVector(flow, -0.05);
+      const col = inLead.clone().addScaledVector(flow, -0.045 * ks);
       const rBranch = r * 0.78;
-      for (const p of hotPs) chargePipe(hotPipe, arch(p, col, 0.045), rBranch, 'alu', 'gummi');
+      for (const p of hotPs) chargePipe(hotPipe, routeHotToW2A(p, col, col.clone().add(V(-0.025 * ks, 0, 0.02 * ks))), rBranch, 'alu', 'gummi');
       hotPipe.add(sphere(r * 1.16, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
-      chargePipe(hotPipe, [col, col.clone().lerp(inP, 0.5), inP], r, 'alu', 'gummi');
+      chargePipe(hotPipe, [col, inLead, inP], r, 'alu', 'gummi');
     } else {
-      chargePipe(hotPipe, arch(start, inP, 0.045), r, 'alu', 'gummi');
+      chargePipe(hotPipe, routeHotToW2A(start, inP, inLead), r, 'alu', 'gummi');
     }
-    chargePipe(coldPipe, [outP, outP.clone().addScaledVector(flow, 0.025), end.clone().addScaledVector(flow, -0.025), end], r, 'alu', 'gummi');
+    const dCold = outP.distanceTo(end);
+    const coldLead = Math.min(0.024, dCold * 0.28);
+    chargePipe(coldPipe, [outP, outP.clone().addScaledVector(flow, coldLead), end.clone().addScaledVector(flow, -coldLead), end], r, 'alu', 'gummi');
 
     // Kühlwasser außen um den Block/Riementrieb zum kompakten Front-Wärmetauscher
     heatExchanger(model, asm, waterA.clone().lerp(waterB, 0.5));
@@ -464,12 +481,33 @@ function intercooler(model, option, ctx) {
       const nozzle = end.clone().addScaledVector(flow, -0.05).add(V(0, 0, 0.022));
       asm.add(cyl(0.004, 0.004, 0.018), 'messing', frame(nozzle, UP));
       asm.add(hex(0.006, 0.006), 'messing', frame(nozzle.clone().add(V(0, 0, 0.018)), UP));
-      const tank = V(bodyFrontX(model, fr) - 0.02, fr.core.min.y - 0.095, fr.crankZ + 0.06);
+      const fX = bodyFrontX(model, fr);
+      const tankObs = obstacles(model, /^(intercooler_|charge_pipe_)/);
+      const tankCands = [
+        V(fX - 0.02, fr.core.min.y - 0.145 * ks, fr.crankZ + 0.075 * ks),
+        V(fX + 0.04, fr.core.min.y - 0.155 * ks, fr.crankZ + 0.06 * ks),
+        V(fX - 0.02, fr.core.max.y + 0.145 * ks, fr.crankZ + 0.075 * ks),
+        V(fX - 0.08, fr.core.min.y - 0.125 * ks, fr.crankZ + 0.095 * ks)
+      ];
+      let tank = tankCands[0];
+      let bestTankScore = Infinity;
+      const tBox = new THREE.Box3();
+      for (let ti2 = 0; ti2 < tankCands.length; ti2++) {
+        const cand = tankCands[ti2];
+        tBox.setFromCenterAndSize(cand, V(0.14, 0.10, 0.18));
+        const sc = overlapVolume(tBox, tankObs) + ti2 * 1e-5;
+        if (sc < bestTankScore) {
+          bestTankScore = sc;
+          tank = cand;
+        }
+      }
       asm.add(roundBox(0.12, 0.08, 0.16, 0.012), 'milchig', basis(tank, X, V(0, 1, 0)));
       asm.add(cyl(0.016, 0.016, 0.012), 'blau', frame(tank.clone().add(V(0, 0, 0.08)), UP));
       const pumpPos = tank.clone().add(V(0.06, 0, -0.06));
       asm.add(cyl(0.014, 0.014, 0.05), 'dunkel', frame(pumpPos, X));
-      asm.add(box(0.02, 0.045, 0.008), 'alu', frame(tank.clone().add(V(0.04, 0.04, 0.0)), X));
+      const brY = tank.y < fr.crankY ? fr.core.min.y : fr.core.max.y;
+      const brLen = Math.max(0.02, Math.abs(tank.y - brY));
+      asm.add(box(0.02, brLen, 0.008), 'alu', frame(V(tank.x + 0.03, (tank.y + brY) * 0.5, tank.z), X));
       asm.tube([pumpPos.clone().add(V(0.05, 0, 0)), tank.clone().lerp(nozzle, 0.5).add(V(0, 0, 0.1)), nozzle.clone().add(V(0, 0, 0.03))], 0.003, 'geflecht');
       addTag(asm, 'WMI', tank.clone().add(V(-0.0601, 0, 0)), X.clone().negate(), UP, 0.05, { bg: '#1d4ed8', fg: '#ffffff' });
     }

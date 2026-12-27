@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, lathe, cyl, torus, box,
   ovalCyl, sphere, Assembly, animatedPart, exhaustOutlets, nearestOn, axisOf, surface, scaledClones, refinish, optName
-} from './bolt-on-core.js?v=20261227e';
+} from './bolt-on-core.js?v=20261227f';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Querrichtung für ovale Töpfe: lokale X des Topfes zeigt zur Seite

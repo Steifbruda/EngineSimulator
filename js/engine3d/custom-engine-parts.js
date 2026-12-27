@@ -1048,7 +1048,7 @@ export function makeTurboUnitParts(root, M, {
     label: 'Offener Falten-Luftfilter (Turbo)'
   });
 
-  // V-Band-Schelle, Downpipe, Katalysator & Messing-Lambdasonde
+  // V-Band-Schelle, Auslassbogen & koaxiale vertikale Downpipe + Katalysator + Sechskant-Lambdasonde
   const vbX = turbX + r * 0.66;
   addPart(root, new THREE.TorusGeometry(r * 0.46, r * 0.065, 8, 22).rotateY(Math.PI / 2), M.stahl, {
     partId: `vband_clamp${suffix}`,
@@ -1060,10 +1060,11 @@ export function makeTurboUnitParts(root, M, {
   });
   const dpX = vbX + r * 0.62;
   const dpZTop = pos.z - r * 0.68;
+  const dpY = pos.y + sideSign * r * 0.16;
   const outPts = [
     new THREE.Vector3(vbX, pos.y, pos.z),
     new THREE.Vector3(dpX, pos.y + sideSign * r * 0.12, pos.z - r * 0.16),
-    new THREE.Vector3(dpX, pos.y + sideSign * r * 0.16, dpZTop)
+    new THREE.Vector3(dpX, dpY, dpZTop)
   ];
   addPart(root, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outPts), 16, r * 0.34, 12, false), M.abgas, {
     partId: `turbine_outlet_pipe${suffix}`,
@@ -1073,42 +1074,13 @@ export function makeTurboUnitParts(root, M, {
     explode
   });
 
-  const dpH = Math.max(0.11 * k, dpZTop - (crankZ - 0.02 * k));
-  const dpBotZ = dpZTop - dpH;
-  const dpY = pos.y + sideSign * r * 0.16;
-  addPart(root, new THREE.CylinderGeometry(r * 0.36, r * 0.36, dpH, 16).rotateX(Math.PI / 2), M.abgas, {
-    partId: `downpipe${suffix}`,
-    label: 'Downpipe',
-    group: 'Abgas',
-    workshopGroup: 'exhaust',
-    pos: [dpX, dpY, dpZTop - dpH * 0.5],
-    explode
-  });
-  const catPts = [
-    new THREE.Vector2(r * 0.36, -dpH * 0.34),
-    new THREE.Vector2(r * 0.58, -dpH * 0.20),
-    new THREE.Vector2(r * 0.58, dpH * 0.20),
-    new THREE.Vector2(r * 0.36, dpH * 0.34)
-  ];
-  const catGeo = new THREE.LatheGeometry(catPts, 20);
-  catGeo.rotateX(Math.PI / 2);
-  addPart(root, catGeo, M.abgas, {
-    partId: `catalyst${suffix}`,
-    label: 'Katalysator',
-    group: 'Abgas',
-    workshopGroup: 'exhaust',
-    pos: [dpX, dpY, dpBotZ + dpH * 0.38],
-    explode
-  });
-  // Messing-Lambdasonde seitlich abstehend (wie im Referenz-GLB!)
-  const probe = new THREE.CylinderGeometry(0.0045 * k, 0.0055 * k, 0.036 * k, 8);
-  probe.rotateZ(sideSign > 0 ? 0 : Math.PI);
-  addPart(root, probe, M.messing, {
-    partId: `lambda_sensor${suffix}`,
-    label: 'Lambdasonde (O₂)',
-    group: 'Abgas',
-    workshopGroup: 'exhaust',
-    pos: [dpX, dpY + sideSign * (r * 0.55), dpZTop - dpH * 0.20],
+  addVerticalDownpipeCat(root, M, {
+    suffix,
+    topPos: new THREE.Vector3(dpX, dpY, dpZTop),
+    bottomZ: crankZ - 0.02 * k,
+    pipeR: r * 0.35,
+    sideSign,
+    k,
     explode
   });
 
@@ -1512,6 +1484,32 @@ export function addForcedInduction(root, M, {
         crankZ: coreBox.min.z
       });
 
+      // Direkter Abgas-Übergangsstutzen + verschraubter T3/T4-Flansch (Krümmer -> Turbinengehäuse!)
+      const flPts = [
+        ex.clone(),
+        ex.clone().lerp(turbo.turbineInlet, 0.5).add(new THREE.Vector3(0, sideSign * 0.012 * k, 0)),
+        turbo.turbineInlet.clone()
+      ];
+      const flTube = makeClosedPipeGeo(flPts, Math.max(0.014, tr * 0.32), 10, 12);
+      const flMid = ex.clone().lerp(turbo.turbineInlet, 0.72);
+      const flPlate = new THREE.BoxGeometry(tr * 0.85, 0.010 * k, tr * 0.68);
+      flPlate.translate(flMid.x, flMid.y, flMid.z);
+      const flGeos = [flTube, flPlate];
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const bolt = new THREE.CylinderGeometry(0.0038 * k, 0.0038 * k, 0.018 * k, 6);
+          bolt.translate(flMid.x + sx * tr * 0.30, flMid.y, flMid.z + sz * tr * 0.22);
+          flGeos.push(bolt);
+        }
+      }
+      addPart(root, merge(flGeos), M.abgas, {
+        partId: `turbo_manifold_flange${sf}`,
+        label: 'Turbo-Flanschübergang',
+        group: 'Abgas',
+        workshopGroup: 'turbo',
+        explode: [0.04, sideSign * 0.14, 0.01]
+      });
+
       // Heißes Ladeluftrohr: exakt vom Verdichterauslass zum LLK-Stutzen (0 mm Spalt!)
       const targetSpigot = sideSign > 0 ? ic.rightSpigot : ic.leftSpigot;
       const hotPts = [
@@ -1563,4 +1561,204 @@ export function addForcedInduction(root, M, {
       explode: [-0.08, -0.08, 0.08]
     });
   }
+}
+
+// Geschlossenes Rohr mit halbkugelförmigen Endkappen (niemals offene hohle Rohrenden!)
+export function makeClosedPipeGeo(pts, r, segs = 12, radSegs = 12) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const tube = new THREE.TubeGeometry(curve, segs, r, radSegs, false);
+  const capA = new THREE.SphereGeometry(r * 0.995, radSegs, 8);
+  capA.translate(pts[0].x, pts[0].y, pts[0].z);
+  const last = pts[pts.length - 1];
+  const capB = new THREE.SphereGeometry(r * 0.995, radSegs, 8);
+  capB.translate(last.x, last.y, last.z);
+  return merge([tube, capA, capB]);
+}
+
+// Koaxiale vertikale Downpipe + Katalysator + unterer Flanschring + Sechskant-Lambdasonde
+export function addVerticalDownpipeCat(root, M, {
+  suffix = '',
+  topPos,
+  bottomZ,
+  pipeR = 0.024,
+  sideSign = 1,
+  k = 1.0,
+  explode = [0.06, 0.12, -0.06]
+}) {
+  const totalH = Math.max(0.14 * k, topPos.z - bottomZ);
+  const midZ = topPos.z - totalH * 0.5;
+  const catBotZ = bottomZ + totalH * 0.16;
+  const catTopZ = topPos.z - totalH * 0.34;
+  const catH = Math.max(0.055 * k, catTopZ - catBotZ);
+  const catMidZ = (catBotZ + catTopZ) * 0.5;
+  const catR = pipeR * 1.52;
+
+  // Oberer V-Band-Flanschring
+  addPart(root, new THREE.TorusGeometry(pipeR * 1.18, pipeR * 0.16, 8, 22), M.stahl, {
+    partId: `downpipe_flange${suffix}`,
+    label: 'Downpipe-V-Band-Flansch',
+    group: 'Abgas',
+    workshopGroup: 'exhaust',
+    pos: [topPos.x, topPos.y, topPos.z - 0.003 * k],
+    explode
+  });
+
+  // Vertikale Downpipe (durchgehend koaxial + unterer Auslass-Flanschring)
+  const dpTube = new THREE.CylinderGeometry(pipeR, pipeR, totalH, 18).rotateX(Math.PI / 2);
+  dpTube.translate(0, 0, midZ - topPos.z);
+  const botFlange = new THREE.CylinderGeometry(pipeR * 1.45, pipeR * 1.45, 0.008 * k, 18).rotateX(Math.PI / 2);
+  botFlange.translate(0, 0, bottomZ - topPos.z + 0.004 * k);
+  addPart(root, merge([dpTube, botFlange]), M.abgas, {
+    partId: `downpipe${suffix}`,
+    label: 'Downpipe',
+    group: 'Abgas',
+    workshopGroup: 'exhaust',
+    pos: [topPos.x, topPos.y, topPos.z],
+    explode
+  });
+
+  // Koaxialer verschweißter Katalysator mit Schweißnaht-Ringen
+  const catPts = [
+    new THREE.Vector2(pipeR * 0.98, -catH * 0.62),
+    new THREE.Vector2(catR, -catH * 0.34),
+    new THREE.Vector2(catR, catH * 0.34),
+    new THREE.Vector2(pipeR * 0.98, catH * 0.62)
+  ];
+  const catShell = new THREE.LatheGeometry(catPts, 22);
+  catShell.rotateX(Math.PI / 2);
+  const weldTop = new THREE.TorusGeometry(catR * 0.99, pipeR * 0.09, 6, 22);
+  weldTop.translate(0, 0, catH * 0.34);
+  const weldBot = new THREE.TorusGeometry(catR * 0.99, pipeR * 0.09, 6, 22);
+  weldBot.translate(0, 0, -catH * 0.34);
+  addPart(root, merge([catShell, weldTop, weldBot]), M.abgas, {
+    partId: `catalyst${suffix}`,
+    label: 'Katalysator',
+    group: 'Abgas',
+    workshopGroup: 'exhaust',
+    pos: [topPos.x, topPos.y, catMidZ],
+    explode
+  });
+
+  // Detaillierte Lambdasonde (Einschweißbuchse + Sechskantmutter + Messingkörper + Schutzkragen)
+  const sZ = topPos.z - totalH * 0.22;
+  const sR = pipeR;
+  const bung = new THREE.CylinderGeometry(0.0082 * k, 0.0086 * k, 0.008 * k, 12);
+  bung.translate(0, 0.004 * k, 0);
+  const hexNut = new THREE.CylinderGeometry(0.0076 * k, 0.0076 * k, 0.009 * k, 6);
+  hexNut.translate(0, 0.012 * k, 0);
+  const stem = new THREE.CylinderGeometry(0.0048 * k, 0.0056 * k, 0.022 * k, 10);
+  stem.translate(0, 0.026 * k, 0);
+  const cap = new THREE.CylinderGeometry(0.0062 * k, 0.0052 * k, 0.008 * k, 10);
+  cap.translate(0, 0.039 * k, 0);
+  const probeGeo = merge([bung, hexNut, stem, cap]);
+  if (sideSign < 0) probeGeo.rotateZ(Math.PI);
+  addPart(root, probeGeo, M.messing, {
+    partId: `lambda_sensor${suffix}`,
+    label: 'Lambdasonde (O₂)',
+    group: 'Abgas',
+    workshopGroup: 'exhaust',
+    pos: [topPos.x, topPos.y + sideSign * sR, sZ],
+    explode
+  });
+}
+
+// Skulptierter Abgaskrümmer mit gefrästen Kopfflanschen + Stehbolzen:
+//   - Sauger (!isTurbo): gestaffelte S-Bogen-Primärrohre -> vertikaler Merge-Collector (wie i4-sport.glb)
+//   - Turbo (isTurbo): geschlossenes Sammelrohr (mit Endkappen!) + T3/T4-Flansch (wie toyota-2jz-gte.glb)
+export function makeFlangedExhaustHeaderGeo({
+  bankCyls,
+  bAng,
+  exSign,
+  deckDist,
+  headW,
+  boreR,
+  k,
+  isTurbo,
+  collectorPos,
+  blockCenterX,
+  headLen,
+  bankPts
+}) {
+  const geos = [];
+  const portR = Math.max(0.012, boreR * 0.25);
+  const qB = new THREE.Quaternion().setFromAxisAngle(AXIS_X, -bAng);
+
+  // 1. Gefräste Auslass-Flanschplatte + 2 Stehbolzen/Muttern pro Zylinder
+  const flangeDist = deckDist + boreR * 0.44;
+  const flangeOffY = exSign * (headW * 0.49);
+  const flangeCenter = bankPts(flangeDist, flangeOffY, 0);
+  const flPlate = new THREE.BoxGeometry(headLen * 0.90, 0.009 * k, boreR * 0.88);
+  flPlate.applyQuaternion(qB);
+  flPlate.translate(flangeCenter[0], flangeCenter[1], flangeCenter[2]);
+  geos.push(flPlate);
+
+  for (const cc of bankCyls) {
+    const pPort = new THREE.Vector3(
+      cc.x,
+      Math.sin(bAng) * flangeDist + Math.cos(bAng) * flangeOffY,
+      Math.cos(bAng) * flangeDist - Math.sin(bAng) * flangeOffY
+    );
+    // 2 Stehbolzen je Auslasskanal
+    for (const sx of [-1, 1]) {
+      const bolt = new THREE.CylinderGeometry(0.0038 * k, 0.0038 * k, 0.015 * k, 6);
+      bolt.applyQuaternion(qB);
+      bolt.translate(
+        pPort.x + sx * boreR * 0.34,
+        pPort.y + Math.cos(bAng) * exSign * 0.006 * k,
+        pPort.z - Math.sin(bAng) * exSign * 0.006 * k
+      );
+      geos.push(bolt);
+    }
+
+    if (isTurbo) {
+      // Turbo: geschwungene kurze Primärstutzen ins geschlossene Sammelrohr
+      const pOut = new THREE.Vector3(
+        cc.x,
+        Math.sin(bAng) * flangeDist + Math.cos(bAng) * (exSign * boreR * 1.72),
+        Math.cos(bAng) * flangeDist - Math.sin(bAng) * (exSign * boreR * 1.72)
+      );
+      const pLog = new THREE.Vector3(cc.x * 0.82 + collectorPos.x * 0.18, collectorPos.y, collectorPos.z);
+      geos.push(makeClosedPipeGeo([pPort, pOut, pLog], portR, 10, 10));
+    } else {
+      // Sauger: echter langer Fächerkrümmer mit räumlich gestaffeltem S-Bogen nach unten zum Collector!
+      const p1 = new THREE.Vector3(
+        cc.x,
+        Math.sin(bAng) * flangeDist + Math.cos(bAng) * (exSign * (headW * 0.5 + boreR * 0.85)),
+        Math.cos(bAng) * flangeDist - Math.sin(bAng) * (exSign * (headW * 0.5 + boreR * 0.85))
+      );
+      const fanOut = (cc.x - blockCenterX) * 0.42;
+      const p2 = new THREE.Vector3(
+        cc.x * 0.55 + collectorPos.x * 0.45 + fanOut * 0.25,
+        p1.y * 0.42 + collectorPos.y * 0.58 + exSign * boreR * 0.22,
+        p1.z * 0.60 + collectorPos.z * 0.40
+      );
+      const p3 = new THREE.Vector3(
+        collectorPos.x + Math.sign(cc.x - collectorPos.x || 1) * Math.min(portR * 0.65, Math.abs(cc.x - collectorPos.x) * 0.14),
+        collectorPos.y + exSign * portR * 0.15,
+        collectorPos.z + portR * 1.85
+      );
+      geos.push(makeClosedPipeGeo([pPort, p1, p2, p3, collectorPos.clone()], portR, 18, 10));
+    }
+  }
+
+  if (isTurbo) {
+    // Beidseitig verschlossenes Log-Sammelrohr (mit Halbkugel-Endkappen!)
+    const xs = bankCyls.map((cc) => cc.x);
+    const logStart = new THREE.Vector3(Math.min(...xs), collectorPos.y, collectorPos.z);
+    const logEnd = new THREE.Vector3(Math.max(...xs), collectorPos.y, collectorPos.z);
+    geos.push(makeClosedPipeGeo([logStart, logEnd], portR * 1.32, 10, 12));
+  } else {
+    // Vertikaler Merge-Collector-Konus exakt über collectorPos
+    const colH = portR * 3.6;
+    const cone = new THREE.LatheGeometry([
+      new THREE.Vector2(portR * 1.15, 0),
+      new THREE.Vector2(portR * 1.65, colH * 0.55),
+      new THREE.Vector2(portR * 1.85, colH)
+    ], 18);
+    cone.rotateX(Math.PI / 2);
+    cone.translate(collectorPos.x, collectorPos.y, collectorPos.z);
+    geos.push(cone);
+  }
+
+  return merge(geos);
 }

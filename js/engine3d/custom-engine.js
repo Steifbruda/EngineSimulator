@@ -8,8 +8,9 @@ import {
   merge, makeMats, addPart, sliderCrank, extrudeYZ, makeRoundedRectShape, makeHollowCylinderGeo,
   makeSpokedSprocketGeo, makeRollerChainGeo, makeHelicalSpringGeo, makePistonGeo, makeConrodParts,
   makeCrankWebGeo, makeValveGeo, makeCamshaftGeo, makeCamCapGeo, makePleatedFilterParts,
-  addAccessoryDrive, addFlywheelClutchStarter, addForcedInduction, makeImpellerGeo
-} from './custom-engine-parts.js?v=20261227e';
+  addAccessoryDrive, addFlywheelClutchStarter, addForcedInduction, makeImpellerGeo,
+  makeClosedPipeGeo, addVerticalDownpipeCat, makeFlangedExhaustHeaderGeo
+} from './custom-engine-parts.js?v=20261227f';
 
 // Gemeinsames Zündkerzen- & COP-Zündspulen-Set (Otto) oder Diesel-Injektor
 function addIgnitionOrInjector(root, M, { idx, pos, quat, explode, k, isDiesel, isTwoStroke = false, coverTopZ = null }) {
@@ -352,17 +353,60 @@ function buildReciprocatingCustom(root, M, preset, parts) {
     }
   } else {
     const blkShape = buildBlockShape(isBoxer, isMultiBank, halfBankRad, deckDist, boreR, rM, k);
-    addPart(root, extrudeYZ(blkShape, blockLen, blockCenterX, 0.002 * k, 1, 8), isDiesel ? M.grauguss : M.alu_guss, {
+    const blkBase = extrudeYZ(blkShape, blockLen, blockCenterX, 0.002 * k, 1, 8);
+    const blkGeos = [blkBase];
+    blockWidth = isBoxer ? boreR * 3.1 : isMultiBank ? (Math.max(boreR * 1.38, rM * 1.62 + 0.012 * k) * 2.05) : (Math.max(boreR * 1.38, rM * 1.62 + 0.012 * k) * 2.0);
+
+    // Gussstruktur am Block (damit auch Solid / Transparent=AUS plastisch aussieht!):
+    if (!isBoxer) {
+      const sideYBase = Math.max(boreR * 1.32, rM * 1.56 + 0.010 * k);
+      // 1. Ölwannen-Montageflansch mit Schraubenaugen
+      for (const sgn of [-1, 1]) {
+        const flange = new THREE.BoxGeometry(blockLen * 1.01, 0.012 * k, 0.011 * k);
+        flange.translate(blockCenterX, sgn * (sideYBase + 0.002 * k), -rM * 1.44);
+        blkGeos.push(flange);
+      }
+      // 2. Vertikale Versteifungsrippen zwischen allen Zylindern + runde Froststopfen
+      const wallXList = cylCoords.filter((cc) => !isMultiBank || cc.bankIdx === 0);
+      wallXList.forEach((cc, cIdx) => {
+        for (const sgn of [-1, 1]) {
+          // Froststopfen (Core Plug) auf Höhe Wassermantel
+          if (!isMultiBank) {
+            const plug = new THREE.CylinderGeometry(boreR * 0.34, boreR * 0.34, 0.010 * k, 14);
+            plug.translate(cc.x, sgn * (boreR * 1.12), deckDist * 0.68);
+            blkGeos.push(plug);
+          }
+          // Vertikale Gussrippe am unteren Block zwischen den Zylindern
+          if (cIdx < wallXList.length - 1) {
+            const nextX = wallXList[cIdx + 1].x;
+            const rib = new THREE.BoxGeometry(0.010 * k, 0.014 * k, Math.max(0.06, deckDist * 0.48));
+            rib.translate((cc.x + nextX) * 0.5, sgn * (sideYBase * 0.90), -rM * 0.25);
+            blkGeos.push(rib);
+          }
+        }
+      });
+    }
+
+    addPart(root, merge(blkGeos), isDiesel ? M.grauguss : M.alu_guss, {
       partId: 'engine_block',
       label: 'Motorblock',
       group: 'Block',
       housing: true,
       explode: [0, 0, -0.03]
     });
-    blockWidth = isBoxer ? boreR * 3.1 : isMultiBank ? (Math.max(boreR * 1.38, rM * 1.62 + 0.012 * k) * 2.05) : (Math.max(boreR * 1.38, rM * 1.62 + 0.012 * k) * 2.0);
     const panH = isBoxer ? Math.max(0.052, rM * 1.35) : Math.max(0.072, rM * 1.85);
     const panTopZ = isBoxer ? -boreR * 1.32 : -rM * 1.48;
-    addPart(root, buildOilPanGeo(blockLen, blockWidth, panH, panTopZ, k), M.stahl_dunkel, {
+    const panGeos = [buildOilPanGeo(blockLen, blockWidth, panH, panTopZ, k)];
+    // Kühl-/Versteifungsrippen längs an beiden Seiten der Ölwanne
+    for (const sgn of [-1, 1]) {
+      for (let ri = 0; ri < 3; ri++) {
+        const rz = panTopZ - panH * (0.34 + ri * 0.20);
+        const rib = new THREE.BoxGeometry(blockLen * 0.88, 0.008 * k, 0.006 * k);
+        rib.translate(0, sgn * (blockWidth * 0.45), rz);
+        panGeos.push(rib);
+      }
+    }
+    addPart(root, merge(panGeos), M.stahl_dunkel, {
       partId: 'oil_pan',
       label: 'Ölwanne',
       group: 'Schmierung',
@@ -978,22 +1022,31 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         explode: [0, inSide * 0.14, 0.16]
       });
 
-      // Gebogener Fächerkrümmer (am Kopf -> Sammelrohr auf exSign-Seite)
+      // Echter skulptierter Abgaskrümmer mit gefrästen Kopfflanschen + Stehbolzen:
+      //   - Sauger: S-Bogen-Fächerkrümmer -> vertikaler Merge-Collector -> koaxiale Downpipe + Kat + Sechskant-Lambdasonde
+      //   - Turbo: geschlossenes Sammelrohr (mit Endkappen!) -> T3/T4-Flansch zum Lader
       const exSign = -inSide;
-      const colDist = deckDist + boreR * 0.42;
-      const colOffY = exSign * (boreR * 2.15);
-      const colPos = new THREE.Vector3(...bankPts(colDist, colOffY, isTurbo ? -headLen * 0.22 : 0));
-      const exRunners = [];
-      for (const cc of bankCyls) {
-        const p0 = new THREE.Vector3(cc.x, Math.sin(bAng) * (deckDist + boreR * 0.45) + Math.cos(bAng) * (exSign * headW * 0.48), Math.cos(bAng) * (deckDist + boreR * 0.45) - Math.sin(bAng) * (exSign * headW * 0.48));
-        const p1 = new THREE.Vector3(cc.x, Math.sin(bAng) * (deckDist + boreR * 0.42) + Math.cos(bAng) * (exSign * boreR * 1.72), Math.cos(bAng) * (deckDist + boreR * 0.42) - Math.sin(bAng) * (exSign * boreR * 1.72));
-        exRunners.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p0, p1, colPos]), 14, boreR * 0.26, 10, false));
+      const colDist = isTurbo ? (deckDist + boreR * 0.42) : (deckDist * 0.48);
+      const colOffY = exSign * (isTurbo ? boreR * 2.15 : Math.max(boreR * 2.35, blockWidth * 0.56 + boreR * 0.65));
+      const colPos = new THREE.Vector3(...bankPts(colDist, colOffY, isTurbo ? -headLen * 0.22 : headLen * 0.14));
+      if (!isTurbo && isBoxer) {
+        colPos.z = Math.max(colPos.z, blockBottomZ + 0.14 * k);
       }
-      // Sammelrohr-Log
-      const logStart = new THREE.Vector3(...bankPts(colDist, colOffY, -headLen * 0.44));
-      const logEnd = new THREE.Vector3(...bankPts(colDist, colOffY, headLen * 0.44));
-      exRunners.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([logStart, logEnd]), 8, boreR * 0.34, 12, false));
-      addPart(root, merge(exRunners), M.abgas, {
+      const headerGeo = makeFlangedExhaustHeaderGeo({
+        bankCyls,
+        bAng,
+        exSign,
+        deckDist,
+        headW,
+        boreR,
+        k,
+        isTurbo,
+        collectorPos: colPos,
+        blockCenterX,
+        headLen,
+        bankPts
+      });
+      addPart(root, headerGeo, M.abgas, {
         partId: `exhaust_manifold${sf}`,
         label: `Fächerkrümmer${sf ? ` Bank ${bIdx + 1}` : ''}`,
         group: 'Abgas',
@@ -1002,34 +1055,15 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       });
       exhaustPts.push(colPos);
 
-      // Beim Sauger direkte Downpipe + Kat + Lambdasonde am Krümmer
+      // Beim Sauger koaxiale vertikale Downpipe + verschweißter Kat + Sechskant-Lambdasonde
       if (!isTurbo) {
-        const dpEnd = new THREE.Vector3(colPos.x + 0.14 * k, colPos.y, blockBottomZ + 0.06 * k);
-        addPart(root, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-          colPos,
-          new THREE.Vector3(colPos.x + 0.06 * k, colPos.y, colPos.z * 0.4),
-          dpEnd
-        ]), 18, boreR * 0.34, 12, false), M.abgas, {
-          partId: `downpipe${sf}`,
-          label: `Downpipe${sf ? ` Bank ${bIdx + 1}` : ''}`,
-          group: 'Abgas',
-          workshopGroup: 'exhaust',
-          explode: [0.06, exSign * 0.12, -0.06]
-        });
-        addPart(root, new THREE.CylinderGeometry(boreR * 0.56, boreR * 0.56, 0.11 * k, 18).rotateZ(Math.PI / 2), M.abgas, {
-          partId: `catalyst${sf}`,
-          label: 'Katalysator',
-          group: 'Abgas',
-          workshopGroup: 'exhaust',
-          pos: [dpEnd.x + 0.04 * k, dpEnd.y, dpEnd.z],
-          explode: [0.06, exSign * 0.12, -0.06]
-        });
-        addPart(root, new THREE.CylinderGeometry(0.0045 * k, 0.0055 * k, 0.032 * k, 8), M.messing, {
-          partId: `lambda_sensor${sf}`,
-          label: 'Lambdasonde (O₂)',
-          group: 'Abgas',
-          workshopGroup: 'exhaust',
-          pos: [dpEnd.x - 0.02 * k, dpEnd.y + exSign * 0.026 * k, dpEnd.z + 0.04 * k],
+        addVerticalDownpipeCat(root, M, {
+          suffix: sf,
+          topPos: colPos,
+          bottomZ: blockBottomZ - 0.01 * k,
+          pipeR: Math.max(0.018, boreR * 0.44),
+          sideSign: exSign,
+          k,
           explode: [0.06, exSign * 0.12, -0.06]
         });
       }
@@ -1194,7 +1228,7 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       const bMaxX = Math.max(...bankCyls2T.map((cc) => cc.x));
       const logStart = new THREE.Vector3(bMinX, exCol.y, exCol.z);
       const logEnd = new THREE.Vector3(bMaxX, exCol.y, exCol.z);
-      exRunners.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([logStart, logEnd]), 8, boreR * 0.34, 12, false));
+      exRunners.push(makeClosedPipeGeo([logStart, logEnd], boreR * 0.34, 8, 12));
       addPart(root, merge(exRunners), M.abgas, {
         partId: `exhaust_manifold${sf}`,
         label: `Turbo-Abgaskrümmer (2-Takt)${sf ? ` Bank ${bIdx + 1}` : ''}`,
@@ -1564,6 +1598,14 @@ function buildRadialCustom(root, M, preset, parts) {
     workshopGroup: 'exhaust',
     explode: [0.18, 0, -0.05]
   });
+  addPart(root, new THREE.TorusGeometry(0.038 * k, 0.005 * k, 8, 20).rotateY(Math.PI / 2), M.abgas, {
+    partId: 'exhaust_tailpipe_rim',
+    label: 'Endrohr-Kragen',
+    group: 'Abgas',
+    workshopGroup: 'exhaust',
+    pos: [0.36 * k, -ringR * 0.42, -ringR * 0.98],
+    explode: [0.18, 0, -0.05]
+  });
   addPart(root, makeImpellerGeo(rM * 1.15, 10), M.alu_glatt, {
     partId: 'blower_impeller',
     label: 'Radial-Laderlaufrad',
@@ -1786,9 +1828,11 @@ function buildRotaryCustom(root, M, preset, parts) {
 
   // Ansaugbrücke mit gebogenen Runners zu jeder Kammer + Fuel-Rail + Injektoren + Drosselklappe
   const intakePt = new THREE.Vector3(frontX - 0.028, -R * 1.62, 0.075);
-  const inGeos = [new THREE.CylinderGeometry(0.034, 0.034, totalLen * 0.88, 20).rotateZ(Math.PI / 2)];
-  const exGeos = [new THREE.CylinderGeometry(0.026, 0.026, totalLen * 0.78, 16).rotateZ(Math.PI / 2)];
-  const exPt = new THREE.Vector3(0.03, R * 1.98, -0.015);
+  const inGeos = [makeClosedPipeGeo([new THREE.Vector3(-totalLen * 0.44, 0, 0), new THREE.Vector3(totalLen * 0.44, 0, 0)], 0.034, 10, 16)];
+  const isTurbo = preset.aspiration === 'turbo' || (parts && parts.turboCharger && parts.turboCharger !== 'tc_none');
+  const isSuper = preset.aspiration === 'supercharger' || (parts && parts.superCharger && parts.superCharger !== 'sc_none');
+  const exPt = isTurbo ? new THREE.Vector3(0.03, R * 1.98, -0.015) : new THREE.Vector3(0.08, R * 1.92, -0.06);
+  const exGeos = [];
   for (let i = 0; i < rotorCount; i++) {
     const rx = (i - (rotorCount - 1) * 0.5) * spacing;
     const inRun = new THREE.CatmullRomCurve3([
@@ -1797,12 +1841,21 @@ function buildRotaryCustom(root, M, preset, parts) {
       new THREE.Vector3(rx, 0, 0)
     ]);
     inGeos.push(new THREE.TubeGeometry(inRun, 10, 0.019, 10, false));
-    const exRun = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(rx - exPt.x, -R * 0.86, 0.005),
-      new THREE.Vector3(rx - exPt.x, -R * 0.35, 0.005),
-      new THREE.Vector3(rx - exPt.x, 0, 0)
-    ]);
-    exGeos.push(new THREE.TubeGeometry(exRun, 10, 0.020, 10, false));
+    if (isTurbo) {
+      const exRun = [
+        new THREE.Vector3(rx - exPt.x, -R * 0.86, 0.005),
+        new THREE.Vector3(rx - exPt.x, -R * 0.35, 0.005),
+        new THREE.Vector3(rx - exPt.x, 0, 0)
+      ];
+      exGeos.push(makeClosedPipeGeo(exRun, 0.020, 10, 10));
+    } else {
+      const exRun = [
+        new THREE.Vector3(rx - exPt.x, -R * 0.84, 0.045),
+        new THREE.Vector3(rx - exPt.x, -R * 0.28, 0.038),
+        new THREE.Vector3(0, 0, 0)
+      ];
+      exGeos.push(makeClosedPipeGeo(exRun, 0.020, 14, 10));
+    }
     addPart(root, new THREE.CylinderGeometry(0.007, 0.006, 0.046, 10).rotateX(Math.PI / 2), M.kunststoff, {
       partId: `fuel_injector_${i + 1}`,
       label: `Einspritzdüse ${i + 1}`,
@@ -1811,6 +1864,17 @@ function buildRotaryCustom(root, M, preset, parts) {
       pos: [rx, -R * 1.24, 0.045],
       explode: [0, -0.14, 0.06]
     });
+  }
+  if (isTurbo) {
+    exGeos.push(makeClosedPipeGeo([new THREE.Vector3(-totalLen * 0.39, 0, 0), new THREE.Vector3(totalLen * 0.39, 0, 0)], 0.026, 8, 14));
+  } else {
+    const colCone = new THREE.LatheGeometry([
+      new THREE.Vector2(0.024, 0),
+      new THREE.Vector2(0.034, 0.035),
+      new THREE.Vector2(0.038, 0.065)
+    ], 18);
+    colCone.rotateX(Math.PI / 2);
+    exGeos.push(colCone);
   }
   addPart(root, new THREE.CylinderGeometry(0.010, 0.010, totalLen * 0.84, 12).rotateZ(Math.PI / 2), M.alu_glatt, {
     partId: 'fuel_rail',
@@ -1859,8 +1923,6 @@ function buildRotaryCustom(root, M, preset, parts) {
   addAccessoryDrive(root, M, frontX - 0.022, 0, 0, k, { wpY: -0.06, wpZ: 0.13, altY: -0.14, altZ: 0.04 });
   addFlywheelClutchStarter(root, M, rearX, 0, 0, 0.125, k);
 
-  const isTurbo = preset.aspiration === 'turbo' || (parts && parts.turboCharger && parts.turboCharger !== 'tc_none');
-  const isSuper = preset.aspiration === 'supercharger' || (parts && parts.superCharger && parts.superCharger !== 'sc_none');
   if (!isTurbo && !isSuper) {
     makePleatedFilterParts(root, M, {
       suffix: '',
@@ -1872,28 +1934,13 @@ function buildRotaryCustom(root, M, preset, parts) {
       len: 0.072,
       explode: [-0.12, -0.14, 0.05]
     });
-    addPart(root, new THREE.CylinderGeometry(0.026, 0.026, 0.16, 14).rotateZ(Math.PI / 2), M.abgas, {
-      partId: 'downpipe',
-      label: 'Downpipe',
-      group: 'Abgas',
-      workshopGroup: 'exhaust',
-      pos: [rearX + 0.05, exPt.y, -0.08],
-      explode: [0.06, 0.14, -0.04]
-    });
-    addPart(root, new THREE.CylinderGeometry(0.042, 0.042, 0.11, 16).rotateZ(Math.PI / 2), M.abgas, {
-      partId: 'catalyst',
-      label: 'Katalysator',
-      group: 'Abgas',
-      workshopGroup: 'exhaust',
-      pos: [rearX + 0.14, exPt.y, -0.08],
-      explode: [0.06, 0.14, -0.04]
-    });
-    addPart(root, new THREE.CylinderGeometry(0.0045, 0.0055, 0.034, 8), M.messing, {
-      partId: 'lambda_sensor',
-      label: 'Lambdasonde (O₂)',
-      group: 'Abgas',
-      workshopGroup: 'exhaust',
-      pos: [rearX + 0.09, exPt.y + 0.028, -0.05],
+    addVerticalDownpipeCat(root, M, {
+      suffix: '',
+      topPos: exPt.clone(),
+      bottomZ: -R * 1.72,
+      pipeR: 0.024,
+      sideSign: 1,
+      k,
       explode: [0.06, 0.14, -0.04]
     });
   } else {

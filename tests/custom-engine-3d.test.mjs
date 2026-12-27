@@ -286,3 +286,35 @@ test('V4 2-Takt Turbo, COP-Zündspulen-Höhe, Diesel-Leitungen & timing_cover/va
   }
   d6.dispose();
 });
+
+test('Sauger-Abgasanlage: echter Fächerkrümmer, koaxiale vertikale Downpipe & Katalysator (R6, V8, Wankel)', () => {
+  const cases = [
+    { name: 'R6 Sauger', preset: { id: 'c-i6-na', type: 'inline', cylinders: 6, boreMm: 86, strokeMm: 86, rodLengthMm: 142, fuelType: 'gasoline', aspiration: 'na' }, sf: '' },
+    { name: 'V8 Sauger', preset: { id: 'c-v8-na', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 92, strokeMm: 86, rodLengthMm: 148, fuelType: 'gasoline', aspiration: 'na' }, sf: '_1' },
+    { name: 'Wankel 3-Rotor Sauger', preset: { id: 'c-w3-na', type: 'rotary', cylinders: 3, boreMm: 80, strokeMm: 80, rodLengthMm: 100, fuelType: 'gasoline', aspiration: 'na' }, sf: '' }
+  ];
+  for (const { name, preset, sf } of cases) {
+    const model = new EngineModel(buildCustomEngineModel(preset));
+    model.object.updateMatrixWorld(true);
+    const em = model.parts.find((p) => p.obj.userData.partId === `exhaust_manifold${sf}`);
+    const dp = model.parts.find((p) => p.obj.userData.partId === `downpipe${sf}`);
+    const cat = model.parts.find((p) => p.obj.userData.partId === `catalyst${sf}`);
+    const lam = model.parts.find((p) => p.obj.userData.partId === `lambda_sensor${sf}`);
+    assert.ok(em && dp && cat && lam, `${name}: Abgas-Bauteile fehlen`);
+
+    const emBox = new THREE.Box3().setFromObject(em.obj);
+    const dpBox = new THREE.Box3().setFromObject(dp.obj);
+    const catBox = new THREE.Box3().setFromObject(cat.obj);
+    const dpC = dpBox.getCenter(new THREE.Vector3());
+    const catC = catBox.getCenter(new THREE.Vector3());
+    const catSz = catBox.getSize(new THREE.Vector3());
+    const dpSz = dpBox.getSize(new THREE.Vector3());
+
+    // Katalysator & Downpipe stehen vertikal und sind koaxial (im Welt-/Y-up-Raum ist Z-up => Y-Achse!)
+    assert.ok(dpSz.y > dpSz.x && dpSz.y > dpSz.z, `${name}: Downpipe steht nicht vertikal`);
+    assert.ok(Math.abs(catC.x - dpC.x) < 0.025 && Math.abs(catC.z - dpC.z) < 0.025, `${name}: Katalysator nicht koaxial zu Downpipe`);
+    assert.ok(catSz.y >= catSz.x * 0.8, `${name}: Katalysator liegt quer (${catSz.x.toFixed(3)} vs ${catSz.y.toFixed(3)})`);
+    assert.ok(emBox.intersectsBox(dpBox.clone().expandByScalar(0.03)), `${name}: Downpipe hat Spalt zum Krümmer`);
+    model.dispose();
+  }
+});

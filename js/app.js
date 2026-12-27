@@ -441,6 +441,143 @@
     const btnShortcutsToggle = document.getElementById('btnShortcutsToggle');
     const btnToggleMotorView = document.getElementById('btnToggleMotorView');
     const btnUndoAction = document.getElementById('btnUndoAction');
+    const patchnotesDialog = document.getElementById('patchnotesDialog');
+    const patchnotesBody = document.getElementById('patchnotesBody');
+    const btnVersionBadge = document.getElementById('btnVersionBadge');
+    const btnPatchnotes = document.getElementById('btnPatchnotes');
+    const btnClosePatchnotes = document.getElementById('btnClosePatchnotes');
+    const btnClosePatchnotesFooter = document.getElementById('btnClosePatchnotesFooter');
+
+    let patchnotesLoaded = false;
+
+    const appendInlineMarkdown = (parent, text) => {
+      const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+      let lastIndex = 0;
+      let match;
+      while ((match = tokenRe.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        }
+        const token = match[0];
+        if (token.startsWith('**') && token.endsWith('**')) {
+          const strong = document.createElement('strong');
+          strong.textContent = token.slice(2, -2);
+          parent.appendChild(strong);
+        } else if (token.startsWith('`') && token.endsWith('`')) {
+          const code = document.createElement('code');
+          code.textContent = token.slice(1, -1);
+          parent.appendChild(code);
+        }
+        lastIndex = tokenRe.lastIndex;
+      }
+      if (lastIndex < text.length) {
+        parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+      }
+    };
+
+    const renderPatchnotesMarkdown = (mdText) => {
+      if (!patchnotesBody) return;
+      patchnotesBody.textContent = '';
+      const lines = mdText.replace(/\r\n/g, '\n').split('\n');
+      let section = null;
+      let list = null;
+
+      const ensureSection = (title) => {
+        section = document.createElement('section');
+        section.className = 'patchnotes-release';
+        if (title) {
+          const h3 = document.createElement('h3');
+          h3.textContent = title;
+          section.appendChild(h3);
+        }
+        patchnotesBody.appendChild(section);
+        list = null;
+      };
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+          list = null;
+          continue;
+        }
+        if (line.startsWith('# ')) continue;
+        if (line.startsWith('## ')) {
+          ensureSection(line.slice(3).trim());
+          continue;
+        }
+        if (!section) ensureSection('Änderungen');
+        if (line.startsWith('### ')) {
+          const h4 = document.createElement('h4');
+          h4.textContent = line.slice(4).trim();
+          section.appendChild(h4);
+          list = null;
+          continue;
+        }
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+          if (!list) {
+            list = document.createElement('ul');
+            section.appendChild(list);
+          }
+          const li = document.createElement('li');
+          appendInlineMarkdown(li, line.slice(2).trim());
+          list.appendChild(li);
+          continue;
+        }
+        list = null;
+        const p = document.createElement('p');
+        appendInlineMarkdown(p, line);
+        section.appendChild(p);
+      }
+
+      if (!patchnotesBody.hasChildNodes()) {
+        const p = document.createElement('p');
+        p.className = 'patchnotes-status';
+        p.textContent = 'Keine Patchnotes gefunden.';
+        patchnotesBody.appendChild(p);
+      }
+    };
+
+    const openPatchnotes = async () => {
+      if (!patchnotesDialog) return;
+      if (typeof patchnotesDialog.showModal === 'function') {
+        if (!patchnotesDialog.open) patchnotesDialog.showModal();
+      } else {
+        patchnotesDialog.setAttribute('open', '');
+      }
+      if (patchnotesLoaded || !patchnotesBody) return;
+      try {
+        const res = await fetch('CHANGELOG.md?v=20261227a', { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const mdText = await res.text();
+        renderPatchnotesMarkdown(mdText);
+        patchnotesLoaded = true;
+      } catch (_err) {
+        patchnotesBody.textContent = '';
+        const p = document.createElement('p');
+        p.className = 'patchnotes-status';
+        p.textContent = 'Patchnotes konnten nicht geladen werden. Bitte über einen lokalen Webserver starten oder CHANGELOG.md direkt öffnen.';
+        patchnotesBody.appendChild(p);
+      }
+    };
+
+    const closePatchnotes = () => {
+      if (!patchnotesDialog) return;
+      if (typeof patchnotesDialog.close === 'function') {
+        if (patchnotesDialog.open) patchnotesDialog.close();
+      } else {
+        patchnotesDialog.removeAttribute('open');
+      }
+    };
+
+    if (btnVersionBadge) btnVersionBadge.addEventListener('click', openPatchnotes);
+    if (btnPatchnotes) btnPatchnotes.addEventListener('click', openPatchnotes);
+    if (btnClosePatchnotes) btnClosePatchnotes.addEventListener('click', closePatchnotes);
+    if (btnClosePatchnotesFooter) btnClosePatchnotesFooter.addEventListener('click', closePatchnotes);
+    if (patchnotesDialog) {
+      patchnotesDialog.addEventListener('click', (e) => {
+        if (e.target === patchnotesDialog) closePatchnotes();
+      });
+    }
 
     let shortcutsEnabled = storageGet('res_shortcuts') !== 'off';
     if (btnShortcutsToggle) {
@@ -1948,6 +2085,7 @@
 
     // Keyboard shortcuts (ignore Ctrl/Meta/Alt combos — #14; respect focused buttons/sliders/cells & toggle — #37!)
     window.addEventListener('keydown', (e) => {
+      if (patchnotesDialog && patchnotesDialog.open) return;
       if (!shortcutsEnabled) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = e.target && e.target.tagName;

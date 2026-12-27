@@ -5,7 +5,7 @@ import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
   lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, animatedPart, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261227i';
+} from './bolt-on-core.js?v=20261227j';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
@@ -269,7 +269,13 @@ function retroTurbo(model, option, ctx) {
     }
     meshes.push(...pipe.meshes());
   }
-  meshes.push(...hot.meshes(), ...oil.meshes());
+  const hotMeshes = hot.meshes();
+  if (hotMeshes.length) {
+    const outDir = V(0.1, 0, -1).normalize();
+    const outTip = pOut.clone().add(V(0.08 * s, 0, -0.14 * s)).addScaledVector(outDir, 0.02);
+    hotMeshes[0].userData.exhaustOutlets = [{ p: outTip.toArray(), dir: outDir.toArray(), r: rO, priority: 2 }];
+  }
+  meshes.push(...hotMeshes, ...oil.meshes());
   return { meshes, hide: hide.length ? (id) => hide.some((re) => re.test(id)) : null };
 }
 

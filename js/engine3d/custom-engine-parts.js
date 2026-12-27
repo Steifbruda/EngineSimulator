@@ -711,7 +711,8 @@ export function makeIntercoolerParts(root, M, {
   coreW = 0.42,
   coreH = 0.14,
   coreD = 0.056,
-  k = 1.0
+  k = 1.0,
+  dualInlet = false
 }) {
   const tubeCount = 7;
   const tubeH = (coreH / tubeCount) * 0.42;
@@ -830,7 +831,7 @@ export function makeIntercoolerParts(root, M, {
     return { mainPos, topColdPos };
   };
 
-  const left = makeTank(-1, `intercooler_tank_left${suffix}`, true);
+  const left = makeTank(-1, `intercooler_tank_left${suffix}`, dualInlet);
   const right = makeTank(1, `intercooler_tank_right${suffix}`, false);
   return {
     leftSpigot: left.mainPos,
@@ -1488,7 +1489,8 @@ export function addForcedInduction(root, M, {
       coreW: Math.min(0.56 * k, icW),
       coreH: icH,
       coreD: 0.054 * k,
-      k
+      k,
+      dualInlet: isTwin
     });
 
     const pR = Math.max(0.015, Math.min(0.026, pipeR || ic.spigotR));
@@ -1515,19 +1517,19 @@ export function addForcedInduction(root, M, {
       const hotPts = [
         turbo.compOutlet.clone(),
         new THREE.Vector3(
-          turbo.compOutlet.x - 0.04 * k,
-          turbo.compOutlet.y + sideSign * 0.045 * k,
-          turbo.compOutlet.z + 0.01 * k
+          turbo.compOutlet.x - 0.06 * k,
+          turbo.compOutlet.y + sideSign * 0.055 * k,
+          turbo.compOutlet.z + 0.015 * k
         ),
         new THREE.Vector3(
-          (turbo.compOutlet.x + targetSpigot.x) * 0.5,
-          targetSpigot.y + sideSign * 0.035 * k,
-          (turbo.compOutlet.z + targetSpigot.z) * 0.52
+          turbo.compOutlet.x * 0.42 + targetSpigot.x * 0.58,
+          targetSpigot.y + sideSign * 0.055 * k,
+          turbo.compOutlet.z * 0.38 + targetSpigot.z * 0.62
         ),
         new THREE.Vector3(
-          targetSpigot.x + 0.02 * k,
+          targetSpigot.x + 0.025 * k,
           targetSpigot.y,
-          targetSpigot.z + 0.06 * k
+          targetSpigot.z + (isTwin && sideSign < 0 ? 0.02 : 0.075) * k
         ),
         targetSpigot.clone()
       ];

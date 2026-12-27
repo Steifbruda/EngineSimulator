@@ -407,6 +407,7 @@
         const val = this.selType.value;
         this.draft._uiArch = val;
         this.draft.isWEngine = val === 'w';
+        this.draft.category = val === 'w' ? 'W-Motor' : 'Eigene Motoren';
         if (val === 'w') {
           this.draft.type = 'v';
           if (this.draft.cylinders < 6) this.draft.cylinders = 12;
@@ -756,7 +757,10 @@
     buildPresetCopy() {
       const d = this._clonePreset(this.draft);
       d.id = 'custom-draft-' + Date.now();
-      d.isWEngine = Boolean(d.isWEngine || d.category === 'W-Motor' || d._uiArch === 'w');
+      const isW = d._uiArch ? d._uiArch === 'w' : Boolean(d.isWEngine || d.category === 'W-Motor');
+      d.isWEngine = isW && d.type === 'v';
+      d._uiArch = d.isWEngine ? 'w' : d.type;
+      d.category = 'Eigene Motoren';
       d.description = `${d.cylinders}-Zylinder Custom-Motor (${EngineSim.getPresetDisplacementLiters(d).toFixed(2)} L)`;
       d.maxRpm = Math.max(d.redlineRpm + 500, d.maxRpm || d.redlineRpm + 500);
       d.isCustom = true;
@@ -939,7 +943,7 @@
     syncUI(immediateSummary = false) {
       const d = this.draft;
       if (document.activeElement !== this.inpName) this.inpName.value = d.name;
-      const uiArch = d.isWEngine || d.category === 'W-Motor' || d._uiArch === 'w' ? 'w' : d.type;
+      const uiArch = d._uiArch ? d._uiArch : (d.isWEngine || d.category === 'W-Motor' ? 'w' : d.type);
       d._uiArch = uiArch;
       this.selType.value = uiArch;
       const dieselOpt = this.selFuel && this.selFuel.querySelector('option[value="diesel"]');

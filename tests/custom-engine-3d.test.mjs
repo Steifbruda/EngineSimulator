@@ -246,3 +246,43 @@ test('2-Takt Turbo (6-Zyl.) besitzt geschlossenes Plenum, Bar-and-Plate-LLK, kei
 
   model.dispose();
 });
+
+test('V4 2-Takt Turbo, COP-Zündspulen-Höhe, Diesel-Leitungen & timing_cover/valve_cover_bolts', () => {
+  // V4 2-Takt Turbo: geschlossenes Plenum + 2 Abgaskrümmer + 2 Turbos
+  const v4t = new EngineModel(buildCustomEngineModel({
+    id: 'c-v4-2tt', type: 'v', cylinders: 4, bankAngleDeg: 90, isTwoStroke: true,
+    boreMm: 56, strokeMm: 50.6, rodLengthMm: 102, fuelType: 'gasoline', aspiration: 'turbo'
+  }));
+  const v4Ids = new Set(collectIds(v4t));
+  for (const id of ['intake_manifold', 'exhaust_manifold_1', 'exhaust_manifold_2', 'turbine_housing_1', 'turbine_housing_2']) {
+    assert.ok(v4Ids.has(id), `V4 2T Turbo fehlt: ${id}`);
+  }
+  v4t.dispose();
+
+  // Inline-6 4T Turbo: COP-Zündspulen bündig auf Ventildeckel + valve_cover_bolts + timing_cover
+  const i6 = new EngineModel(buildCustomEngineModel({
+    id: 'c-i6-cop', type: 'inline', cylinders: 6,
+    boreMm: 86, strokeMm: 86, rodLengthMm: 142, fuelType: 'gasoline', aspiration: 'turbo'
+  }));
+  const i6Ids = new Set(collectIds(i6));
+  assert.ok(i6Ids.has('valve_cover_bolts'), 'valve_cover_bolts fehlt');
+  assert.ok(i6Ids.has('timing_cover'), 'timing_cover fehlt');
+  const vc = i6.parts.find((p) => p.obj.userData.partId === 'valve_cover');
+  const coil = i6.parts.find((p) => p.obj.userData.partId === 'ignition_coil_1');
+  assert.ok(vc && coil);
+  const vcBox = new THREE.Box3().setFromObject(vc.obj);
+  const coilBox = new THREE.Box3().setFromObject(coil.obj);
+  assert.ok(Math.abs(coilBox.max.y - vcBox.max.y) < 0.035, `COP-Zündspule schwebt (${coilBox.max.y.toFixed(3)} vs VC ${vcBox.max.y.toFixed(3)})`);
+  i6.dispose();
+
+  // Diesel Common-Rail: fuel_line_1..6 vorhanden
+  const d6 = new EngineModel(buildCustomEngineModel({
+    id: 'c-i6-diesel', type: 'inline', cylinders: 6,
+    boreMm: 102, strokeMm: 120, rodLengthMm: 192, fuelType: 'diesel', aspiration: 'turbo'
+  }));
+  const d6Ids = new Set(collectIds(d6));
+  for (let i = 1; i <= 6; i++) {
+    assert.ok(d6Ids.has(`fuel_line_${i}`), `Diesel Hochdruckleitung fuel_line_${i} fehlt`);
+  }
+  d6.dispose();
+});

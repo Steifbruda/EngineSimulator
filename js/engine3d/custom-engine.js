@@ -9,17 +9,18 @@ import {
   makeSpokedSprocketGeo, makeRollerChainGeo, makeHelicalSpringGeo, makePistonGeo, makeConrodParts,
   makeCrankWebGeo, makeValveGeo, makeCamshaftGeo, makeCamCapGeo, makePleatedFilterParts,
   addAccessoryDrive, addFlywheelClutchStarter, addForcedInduction, makeImpellerGeo
-} from './custom-engine-parts.js?v=20261227d';
+} from './custom-engine-parts.js?v=20261227e';
 
 // Gemeinsames Zündkerzen- & COP-Zündspulen-Set (Otto) oder Diesel-Injektor
-function addIgnitionOrInjector(root, M, { idx, pos, quat, explode, k, isDiesel, isTwoStroke = false }) {
+function addIgnitionOrInjector(root, M, { idx, pos, quat, explode, k, isDiesel, isTwoStroke = false, coverTopZ = null }) {
   if (isDiesel) {
-    const body = new THREE.CylinderGeometry(0.0085 * k, 0.0068 * k, 0.068 * k, 12).rotateX(Math.PI / 2);
-    body.translate(0, 0, 0.034 * k);
+    const bodyH = coverTopZ !== null ? Math.max(0.055 * k, coverTopZ + 0.012 * k) : 0.068 * k;
+    const body = new THREE.CylinderGeometry(0.0085 * k, 0.0068 * k, bodyH, 12).rotateX(Math.PI / 2);
+    body.translate(0, 0, bodyH * 0.5);
     const nut = new THREE.CylinderGeometry(0.011 * k, 0.011 * k, 0.012 * k, 6).rotateX(Math.PI / 2);
     nut.translate(0, 0, 0.020 * k);
     const top = new THREE.CylinderGeometry(0.0095 * k, 0.0085 * k, 0.022 * k, 12).rotateX(Math.PI / 2);
-    top.translate(0, 0, 0.072 * k);
+    top.translate(0, 0, bodyH + 0.008 * k);
     addPart(root, merge([body, nut, top]), M.stahl_dunkel, {
       partId: `fuel_injector_${idx}`,
       label: `Diesel-Injektor ${idx}`,
@@ -81,13 +82,16 @@ function addIgnitionOrInjector(root, M, { idx, pos, quat, explode, k, isDiesel, 
       explode
     });
   } else {
-    // Flache schwarze Quadrat-COP-Einzelzündspule sauber auf dem Ventildeckel (wie im Referenz-GLB!)
-    const shaft = new THREE.CylinderGeometry(0.0092 * k, 0.0078 * k, 0.072 * k, 14).rotateX(Math.PI / 2);
-    shaft.translate(0, 0, 0.068 * k);
+    // Flache schwarze Quadrat-COP-Einzelzündspule bündig auf dem Ventildeckel!
+    const topZ = coverTopZ !== null ? coverTopZ : 0.106 * k;
+    const shaftBot = 0.030 * k;
+    const shaftLen = Math.max(0.024 * k, topZ - shaftBot);
+    const shaft = new THREE.CylinderGeometry(0.0090 * k, 0.0076 * k, shaftLen, 14).rotateX(Math.PI / 2);
+    shaft.translate(0, 0, shaftBot + shaftLen * 0.5);
     const cap = new THREE.BoxGeometry(0.032 * k, 0.032 * k, 0.015 * k);
-    cap.translate(0, 0, 0.106 * k);
+    cap.translate(0, 0, topZ + 0.005 * k);
     const plug = new THREE.BoxGeometry(0.016 * k, 0.020 * k, 0.011 * k);
-    plug.translate(0, 0.022 * k, 0.106 * k);
+    plug.translate(0, 0.022 * k, topZ + 0.005 * k);
     addPart(root, merge([shaft, cap, plug]), M.kunststoff, {
       partId: `ignition_coil_${idx}`,
       label: `Einzelzündspule ${idx}`,
@@ -423,6 +427,10 @@ function buildReciprocatingCustom(root, M, preset, parts) {
 
   const finW = Math.min(spacing * 0.86, boreR * 2.38);
   const finD = boreR * 2.36;
+  const headH4T = boreR * 1.38;
+  const camZ4T = deckDist + headH4T * 0.98;
+  const coverH4T = boreR * 0.52;
+  const coverTopOffset = (camZ4T + coverH4T * 0.74) - (deckDist + boreR * 0.25);
 
   for (const { i, x, b, bankPosIdx, c } of cylCoords) {
     const idx = i + 1;
@@ -730,17 +738,32 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         }
       }
 
-      // Zündkerze + COP-Einzelzündspule (Otto) bzw. Diesel-Injektor
+      // Zündkerze + COP-Einzelzündspule (bündig auf Ventildeckel) bzw. Diesel-Injektor + Hochdruckleitung
       addIgnitionOrInjector(root, M, {
         idx,
         pos: headPt(deckDist + boreR * 0.25),
         quat: qBank,
         explode: [0, Math.sin(b) * 0.25, Math.cos(b) * 0.25],
         k,
-        isDiesel
+        isDiesel,
+        coverTopZ: coverTopOffset
       });
 
-      if (!isDiesel) {
+      if (isDiesel) {
+        const injTopDist = deckDist + boreR * 0.25 + Math.max(0.055 * k, coverTopOffset + 0.012 * k) + 0.008 * k;
+        const railDist = deckDist + headH4T * 0.72;
+        const railOffY = inSide * boreR * 1.48;
+        const pInj = new THREE.Vector3(...headPt(injTopDist));
+        const pMid = new THREE.Vector3(...headPt(injTopDist + 0.014 * k, inSide * boreR * 0.75));
+        const pRail = new THREE.Vector3(...headPt(railDist, railOffY));
+        addPart(root, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pInj, pMid, pRail]), 12, 0.0032 * k, 8, false), M.stahl, {
+          partId: `fuel_line_${idx}`,
+          label: `Hochdruckleitung ${idx}`,
+          group: 'Kraftstoff',
+          workshopGroup: 'fuel',
+          explode: [0, inSide * 0.14, 0.20]
+        });
+      } else {
         addPart(root, new THREE.CylinderGeometry(0.0075 * k, 0.006 * k, 0.048 * k, 10).rotateX(Math.PI / 2), M.kunststoff, {
           partId: `fuel_injector_${idx}`,
           label: `Einspritzdüse ${idx}`,
@@ -754,6 +777,15 @@ function buildReciprocatingCustom(root, M, preset, parts) {
     }
   }
 
+  // Geteilte Template-Geometrien freigeben (0 Leaks)
+  pistonGeoShared.dispose();
+  valveInGeo.dispose();
+  valveExGeo.dispose();
+  springGeo.dispose();
+  retainerGeo.dispose();
+  tappetGeo.dispose();
+  ringGeo.dispose();
+
   // 4. 4-Takt Zylinderköpfe, Nockenwellen, Lagerbrücken, gelochte Kettenräder, Rollenkette, rubinroter Ventildeckel
   let intakePt = new THREE.Vector3(frontX + 0.04, -0.20 * k, deckDist * 0.9);
   const exhaustPts = [];
@@ -762,12 +794,14 @@ function buildReciprocatingCustom(root, M, preset, parts) {
     const bankAngles = isMultiBank ? [-halfBankRad, halfBankRad] : [0];
     const headLen = blockLen * 0.98;
     const headW = boreR * (isW ? 2.85 : 2.35);
-    const headH = boreR * 1.38;
-    const camZ = deckDist + headH * 0.98;
+    const headH = headH4T;
+    const camZ = camZ4T;
     const sprocketX = frontX + 0.045 * k;
 
     bankAngles.forEach((bAng, bIdx) => {
       const sf = bankAngles.length > 1 ? `_${bIdx + 1}` : '';
+      const bankXOff = bIdx * (-0.014 * k);
+      const bSprX = sprocketX + bankXOff;
       const qB = new THREE.Quaternion().setFromAxisAngle(AXIS_X, -bAng);
       const exB = [0, Math.sin(bAng) * 0.16, Math.cos(bAng) * 0.16];
       const bankPts = (dist, offY = 0, offX = 0) => [
@@ -776,10 +810,18 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         Math.cos(bAng) * dist - Math.sin(bAng) * offY
       ];
       const inSide = isMultiBank ? (bIdx === 0 ? 1 : -1) : -1;
+      const bankCyls = cylCoords.filter((cc) => (!isMultiBank || cc.bankIdx === bIdx));
 
-      // Kopfdichtung mit echten Zylinderbohrungen!
-      const gasketShape = makeRoundedRectShape(headW * 0.98, headLen * 0.99, 0.006 * k);
-      addPart(root, new THREE.BoxGeometry(headLen * 0.99, headW * 0.94, 0.003 * k), M.dichtung, {
+      // Kopfdichtung mit echten gestanzten Zylinderbohrungen!
+      const gasketShape = makeRoundedRectShape(headLen * 0.99, headW * 0.94, 0.006 * k);
+      for (const cc of bankCyls) {
+        const hole = new THREE.Path();
+        hole.absarc(cc.x - blockCenterX, 0, boreR * 1.04, 0, TAU, true);
+        gasketShape.holes.push(hole);
+      }
+      const gasketGeo = new THREE.ExtrudeGeometry(gasketShape, { depth: 0.003 * k, bevelEnabled: false, curveSegments: 14 });
+      gasketGeo.translate(0, 0, -0.0015 * k);
+      addPart(root, gasketGeo, M.dichtung, {
         partId: `head_gasket${sf}`,
         label: 'Zylinderkopfdichtung',
         group: 'Zylinderkopf',
@@ -787,7 +829,6 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         quat: qB,
         explode: [0, Math.sin(bAng) * 0.12, Math.cos(bAng) * 0.12]
       });
-      void gasketShape;
 
       // Profilierter Zylinderkopf (housing)
       const headS = new THREE.Shape();
@@ -809,7 +850,6 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         explode: exB
       });
 
-      const bankCyls = cylCoords.filter((cc) => (!isMultiBank || cc.bankIdx === bIdx));
       const lobeXs = bankCyls.map((cc) => cc.x - blockCenterX);
       const camOffY = boreR * 0.66;
       const camR = boreR * 0.18;
@@ -837,25 +877,25 @@ function buildReciprocatingCustom(root, M, preset, parts) {
             explode: [0, Math.sin(bAng) * 0.21, Math.cos(bAng) * 0.21]
           });
         });
-        // Gelochtes Nockenwellenrad (dunkelstahl, wie im Referenz-GLB!)
-        addPart(root, makeSpokedSprocketGeo(sprR, 0.015 * k, 32, camR * 0.85, 6), M.stahl_dunkel, {
+        // Gelochtes Nockenwellenrad (dunkelstahl, in X gestaffelt bei Multi-Bank!)
+        addPart(root, makeSpokedSprocketGeo(sprR, 0.014 * k, 32, camR * 0.85, 6), M.stahl_dunkel, {
           partId: `${name}_cam_sprocket${sf}`,
           label: `${isIn ? 'Einlass' : 'Auslass'}-Nockenwellenrad`,
           group: 'Ventiltrieb',
-          pos: [sprocketX, Math.sin(bAng) * camZ + Math.cos(bAng) * cy, Math.cos(bAng) * camZ - Math.sin(bAng) * cy],
+          pos: [bSprX, Math.sin(bAng) * camZ + Math.cos(bAng) * cy, Math.cos(bAng) * camZ - Math.sin(bAng) * cy],
           quat: qB,
           explode: [-0.05, Math.sin(bAng) * 0.21, Math.cos(bAng) * 0.21],
           k: { t: 'rot', r: 0.5 }
         });
       }
 
-      // Kurbelwellen-Kettenrad + ECHTE Einzelglied-Rollenkette!
+      // Kurbelwellen-Kettenrad + ECHTE Einzelglied-Rollenkette (in X gestaffelt!)
       const crSprR = sprR * 0.50;
-      addPart(root, makeSpokedSprocketGeo(crSprR, 0.015 * k, 18, mainR * 0.72, 0), M.stahl_dunkel, {
+      addPart(root, makeSpokedSprocketGeo(crSprR, 0.014 * k, 18, mainR * 0.72, 0), M.stahl_dunkel, {
         partId: `crank_sprocket${sf}`,
         label: 'Kurbelwellen-Kettenrad',
         group: 'Ventiltrieb',
-        pos: [sprocketX, 0, 0],
+        pos: [bSprX, 0, 0],
         explode: [-0.05, 0, 0],
         k: { t: 'rot', r: 1 }
       });
@@ -865,7 +905,7 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         { y: 0, z: 0, r: crSprR * 1.02 },
         { y: c1[1], z: c1[2], r: sprR * 1.02 },
         { y: c2[1], z: c2[2], r: sprR * 1.02 }
-      ], sprocketX, 0.0095 * k, 0.010 * k, 0.0072 * k), M.stahl, {
+      ], bSprX, 0.0095 * k, 0.010 * k, 0.0072 * k), M.stahl, {
         partId: `timing_chain${sf}`,
         label: 'Steuerkette (Rollenkette)',
         group: 'Ventiltrieb',
@@ -876,13 +916,13 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         partId: `chain_tensioner${sf}`,
         label: 'Kettenspanner',
         group: 'Ventiltrieb',
-        pos: [sprocketX, Math.sin(bAng) * (camZ * 0.48) - Math.cos(bAng) * (boreR * 0.72), Math.cos(bAng) * (camZ * 0.48) + Math.sin(bAng) * (boreR * 0.72)],
+        pos: [bSprX, Math.sin(bAng) * (camZ * 0.48) - Math.cos(bAng) * (boreR * 0.72), Math.cos(bAng) * (camZ * 0.48) + Math.sin(bAng) * (boreR * 0.72)],
         quat: qB,
         explode: [-0.06, 0, 0]
       });
 
       // Profilierter rubinroter Ventildeckel (housing!) + Dichtung + Schrauben + Öldeckel
-      const coverH = boreR * 0.52;
+      const coverH = coverH4T;
       addPart(root, buildValveCoverGeo(headLen, headW, coverH, k), isDiesel ? M.stahl_dunkel : M.rot, {
         partId: `valve_cover${sf}`,
         label: `Ventildeckel${sf ? ` Bank ${bIdx + 1}` : ''}`,
@@ -891,6 +931,24 @@ function buildReciprocatingCustom(root, M, preset, parts) {
         pos: bankPts(camZ),
         quat: qB,
         explode: [0, Math.sin(bAng) * 0.24, Math.cos(bAng) * 0.24]
+      });
+      const vcBolts = [];
+      const nBolts = Math.max(4, bankCyls.length + 1);
+      for (let bi = 0; bi < nBolts; bi++) {
+        const bx = -headLen * 0.44 + (bi / Math.max(1, nBolts - 1)) * (headLen * 0.88);
+        for (const sgn of [-1, 1]) {
+          const bolt = new THREE.CylinderGeometry(0.0042 * k, 0.0042 * k, 0.007 * k, 6).rotateX(Math.PI / 2);
+          bolt.translate(bx, sgn * headW * 0.43, coverH * 0.90);
+          vcBolts.push(bolt);
+        }
+      }
+      addPart(root, merge(vcBolts), M.stahl, {
+        partId: `valve_cover_bolts${sf}`,
+        label: 'Ventildeckelschrauben',
+        group: 'Zylinderkopf',
+        pos: bankPts(camZ),
+        quat: qB,
+        explode: [0, Math.sin(bAng) * 0.26, Math.cos(bAng) * 0.26]
       });
       addPart(root, new THREE.BoxGeometry(headLen * 0.99, headW * 0.96, 0.003 * k), M.gummi, {
         partId: `valve_cover_gasket${sf}`,
@@ -977,6 +1035,26 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       }
     });
 
+    // Konturierte transparente Steuerkettenabdeckung (timing_cover[H])
+    const tcW = isMultiBank ? Math.sin(halfBankRad) * camZ * 1.1 + boreR * 1.35 : boreR * 1.35;
+    const tcTop = camZ * Math.cos(isMultiBank ? halfBankRad * 0.65 : 0) + boreR * 0.82;
+    const tcX = sprocketX - (bankAngles.length > 1 ? 0.022 * k : 0.012 * k);
+    const tcS = new THREE.Shape();
+    tcS.moveTo(-mainR * 1.5, -mainR * 1.4);
+    tcS.lineTo(mainR * 1.5, -mainR * 1.4);
+    tcS.lineTo(tcW, tcTop * 0.86);
+    tcS.lineTo(tcW * 0.82, tcTop);
+    tcS.lineTo(-tcW * 0.82, tcTop);
+    tcS.lineTo(-tcW, tcTop * 0.86);
+    tcS.closePath();
+    addPart(root, extrudeYZ(tcS, 0.018 * k, tcX, 0.002 * k, 1, 6), M.alu_guss, {
+      partId: 'timing_cover',
+      label: 'Steuerkettenabdeckung',
+      group: 'Ventiltrieb',
+      housing: true,
+      explode: [-0.09, 0, 0]
+    });
+
     // Konturierte Ansaugbrücke (Plenum + gebogene Runners) + Drosselklappe
     const plenumY = isMultiBank ? 0 : -boreR * 2.95;
     const plenumZ = isBoxer ? boreR * 2.4 : isMultiBank ? (deckDist * Math.cos(halfBankRad) + headH * 1.18) : (deckDist + headH * 0.85);
@@ -1041,9 +1119,9 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       });
     }
   } else if (isTurbo || isSuper) {
-    // 2-Takt Turbo / Kompressor: GESCHLOSSENES Druckplenum + Sammel-Abgaskrümmer (KEINE 6 offenen roten Filter!)
-    const plenumY = -boreR * 2.45;
-    const plenumZ = deckDist * 0.58;
+    // 2-Takt Turbo / Kompressor: GESCHLOSSENES Druckplenum + Sammel-Abgaskrümmer (Reihe UND V/Boxer!)
+    const plenumY = isMultiBank ? 0 : -boreR * 2.45;
+    const plenumZ = isBoxer ? boreR * 2.1 : isMultiBank ? (deckDist * Math.cos(halfBankRad) + boreR * 1.15) : deckDist * 0.58;
     const plenumR = boreR * 0.56;
     const plenumGeo = new THREE.CylinderGeometry(plenumR, plenumR, blockLen * 0.92, 20).rotateZ(Math.PI / 2);
     const rGeos = [plenumGeo];
@@ -1063,7 +1141,7 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       workshopGroup: 'intake',
       housing: true,
       pos: [blockCenterX, plenumY, plenumZ],
-      explode: [0, -0.14, 0.06]
+      explode: [0, isMultiBank ? 0 : -0.14, isMultiBank ? 0.14 : 0.06]
     });
     const tbX = frontX + 0.015 * k;
     intakePt.set(tbX - 0.032 * k, plenumY, plenumZ);
@@ -1073,7 +1151,7 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       group: 'Ansaugung',
       workshopGroup: 'intake',
       pos: [tbX, plenumY, plenumZ],
-      explode: [-0.08, -0.14, 0.06]
+      explode: [-0.08, isMultiBank ? 0 : -0.14, isMultiBank ? 0.14 : 0.06]
     });
     addPart(root, new THREE.CylinderGeometry(plenumR * 0.74, plenumR * 0.74, 0.004 * k, 16).rotateZ(Math.PI / 2), M.messing, {
       partId: 'throttle_plate',
@@ -1081,30 +1159,51 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       group: 'Ansaugung',
       workshopGroup: 'intake',
       pos: [tbX, plenumY, plenumZ],
-      explode: [-0.08, -0.14, 0.06],
+      explode: [-0.08, isMultiBank ? 0 : -0.14, isMultiBank ? 0.14 : 0.06],
       k: { t: 'thr', ax: [0, 1, 0] }
     });
 
-    // Sammel-Abgaskrümmer auf +Y zum Turbolader
-    const exCol = new THREE.Vector3(blockCenterX - blockLen * 0.22, boreR * 2.35, deckDist * 0.62);
-    const exRunners = [];
-    for (const cc of cylCoords) {
-      const p0 = new THREE.Vector3(cc.x, boreR * 1.15, deckDist * 0.56);
-      const p1 = new THREE.Vector3(cc.x, boreR * 1.95, deckDist * 0.60);
-      exRunners.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p0, p1, exCol]), 12, boreR * 0.26, 10, false));
-    }
-    exRunners.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-      new THREE.Vector3(minX, exCol.y, exCol.z),
-      new THREE.Vector3(maxX, exCol.y, exCol.z)
-    ]), 8, boreR * 0.34, 12, false));
-    addPart(root, merge(exRunners), M.abgas, {
-      partId: 'exhaust_manifold',
-      label: 'Turbo-Abgaskrümmer (2-Takt)',
-      group: 'Abgas',
-      workshopGroup: 'exhaust',
-      explode: [0, 0.16, 0]
+    // Sammel-Abgaskrümmer je Bank (bei V/Boxer beidseitig, bei Reihe auf +Y)
+    const bankAngles2T = isMultiBank ? [-halfBankRad, halfBankRad] : [0];
+    bankAngles2T.forEach((bAng, bIdx) => {
+      const sf = bankAngles2T.length > 1 ? `_${bIdx + 1}` : '';
+      const exSign = isMultiBank ? (bIdx === 0 ? -1 : 1) : 1;
+      const bankCyls2T = cylCoords.filter((cc) => (!isMultiBank || cc.bankIdx === bIdx));
+      const colDist = deckDist * 0.62;
+      const colOffY = exSign * boreR * 2.35;
+      const exCol = new THREE.Vector3(
+        blockCenterX - blockLen * 0.22,
+        Math.sin(bAng) * colDist + Math.cos(bAng) * colOffY,
+        Math.cos(bAng) * colDist - Math.sin(bAng) * colOffY
+      );
+      const exRunners = [];
+      for (const cc of bankCyls2T) {
+        const p0 = new THREE.Vector3(
+          cc.x,
+          Math.sin(bAng) * (deckDist * 0.56) + Math.cos(bAng) * (exSign * boreR * 1.15),
+          Math.cos(bAng) * (deckDist * 0.56) - Math.sin(bAng) * (exSign * boreR * 1.15)
+        );
+        const p1 = new THREE.Vector3(
+          cc.x,
+          Math.sin(bAng) * (deckDist * 0.60) + Math.cos(bAng) * (exSign * boreR * 1.95),
+          Math.cos(bAng) * (deckDist * 0.60) - Math.sin(bAng) * (exSign * boreR * 1.95)
+        );
+        exRunners.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p0, p1, exCol]), 12, boreR * 0.26, 10, false));
+      }
+      const bMinX = Math.min(...bankCyls2T.map((cc) => cc.x));
+      const bMaxX = Math.max(...bankCyls2T.map((cc) => cc.x));
+      const logStart = new THREE.Vector3(bMinX, exCol.y, exCol.z);
+      const logEnd = new THREE.Vector3(bMaxX, exCol.y, exCol.z);
+      exRunners.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([logStart, logEnd]), 8, boreR * 0.34, 12, false));
+      addPart(root, merge(exRunners), M.abgas, {
+        partId: `exhaust_manifold${sf}`,
+        label: `Turbo-Abgaskrümmer (2-Takt)${sf ? ` Bank ${bIdx + 1}` : ''}`,
+        group: 'Abgas',
+        workshopGroup: 'exhaust',
+        explode: [0, exSign * 0.16, 0]
+      });
+      exhaustPts.push(exCol);
     });
-    exhaustPts.push(exCol);
   }
 
   // 5. Nebenaggregate & Schwungrad / Zündung
@@ -1164,7 +1263,8 @@ function buildReciprocatingCustom(root, M, preset, parts) {
       k: { t: 'rot', r: -0.333 }
     });
   } else {
-    addAccessoryDrive(root, M, frontX - 0.022 * k, 0, 0, k, isBoxer
+    const accX = frontX - (isMultiBank ? 0.036 : 0.022) * k;
+    addAccessoryDrive(root, M, accX, 0, 0, k, isBoxer
       ? { wpY: -0.13 * k, wpZ: 0.02 * k, altY: -0.08 * k, altZ: 0.145 * k }
       : { wpY: -0.055 * k, wpZ: 0.125 * k, altY: -0.148 * k, altZ: 0.030 * k });
     addFlywheelClutchStarter(root, M, rearX, 0, 0, Math.max(0.11, rM * 3.1), k);
@@ -1438,6 +1538,11 @@ function buildRadialCustom(root, M, preset, parts) {
     });
   }
 
+  // Geteilte Radial-Template-Geometrien freigeben
+  pistonGeoShared.dispose();
+  valveGeo.dispose();
+  sprGeo.dispose();
+
   // Abgas-Sammelring mit sichtbarem Auslassrohr nach hinten unten + Laderlaufrad
   addPart(root, new THREE.TorusGeometry(ringR * 0.90, 0.036 * k, 12, 48).rotateY(Math.PI / 2), M.abgas, {
     partId: 'exhaust_collector_ring',
@@ -1545,7 +1650,11 @@ function buildRotaryCustom(root, M, preset, parts) {
   };
 
   const housingGeo = extrudeYZ(makeEpitrochoidShape(1.24, true), housingW, 0, 0.0015, 1, 8);
-  const plateGeo = extrudeYZ(makeEpitrochoidShape(1.24, false), plateT, 0, 0.0015, 1, 8);
+  const plateShape = makeEpitrochoidShape(1.24, false);
+  const plateBore = new THREE.Path();
+  plateBore.absarc(0, 0, R * 0.24, 0, TAU, true);
+  plateShape.holes.push(plateBore);
+  const plateGeo = extrudeYZ(plateShape, plateT, 0, 0.0015, 1, 8);
 
   addPart(root, new THREE.CylinderGeometry(0.018, 0.018, totalLen + 0.14, 18).rotateZ(Math.PI / 2), M.stahl, {
     partId: 'eccentric_shaft',
@@ -1608,7 +1717,7 @@ function buildRotaryCustom(root, M, preset, parts) {
       pos: [rx, 0, 0],
       explode: [(i - (rotorCount - 1) * 0.5) * 0.08, 0, -0.05]
     });
-    addPart(root, rotorGeo.clone(), M.grauguss, {
+    addPart(root, rotorGeo.clone(), M.stahl, {
       partId: `rotor_${idx}`,
       label: `Wankel-Läufer ${idx}`,
       group: 'Kurbeltrieb',
@@ -1659,6 +1768,11 @@ function buildRotaryCustom(root, M, preset, parts) {
     }
   }
 
+  // Geteilte Wankel-Template-Geometrien freigeben
+  housingGeo.dispose();
+  plateGeo.dispose();
+  rotorGeo.dispose();
+
   const frontX = -totalLen * 0.5 - 0.035;
   const rearX = totalLen * 0.5 + 0.035;
   addPart(root, buildOilPanGeo(totalLen * 0.96, R * 1.85, 0.056, -R * 1.24, k), M.stahl_dunkel, {
@@ -1670,9 +1784,43 @@ function buildRotaryCustom(root, M, preset, parts) {
     explode: [0, 0, -0.14]
   });
 
-  // Ansaugbrücke + Drosselklappe
+  // Ansaugbrücke mit gebogenen Runners zu jeder Kammer + Fuel-Rail + Injektoren + Drosselklappe
   const intakePt = new THREE.Vector3(frontX - 0.028, -R * 1.62, 0.075);
-  addPart(root, new THREE.CylinderGeometry(0.034, 0.034, totalLen * 0.88, 20).rotateZ(Math.PI / 2), M.alu_guss, {
+  const inGeos = [new THREE.CylinderGeometry(0.034, 0.034, totalLen * 0.88, 20).rotateZ(Math.PI / 2)];
+  const exGeos = [new THREE.CylinderGeometry(0.026, 0.026, totalLen * 0.78, 16).rotateZ(Math.PI / 2)];
+  const exPt = new THREE.Vector3(0.03, R * 1.98, -0.015);
+  for (let i = 0; i < rotorCount; i++) {
+    const rx = (i - (rotorCount - 1) * 0.5) * spacing;
+    const inRun = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(rx, R * 0.58, -0.04),
+      new THREE.Vector3(rx, R * 0.25, -0.02),
+      new THREE.Vector3(rx, 0, 0)
+    ]);
+    inGeos.push(new THREE.TubeGeometry(inRun, 10, 0.019, 10, false));
+    const exRun = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(rx - exPt.x, -R * 0.86, 0.005),
+      new THREE.Vector3(rx - exPt.x, -R * 0.35, 0.005),
+      new THREE.Vector3(rx - exPt.x, 0, 0)
+    ]);
+    exGeos.push(new THREE.TubeGeometry(exRun, 10, 0.020, 10, false));
+    addPart(root, new THREE.CylinderGeometry(0.007, 0.006, 0.046, 10).rotateX(Math.PI / 2), M.kunststoff, {
+      partId: `fuel_injector_${i + 1}`,
+      label: `Einspritzdüse ${i + 1}`,
+      group: 'Kraftstoff',
+      workshopGroup: 'fuel',
+      pos: [rx, -R * 1.24, 0.045],
+      explode: [0, -0.14, 0.06]
+    });
+  }
+  addPart(root, new THREE.CylinderGeometry(0.010, 0.010, totalLen * 0.84, 12).rotateZ(Math.PI / 2), M.alu_glatt, {
+    partId: 'fuel_rail',
+    label: 'Einspritzleiste (Fuel-Rail)',
+    group: 'Kraftstoff',
+    workshopGroup: 'fuel',
+    pos: [0, -R * 1.24, 0.072],
+    explode: [0, -0.14, 0.08]
+  });
+  addPart(root, merge(inGeos), M.alu_guss, {
     partId: 'intake_manifold',
     label: 'Ansaugbrücke',
     group: 'Ansaugung',
@@ -1699,8 +1847,7 @@ function buildRotaryCustom(root, M, preset, parts) {
     k: { t: 'thr', ax: [0, 1, 0] }
   });
 
-  const exPt = new THREE.Vector3(0.03, R * 1.98, -0.015);
-  addPart(root, new THREE.CylinderGeometry(0.026, 0.026, totalLen * 0.78, 16).rotateZ(Math.PI / 2), M.abgas, {
+  addPart(root, merge(exGeos), M.abgas, {
     partId: 'exhaust_manifold',
     label: 'Abgaskrümmer',
     group: 'Abgas',

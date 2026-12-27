@@ -166,7 +166,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261227d');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261227e');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
           if (engine3DView.setAutoRotate) engine3DView.setAutoRotate(autoRotate3D);
           needsStaticRender = true;
@@ -469,7 +469,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227d');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227e');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -645,7 +645,7 @@
       }
       if (patchnotesLoaded || !patchnotesBody) return;
       try {
-        const res = await fetch('CHANGELOG.md?v=20261227d', { cache: 'no-cache' });
+        const res = await fetch('CHANGELOG.md?v=20261227e', { cache: 'no-cache' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const mdText = await res.text();
         renderPatchnotesMarkdown(mdText);
@@ -1644,9 +1644,20 @@
           ? scOpt.badge
           : 'Serie NA';
 
+      const formatArch = (pr) => {
+        const twoT = pr.isTwoStroke ? ', 2-Takt' : '';
+        const isW = Boolean(pr.isWEngine || pr._uiArch === 'w' || (!pr._uiArch && pr.category === 'W-Motor'));
+        if (pr.type === 'rotary') return `Wankel (${pr.cylinders} Scheiben)`;
+        if (pr.type === 'radial') return `Sternmotor (${pr.cylinders} Zyl.)`;
+        if (pr.type === 'boxer') return `Boxermotor (${pr.cylinders} Zyl.${twoT})`;
+        if (isW) return `W-Motor ${pr.bankAngleDeg || 72}° (${pr.cylinders} Zyl.${twoT})`;
+        if (pr.type === 'v') return `V-Motor ${pr.bankAngleDeg || 90}° (${pr.cylinders} Zyl.${twoT})`;
+        if (pr.cylinders === 1) return `Einzylinder (${pr.isTwoStroke ? '2-Takt' : '4-Takt'})`;
+        return `Reihenmotor (${pr.cylinders} Zyl.${twoT})`;
+      };
       const rows = [
         ['Hubraum', `${physics.getDisplacementLiters()} Liter`],
-        ['Bauart', `${p.category} (${p.type === 'rotary' ? p.cylinders + ' Scheiben' : p.cylinders + ' Zyl.'})`],
+        ['Bauart', formatArch(p)],
         ['Bohrung × Hub', `${p.boreMm} × ${p.strokeMm} mm`],
         ['Verdichtung', `${hw.compressionRatio.toFixed(1)}:1`],
         ['Aufladung', boostLabel],

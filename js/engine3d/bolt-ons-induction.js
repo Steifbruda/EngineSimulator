@@ -5,7 +5,7 @@ import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
   lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, animatedPart, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261227d';
+} from './bolt-on-core.js?v=20261227e';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
@@ -407,9 +407,31 @@ function intercooler(model, option, ctx) {
     hotPipe.add(sphere(r * 1.18, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
     chargePipe(hotPipe, [col, col.clone().lerp(fc.hotPort, 0.5), fc.hotPort], r);
   } else if (hotP) {
-    chargePipe(hotPipe, [hotP, hotP.clone().add(V(0, 0, 0.04)), V(Math.min(hotP.x, fc.hotPort.x + 0.12), hotP.y, Math.max(fc.hotPort.z, hotP.z - 0.05)), fc.hotPort.clone().add(V(0.06, 0, 0)), fc.hotPort], r);
+    const overBelt = Math.abs(hotP.y - fr.crankY) < 0.09 && hotP.z > fr.crankZ + 0.15;
+    const hotRoute = overBelt
+      ? [
+          hotP,
+          V(hotP.x - 0.04, fc.hotPort.y * 0.75, hotP.z + 0.03),
+          V(fc.hotPort.x + 0.09, fc.hotPort.y, Math.max(fc.hotPort.z + 0.06, hotP.z * 0.65)),
+          fc.hotPort.clone().add(V(0.05, 0, 0)),
+          fc.hotPort
+        ]
+      : [hotP, hotP.clone().add(V(0, 0, 0.04)), V(Math.min(hotP.x, fc.hotPort.x + 0.12), hotP.y, Math.max(fc.hotPort.z, hotP.z - 0.05)), fc.hotPort.clone().add(V(0.06, 0, 0)), fc.hotPort];
+    chargePipe(hotPipe, hotRoute, r);
   }
-  if (coldP) chargePipe(coldPipe, [fc.coldPort, fc.coldPort.clone().add(V(0.06, 0, 0)), V(Math.min(coldP.x, fc.coldPort.x + 0.15), (fc.coldPort.y + coldP.y) / 2, Math.max(coldP.z, fc.coldPort.z) + 0.04), coldP.clone().addScaledVector(ti.a, -0.05), coldP], r);
+  if (coldP) {
+    const coldOverBelt = Math.abs(coldP.y - fr.crankY) < 0.09 && coldP.z > fr.crankZ + 0.15;
+    const coldRoute = coldOverBelt
+      ? [
+          fc.coldPort,
+          fc.coldPort.clone().add(V(0.05, 0, 0)),
+          V(fc.coldPort.x + 0.09, fc.coldPort.y, Math.max(coldP.z, fc.coldPort.z) + 0.03),
+          V(coldP.x - 0.04, fc.coldPort.y * 0.7, coldP.z + 0.02),
+          coldP
+        ]
+      : [fc.coldPort, fc.coldPort.clone().add(V(0.06, 0, 0)), V(Math.min(coldP.x, fc.coldPort.x + 0.15), (fc.coldPort.y + coldP.y) / 2, Math.max(coldP.z, fc.coldPort.z) + 0.04), coldP.clone().addScaledVector(ti.a, -0.05), coldP];
+    chargePipe(coldPipe, coldRoute, r);
+  }
   if (hotP && coldP && (hotPipes.length || coldPipes.length)) hidePipes();
   meshes.push(...asm.meshes(), ...hotPipe.meshes(), ...coldPipe.meshes());
   return { meshes, hide: hide.length ? (id) => hide.some((re) => re.test(id)) : null };

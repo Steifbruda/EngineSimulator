@@ -332,3 +332,11 @@ test('Hochdrehzahl-, Sport- und Schwerlast-Swaps beschleunigen sauber ohne Anfah
     assert.ok(inLkw10.kmh >= 50, `${id} (LKW) zu langsam nach 10s: ${inLkw10.kmh.toFixed(1)} km/h`);
   }
 });
+
+test('ECU-Strategie-Menü verhindert Abschneiden durch responsive Grids und min-width: 0', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.strategy-cards\s*\{[^}]*repeat\(auto-fit,\s*minmax\(min\(/);
+  assert.match(css, /\.strategy-card\s*\{[^}]*min-width:\s*0/);
+  assert.match(css, /\.ecu-strategies-panel\s*\{[^}]*min-width:\s*0/);
+  assert.match(css, /\.ecu-select\s*\{[^}]*max-width:\s*100%/);
+});

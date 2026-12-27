@@ -727,3 +727,69 @@ test('2-Takt Filter/Auspuff, Wankel Filter/Zündspulen und water_air/wmi_meth Ro
     assert.equal(res.open.size, 0, `i4-20-wrc ${icOpt}: Ressourcen-Leak nach dispose()`);
   }
 });
+
+test('Auspuff-Rohrbogen (Mandrel Bend) ist knickfrei, monoton in Z und gerade im Mittelrohr ohne Leaks', async () => {
+  const presets = EngineSim.PRESETS || [];
+  const checkIds = ['wankel-13b', 'wankel-20b-3rotor', 'i4-sport', 'v8-crossplane', 'toyota-2jz-gte', 'boxer-4', 'boxer-6'];
+  const singleLane = new Set(['wankel-13b', 'wankel-20b-3rotor', 'i4-sport', 'boxer-4']);
+
+  for (const id of checkIds) {
+    const preset = presets.find((e) => e.id === id);
+    const stock = stockParts(id);
+    const tuned = { ...stock, downpipe: 'dp_catless', midpipe: 'mid_straight', muffler: 'muf_titanium' };
+    const m = new EngineModel(await load(`./assets/models/engines/${id}.glb`));
+    const res = watch(m);
+    res.scan();
+    m.applyTuning(await loadTuning(id, planTuning(id, tuned, stock, preset), load));
+    m.object.updateMatrixWorld(true);
+
+    const midMeshes = [];
+    m.object.traverse((o) => {
+      if (o.isMesh && /^exhaust_mid/.test(o.userData?.partId || '')) midMeshes.push(o);
+    });
+    assert.ok(midMeshes.length >= 1, `${id}: exhaust_mid Mesh fehlt`);
+
+    const v = new THREE.Vector3();
+    const pts = [];
+    for (const mesh of midMeshes) {
+      const pos = mesh.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z), `${id}: nicht-finite Vertex in exhaust_mid`);
+        pts.push({ x: v.x, y: v.y, z: v.z });
+      }
+    }
+    assert.ok(pts.length > 0, `${id}: exhaust_mid hat keine Vertices`);
+
+    if (singleLane.has(id)) {
+      const minX = Math.min(...pts.map((p) => p.x));
+      const maxX = Math.max(...pts.map((p) => p.x));
+      const pad = 0.03;
+      const bins = 12;
+      const step = (maxX - minX - 2 * pad) / bins;
+      const avgZ = [];
+      for (let b = 0; b < bins; b++) {
+        const lo = minX + pad + b * step;
+        const hi = lo + step;
+        const sel = pts.filter((p) => p.x >= lo && p.x < hi);
+        if (sel.length) avgZ.push({ x: (lo + hi) / 2, z: sel.reduce((s, p) => s + p.z, 0) / sel.length });
+      }
+      assert.ok(avgZ.length >= 3, `${id}: zu wenig besetzte X-Bins (${avgZ.length})`);
+      for (let i = 0; i < avgZ.length - 1; i++) {
+        assert.ok(
+          avgZ[i + 1].z <= avgZ[i].z + 0.004,
+          `${id}: Aufwärts-Knick im Rohrbogen bei x=${avgZ[i + 1].x.toFixed(3)} (${avgZ[i].z.toFixed(4)} -> ${avgZ[i + 1].z.toFixed(4)})`
+        );
+      }
+      const flat = avgZ.filter((b) => b.x >= maxX - 0.12);
+      if (flat.length >= 2) {
+        const flatSpan = Math.max(...flat.map((b) => b.z)) - Math.min(...flat.map((b) => b.z));
+        assert.ok(flatSpan < 0.003, `${id}: Mittelrohr nicht gerade (Z-Streuung ${flatSpan.toFixed(4)})`);
+      }
+    }
+
+    res.scan();
+    m.dispose();
+    assert.equal(res.open.size, 0, `${id}: Ressourcen-Leak nach dispose()`);
+  }
+});

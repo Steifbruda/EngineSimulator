@@ -3,11 +3,63 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, lathe, cyl, torus, box,
   ovalCyl, sphere, Assembly, animatedPart, exhaustOutlets, nearestOn, axisOf, surface, scaledClones, refinish, optName
-} from './bolt-on-core.js?v=20261227n';
+} from './bolt-on-core.js?v=20261227o';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Querrichtung für ovale Töpfe: lokale X des Topfes zeigt zur Seite
 const LAT = new THREE.Vector3(0, 1, 0);
+
+// Exakter Kreisbogen-Rohrbogen (Mandrel Bend) ohne Catmull-Rom-Überschwinger
+class ArcBendCurve extends THREE.Curve {
+  constructor(center, uVec, vVec, radius, angle = Math.PI / 2) {
+    super();
+    this.c = center;
+    this.u = uVec;
+    this.v = vVec;
+    this.r = radius;
+    this.a = angle;
+  }
+  getPoint(t, target = new THREE.Vector3()) {
+    const th = t * this.a;
+    return target
+      .copy(this.c)
+      .addScaledVector(this.u, this.r * Math.cos(th))
+      .addScaledVector(this.v, this.r * Math.sin(th));
+  }
+  getTangent(t, target = new THREE.Vector3()) {
+    const th = t * this.a;
+    return target
+      .set(0, 0, 0)
+      .addScaledVector(this.u, -Math.sin(th))
+      .addScaledVector(this.v, Math.cos(th))
+      .normalize();
+  }
+}
+
+// Monotoner S-Versatz entlang +X mit reinen +X-Tangenten an beiden Enden (ohne Kink/Welle)
+class CosineShiftCurve extends THREE.Curve {
+  constructor(p0, p1) {
+    super();
+    this.p0 = p0;
+    this.p1 = p1;
+  }
+  getPoint(t, target = new THREE.Vector3()) {
+    const s = 0.5 * (1 - Math.cos(Math.PI * t));
+    return target.set(
+      this.p0.x + (this.p1.x - this.p0.x) * t,
+      this.p0.y + (this.p1.y - this.p0.y) * s,
+      this.p0.z + (this.p1.z - this.p0.z) * s
+    );
+  }
+  getTangent(t, target = new THREE.Vector3()) {
+    const ds = 0.5 * Math.PI * Math.sin(Math.PI * t);
+    return target.set(
+      this.p1.x - this.p0.x,
+      (this.p1.y - this.p0.y) * ds,
+      (this.p1.z - this.p0.z) * ds
+    ).normalize();
+  }
+}
 
 // Topf (Schalldämpfer) entlang +X von x0 bis x1, Querschnitt ry (quer) × rz (hoch)
 function can(asm, x0, x1, y, z, ry, rz, mat, capMat = mat) {
@@ -76,10 +128,13 @@ function exhaustSystem(model, opt) {
     return { meshes: [...mid.meshes(), ...mufMeshes] };
   }
 
-  // Bodenhöhe der Anlage: knapp unter den Downpipe-Enden bzw. der Ölwanne
-  const zf = Math.min(...outs.map((o) => o.p.z - o.r * 0.6), fr.bottom - 0.01) - r;
+  // Bodenhöhe der Anlage: knapp unter den Downpipe-Enden bzw. der Ölwanne mit Platz für sauberen Rohrbogen
+  const rb = Math.max(r * 1.65, 0.045);
+  const isHorizOut = (o) => o.dir.x >= 0.7 && Math.abs(o.dir.z) <= 0.35;
+  const zf = Math.min(...outs.map((o) => (isHorizOut(o) ? o.p.z : o.p.z - rb)), fr.bottom - 0.01 - r);
   const lateral = Math.max(0.12 * k, sizeOf(fr.core).y * 0.42);
-  const laneY = (y, fallbackSign) => {
+  const laneY = (y, fallbackSign, behindCore) => {
+    if (behindCore) return y;
     const d = y - fr.crankY;
     if (Math.abs(d) >= lateral) return y;
     const sgn = Math.sign(d) || fallbackSign;
@@ -94,25 +149,62 @@ function exhaustSystem(model, opt) {
   else lanes = [{ outs, y: 0 }];
   lanes.forEach((lane, i) => {
     const mean = lane.outs.reduce((s, o) => s + o.p.y, 0) / lane.outs.length;
-    lane.y = laneY(mean, lanes.length === 2 ? (i === 0 ? -1 : 1) : 1);
+    const behindCore = lane.outs.every((o) => o.p.x >= fr.rear - 0.01);
+    lane.y = laneY(mean, lanes.length === 2 ? (i === 0 ? -1 : 1) : 1, behindCore);
   });
 
   const kl = Math.min(k, 1.15); // Längen der Anlage nicht beliebig mit dem Motor wachsen lassen
-  const xs = Math.max(...outs.map((o) => o.p.x)) + 0.07 * kl;
   const hood = mufOpt === 'muf_hoodstack';
+  const yMat = ['mid_hpipe', 'mid_xpipe', 'mid_straight'].includes(midOpt) ? 'edelstahl' : 'abgas';
 
-  // Anschluss jeder Downpipe an ihren Strang
+  // Anschlussgeometrie jeder Downpipe exakt als Kreisbogen + optionaler S-Versatz vorberechnen
+  const entries = [];
   for (const lane of lanes) {
     for (const o of lane.outs) {
-      const bendX = Math.max(o.p.x + 0.02 * kl, xs - 0.03 * kl);
-      const bend = V(bendX, lane.y, zf);
-      pipeAsm.tube([o.p, o.p.clone().addScaledVector(o.dir, 0.035), V((o.p.x + bend.x) / 2, (o.p.y + lane.y) / 2, Math.min(o.p.z - 0.03, zf + 0.04)), bend, V(xs + 0.006, lane.y, zf)], r, 'abgas', 16);
+      if (isHorizOut(o)) {
+        entries.push({ lane, o, horiz: true, arcEndX: o.p.x });
+      } else {
+        let d = V(o.dir.x, 0, o.dir.z);
+        if (d.lengthSq() < 1e-4 || d.z > -0.15) d = V(0, 0, -1);
+        else d.normalize();
+        const dropTotal = Math.max(0.005, o.p.z - zf);
+        const rbEff = Math.min(rb, dropTotal / Math.max(0.15, 1 - d.x));
+        const dropLead = Math.max(0, (o.p.z - (zf + rbEff * (1 - d.x))) / (-d.z));
+        const pArcStart = V(o.p.x + d.x * dropLead, o.p.y, o.p.z + d.z * dropLead);
+        const center = V(pArcStart.x - d.z * rbEff, o.p.y, pArcStart.z + d.x * rbEff);
+        const angle = Math.acos(THREE.MathUtils.clamp(d.x, -1, 1));
+        entries.push({ lane, o, horiz: false, d, rbEff, dropLead, pArcStart, center, angle, arcEndX: center.x });
+      }
+    }
+  }
+
+  const xs = Math.max(
+    Math.max(...outs.map((o) => o.p.x)) + 0.07 * kl,
+    ...entries.map((e) => e.arcEndX + Math.max(0.012, Math.abs(e.lane.y - e.o.p.y) * 0.8))
+  );
+
+  // Anschluss jeder Downpipe an ihren Strang
+  for (const e of entries) {
+    if (e.horiz) {
+      if (Math.abs(e.o.p.z - zf) < 0.003 && Math.abs(e.o.p.y - e.lane.y) < 0.003) {
+        run(pipeAsm, e.o.p.x, xs + 0.002, e.lane.y, zf, r, yMat);
+      } else {
+        pipeAsm.add(new THREE.TubeGeometry(new CosineShiftCurve(e.o.p, V(xs + 0.002, e.lane.y, zf)), 20, r, 20, false), yMat);
+      }
+    } else {
+      if (e.dropLead > 0.001) pipeAsm.rod(e.o.p, e.pArcStart, r, yMat, 20);
+      pipeAsm.add(new THREE.TubeGeometry(new ArcBendCurve(e.center, V(e.d.z, 0, -e.d.x), V(e.d.x, 0, e.d.z), e.rbEff, e.angle), 20, r, 20, false), yMat);
+      const pArcEnd = V(e.arcEndX, e.o.p.y, zf);
+      if (Math.abs(e.lane.y - e.o.p.y) < 0.003) {
+        run(pipeAsm, e.arcEndX, xs + 0.002, e.lane.y, zf, r, yMat);
+      } else {
+        pipeAsm.add(new THREE.TubeGeometry(new CosineShiftCurve(pArcEnd, V(xs + 0.002, e.lane.y, zf)), 20, r, 20, false), yMat);
+      }
     }
   }
 
   // Ein Strang, aber Doppelanlage gewünscht: Y-Stück teilt auf zwei Rohre
   const needTwo = ['mid_hpipe', 'mid_xpipe'].includes(midOpt) || mufOpt === 'muf_dual_stacks';
-  const yMat = ['mid_hpipe', 'mid_xpipe', 'mid_straight'].includes(midOpt) ? 'edelstahl' : 'abgas';
   let x0 = xs;
   if (lanes.length === 1 && needTwo) {
     const y0 = lanes[0].y;

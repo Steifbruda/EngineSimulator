@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### 🎬 Vollständige 3D-Modelle & Realismus-Animationen für alle Motoren und Teile
+- **Neue hochdetaillierte 3D-Motoren für Motorenbauer & Custom-Motoren (`js/engine3d/custom-engine.js`):** Alle 6 Bauarten (Reihen-, V-, W-, Boxer-, Stern- und Wankel-Motoren), 2-Takt/4-Takt, Otto/Diesel sowie Sauger/Turbo/Twin-Turbo/Kompressor nutzen jetzt exakt denselben `EngineModel`-Standard wie die 63 Detailmodelle – mit echten Zahnrädern, 3D-Schrauben-Ventilfedern, Nockenwellen mit Nockenhöckern, Epitrochoid-Wankelgehäusen, Haupt-/Nebenpleuel am Sternmotor, Resonanzbirnen am Zweitakter sowie live rotierenden Nebenaggregaten.
+- **Animierte Werkstatt-Anbauteile & bisher statische GLB-Teile:** Kühlerlüfter (`fan`), Kardanwelle & Antriebsritzel (`drive`), Drehmomentwandler & Kupplungspaket, Nockenwellenversteller (VVT), aktive Auspuffklappen (`exv`), Diesel-Stack-Regenklappen (`flap`), Vergaser-/ITB-/EFI-Drosselklappen, Drehschieberscheibe, Trockensumpf-Riemenscheibe mit Zahnriemen, Blow-Off-Kolben (`bov`), Wastegate-Ventilstößel (`wg`), Benzindruck-Manometernadel (`gauge`), einrückendes Anlasserritzel (`starter`), VTG-Leitschaufeln (`vtg`) und komprimierende Vergaser-Schieberfedern (`spr_sl`).
+- **Wankel- & 3D-Auspuffflammen:** Sichtbare Zündblitze an den Zündkerzen jedes Wankel-Rotors sowie zweischichtige Auspuffflammen (orange-goldener Außenkegel + blau-weißer Innenkern) an den Endrohren bei Backfire/Launch Control – auch in der **3D-Testfahrt** und im **Motorenbauer**.
+- **Motorenbauer Live-Vorschau & 3D-Testfahrt:** Eigene/umgebaute Motoren sitzen jetzt als echtes animiertes `EngineModel` inkl. Werkstatt-Umbauten im 3D-Motorraum; die Motorenbauer-Vorschau simuliert Turbo-Spool, Wastegate, BOV, Krümmerglühen und ein **live rotierendes Kurbelwellen-Phasendiagramm**.
+- **Realistisches Motor-Feedback:** Subtiles Drehmoment-Kippmoment und Zündpuls-Mikrovibration je nach Zylinderzahl, Nockenwellen-Überlappung und Anlasser-Betrieb.
+
 ### 🧩 Jedes Werkstatt-Teil im 3D-Modell
 - **Keine „nicht dargestellt“-Hinweise mehr:** Alle Teile aller 63 Detailmodelle werden jetzt dreidimensional gezeigt – geprüft mit über 14.000 Umbau-Kombinationen (jede Option einzeln und mit nachgerüstetem Turbo).
 - **Zylinderkopf-Bauart:** OHV, SOHC 2V/3V, DOHC 4V/5V, Desmo und Freevalve bekommen eigene Ventildeckel auf der vermessenen Grundfläche, inklusive Spulenschächten, Nockenbuckeln, Typenschild; Freevalve mit Aktuator je Ventil ohne Nockenwellen, Sternmotoren mit Königswelle.

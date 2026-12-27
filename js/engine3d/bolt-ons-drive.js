@@ -3,8 +3,8 @@
 // Sternmotoren ein Schild für die Propeller-Untersetzung.
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, find, has, engineFrame, frame, lathe, cyl, hex, torus, box, sphere,
-  Assembly, addTag, optName, optData
-} from './bolt-on-core.js?v=20261225a';
+  Assembly, animatedPart, addTag, optName, optData
+} from './bolt-on-core.js?v=20261227b';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -72,11 +72,26 @@ function carGearbox(model, opt) {
     asm.add(rib, g.mat, frame(at(xb + len * 0.33, Math.cos(a) * Rc * (g.kind === 'cvt' ? 1.33 : 1), Math.sin(a) * Rc), V(0, Math.cos(a), Math.sin(a)), X));
   }
   const xe = xb + len;
-  asm.add(cyl(Rt * 1.25, Rt * 1.25, 0.012, 32), 'stahl', frame(at(xe), X));
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    asm.add(hex(0.005, 0.008), 'stahl', frame(at(xe + 0.012, Math.cos(a) * Rt * 0.9, Math.sin(a) * Rt * 0.9), X));
-  }
+  meshes.push(...animatedPart(model, {
+    partId: 'driveshaft_rot',
+    label: 'Getriebe-Abtriebsflansch & Kardanwelle',
+    workshopGroup: 'drivetrain',
+    dims: 'Antrieb',
+    explode: V(0.22, 0, 0),
+    pos: at(xe),
+    k: { t: 'drive', r: 1 }
+  }, (sAsm) => {
+    sAsm.add(cyl(Rt * 1.25, Rt * 1.25, 0.012, 32), 'stahl', frame(V(0, 0, 0), X));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      sAsm.add(hex(0.005, 0.008), 'stahl', frame(V(0.012, Math.cos(a) * Rt * 0.9, Math.sin(a) * Rt * 0.9), X));
+    }
+    if (opt.showDiff) {
+      const shaft = 0.1 * kk;
+      sAsm.rod(V(0.012, 0, 0), V(shaft, 0, 0), 0.02 * kk, 'dunkel');
+      for (const t of [0.012, shaft]) sAsm.add(sphere(0.026 * kk), 'stahl', new THREE.Matrix4().makeTranslation(t, 0, 0));
+    }
+  }));
 
   // Bauartmerkmale
   const top = z + Rc;
@@ -121,8 +136,6 @@ function carGearbox(model, opt) {
     const d = new Assembly(model, 'differential', optName('finalDrive', opt.finalDrive, 'Achsübersetzung'), 'drivetrain', 'Antrieb', V(0.26, 0, 0));
     const shaft = 0.1 * kk;
     const Rd = 0.085 * kk;
-    d.rod(at(xe + 0.012), at(xe + shaft), 0.02 * kk, 'dunkel');
-    for (const t of [0.012, shaft]) d.add(sphere(0.026 * kk), 'stahl', new THREE.Matrix4().makeTranslation(x0 + xe + t, y, z));
     const dc = at(xe + shaft + Rd);
     d.add(new THREE.SphereGeometry(1, 28, 16).scale(Rd, Rd * 1.05, Rd * 0.95), 'aluguss', new THREE.Matrix4().makeTranslation(dc.x, dc.y, dc.z));
     d.add(cyl(Rd * 0.86, Rd * 0.8, 0.018, 36), DIFF_COLOR[opt.finalDrive] || 'dunkel', frame(dc.clone().add(V(Rd * 0.72, 0, 0)), X));
@@ -174,12 +187,22 @@ function bikeDrive(model, opt) {
   const R = 0.022 * k * (teeth / 15);
   const spBaseX = spSign > 0 ? cb.max.x : cb.min.x;
   if (Math.abs(spX - spBaseX) > 0.008) asm.rod(V(spBaseX, sp.y, sp.z), sp, 0.007, 'stahl', 16);
-  asm.add(cyl(R, R, 0.008, 32), 'stahl', frame(sp, spOut));
-  for (let i = 0; i < teeth; i++) {
-    const a = (i / teeth) * Math.PI * 2;
-    asm.add(box(0.004, 0.008, 0.005), 'stahl', frame(sp.clone().add(V(spSign * 0.004, Math.cos(a) * R, Math.sin(a) * R)), spOut, V(0, Math.cos(a), Math.sin(a))));
-  }
-  asm.add(hex(0.008, 0.006), 'stahl', frame(sp.clone().add(V(spSign * 0.008, 0, 0)), spOut));
+  const spMeshes = animatedPart(model, {
+    partId: 'drive_sprocket_rot',
+    label: 'Antriebsritzel (animiert)',
+    workshopGroup: 'drivetrain',
+    dims: 'Antrieb',
+    explode: V(spSign * 0.08, 0, 0),
+    pos: sp.clone(),
+    k: { t: 'drive', r: 0.45 }
+  }, (rAsm) => {
+    rAsm.add(cyl(R, R, 0.008, 32), 'stahl', frame(V(0, 0, 0), spOut));
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      rAsm.add(box(0.004, 0.008, 0.005), 'stahl', frame(V(spSign * 0.004, Math.cos(a) * R, Math.sin(a) * R), spOut, V(0, Math.cos(a), Math.sin(a))));
+    }
+    rAsm.add(hex(0.008, 0.006), 'stahl', frame(V(spSign * 0.008, 0, 0), spOut));
+  });
   // Kette zum Hinterrad (angedeutet)
   for (const s of [-1, 1]) {
     asm.rod(sp.clone().add(V(spSign * 0.004, 0, s * R)), sp.clone().add(V(spSign * 0.004, rearSign * 0.16 * k, s * R * 1.25)), 0.0035, 'dunkel', 8);
@@ -193,7 +216,7 @@ function bikeDrive(model, opt) {
   asm.add(cyl(0.006, 0.006, 0.03), 'gummi', frame(pivot.clone().add(V(shSign * 0.012, -rearSign * 0.065 * k, -0.026)), shOut));
   const tagN = V(0, rearSign, 0);
   addTag(asm, `${(GEARBOX[opt.transmission] || {}).tag || (opt.transmission === 'moto_5' ? '5-GANG' : '6-GANG')} Z${teeth}`, V(cc.x, cc.y + rearSign * (cs.y / 2 + 0.001), cb.min.z + 0.03), tagN, UP, Math.min(0.06 * k, cs.x * 0.8));
-  return { meshes: asm.meshes(), hide: /^(drive_sprocket|shift_lever)(_\d+)?$/ };
+  return { meshes: [...asm.meshes(), ...spMeshes], hide: /^(drive_sprocket|shift_lever)(_\d+)?$/ };
 }
 
 // ---------- Sternmotor: Propeller-Untersetzung ----------
@@ -277,19 +300,30 @@ function torqueConverter(model) {
   }
   const dir = dirSign > 0 ? X : X.clone().negate();
   if (T === null) T = Math.max(0.04, R * 0.62);
-  const asm = new Assembly(model, 'torque_converter', optName('clutch', 'cl_converter', 'Drehmomentwandler'), 'drivetrain', 'Antrieb', V(dirSign * 0.12, 0, 0));
   const at = V(x0, c.y, c.z);
-  asm.add(lathe([[R * 0.18, 0], [R * 0.86, 0], [R, T * 0.18], [R, T * 0.55], [R * 0.84, T * 0.92], [R * 0.3, T], [R * 0.18, T]], 48), 'stahl', frame(at, dir));
-  asm.add(torus(R * 0.995, 0.003, 48), 'stahl', frame(at.clone().addScaledVector(dir, T * 0.36), dir));
-  const boltH = boltOff < 0 ? 0.01 : Math.min(0.006, T * 0.4);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    asm.add(hex(0.007, boltH), 'stahl', frame(at.clone().addScaledVector(dir, boltOff).add(V(0, Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7)), dir));
-  }
-  if (snout > 0.001) asm.add(cyl(R * 0.17, R * 0.17, snout, 24), 'stahl', frame(at.clone().addScaledVector(dir, T), dir));
+  const tcMeshes = animatedPart(model, {
+    partId: 'torque_converter',
+    label: optName('clutch', 'cl_converter', 'Drehmomentwandler'),
+    workshopGroup: 'drivetrain',
+    dims: 'Antrieb',
+    explode: V(dirSign * 0.12, 0, 0),
+    pos: at,
+    k: { t: 'rot', r: 1 },
+    exactId: false
+  }, (tAsm) => {
+    tAsm.add(lathe([[R * 0.18, 0], [R * 0.86, 0], [R, T * 0.18], [R, T * 0.55], [R * 0.84, T * 0.92], [R * 0.3, T], [R * 0.18, T]], 48), 'stahl', frame(V(0, 0, 0), dir));
+    tAsm.add(torus(R * 0.995, 0.003, 48), 'stahl', frame(dir.clone().multiplyScalar(T * 0.36), dir));
+    const boltH = boltOff < 0 ? 0.01 : Math.min(0.006, T * 0.4);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      tAsm.add(hex(0.007, boltH), 'stahl', frame(dir.clone().multiplyScalar(boltOff).add(V(0, Math.cos(a) * R * 0.7, Math.sin(a) * R * 0.7)), dir));
+    }
+    if (snout > 0.001) tAsm.add(cyl(R * 0.17, R * 0.17, snout, 24), 'stahl', frame(dir.clone().multiplyScalar(T), dir));
+  });
+  const tagAsm = new Assembly(model, 'torque_converter_tag', optName('clutch', 'cl_converter', 'Drehmomentwandler'), 'drivetrain', 'Antrieb', V(dirSign * 0.12, 0, 0));
   const tagW = Math.min(0.07, R * 0.8, T * 2.2);
-  addTag(asm, 'HIGH-STALL', at.clone().addScaledVector(dir, T * 0.5).add(V(0, 0, R + 0.001)), UP, dir, tagW);
-  return { meshes: asm.meshes(), hide: /^(pressure_plate|clutch_disc|clutch_basket|clutch_drum|clutch_shoes|clutch_plate(_\d+)?)$/ };
+  addTag(tagAsm, 'HIGH-STALL', at.clone().addScaledVector(dir, T * 0.5).add(V(0, 0, R + 0.001)), UP, dir, tagW);
+  return { meshes: [...tcMeshes, ...tagAsm.meshes()], hide: /^(pressure_plate|clutch_disc|clutch_basket|clutch_drum|clutch_shoes|clutch_plate(_\d+)?)$/ };
 }
 
 // Kupplungspaket für Motoren ohne eigene Kupplung im Modell (Sternmotor: Rutschkupplung in der Propellernabe)
@@ -310,15 +344,25 @@ function clutchPack(model, option) {
     R = 0.11 * fr.k;
   }
   const colors = { cl_stock: ['dunkel', 'kupfer'], cl_sport: ['orange', 'kupfer'], cl_twin: ['dunkel', 'gelb'], cl_triple: ['stahl', 'carbon'] }[option] || ['dunkel', 'kupfer'];
-  const asm = new Assembly(model, 'clutch_pack', optName('clutch', option, 'Kupplung'), 'drivetrain', 'Antrieb', V(onNose ? -0.08 : 0.1, 0, 0));
   const plates = option === 'cl_triple' ? 3 : option === 'cl_twin' ? 2 : 1;
-  for (let i = 0; i < plates; i++) asm.add(cyl(R * 0.82, R * 0.82, 0.004, 40), colors[1], frame(at.clone().add(V(i * 0.008, 0, 0)), X));
-  asm.add(cyl(R, R, 0.01, 40), colors[0], frame(at.clone().add(V(plates * 0.008, 0, 0)), X));
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    asm.add(hex(0.005, 0.006), 'stahl', frame(at.clone().add(V(plates * 0.008 + 0.01, Math.cos(a) * R * 0.85, Math.sin(a) * R * 0.85)), X));
-  }
-  return { meshes: asm.meshes() };
+  const meshes = animatedPart(model, {
+    partId: 'clutch_pack',
+    label: optName('clutch', option, 'Kupplung'),
+    workshopGroup: 'drivetrain',
+    dims: 'Antrieb',
+    explode: V(onNose ? -0.08 : 0.1, 0, 0),
+    pos: at,
+    k: { t: 'rot', r: 1 },
+    exactId: false
+  }, (cAsm) => {
+    for (let i = 0; i < plates; i++) cAsm.add(cyl(R * 0.82, R * 0.82, 0.004, 40), colors[1], frame(V(i * 0.008, 0, 0), X));
+    cAsm.add(cyl(R, R, 0.01, 40), colors[0], frame(V(plates * 0.008, 0, 0), X));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      cAsm.add(hex(0.005, 0.006), 'stahl', frame(V(plates * 0.008 + 0.01, Math.cos(a) * R * 0.85, Math.sin(a) * R * 0.85), X));
+    }
+  });
+  return { meshes };
 }
 
 export const DRIVE_BUILDERS = {

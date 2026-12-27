@@ -164,7 +164,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261225a');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261227b');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
           needsStaticRender = true;
         } catch (err) {
@@ -370,7 +370,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261225a');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227b');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -546,7 +546,7 @@
       }
       if (patchnotesLoaded || !patchnotesBody) return;
       try {
-        const res = await fetch('CHANGELOG.md?v=20261227a', { cache: 'no-cache' });
+        const res = await fetch('CHANGELOG.md?v=20261227b', { cache: 'no-cache' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const mdText = await res.text();
         renderPatchnotesMarkdown(mdText);
@@ -923,10 +923,24 @@
       ].join('|');
       const bp = builderPreviewPhysics;
       const baseDraft = JSON.parse(JSON.stringify(p));
+      const matchedStock = presets.find((x) =>
+        x.id === p.id &&
+        x.type === p.type &&
+        x.cylinders === targetCyls &&
+        Boolean(x.isTwoStroke) === Boolean(p.isTwoStroke) &&
+        x.fuelType === p.fuelType &&
+        x.boreMm === p.boreMm &&
+        x.strokeMm === p.strokeMm &&
+        x.rodLengthMm === p.rodLengthMm &&
+        (x.bankAngleDeg || 0) === (p.bankAngleDeg || 0)
+      );
       bp.preset = Object.assign(baseDraft, {
-        id: 'builder-draft',
+        id: matchedStock ? matchedStock.id : 'builder-draft',
         name: p.name || 'Entwurf',
         cylinders: targetCyls,
+        bankAngleDeg: p.bankAngleDeg !== undefined ? p.bankAngleDeg : (p.type === 'boxer' ? 180 : p.type === 'v' ? 90 : 0),
+        aspiration: p.aspiration || 'na',
+        maxBoostBar: Number(p.maxBoostBar) || 0,
         soundProfile: Object.assign(
           {
             exhaustResonanceHz: 135,
@@ -972,6 +986,8 @@
       }
       bp.rpm = Math.max(450, Number(p.idleRpm) || 900);
       bp.omega = (bp.rpm * Math.PI) / 30;
+      bp.coolantTempC = 92;
+      bp.oilTempC = 90;
       if (typeof bp._updateCylinderStates === 'function') {
         bp._updateCylinderStates();
       }
@@ -2235,22 +2251,42 @@
           const bpIdle = Math.max(450, Number(bp.preset.idleRpm) || 900);
           const bpRedline = Math.max(bpIdle + 400, Number(bp.preset.redlineRpm) || 7000);
           const bpTargetThr = revHoldActive ? 1.0 : 0.0;
+          const prevThr = bp.effectiveThrottle || 0;
           bp.throttleInput = bpTargetThr;
           bp.effectiveThrottle += (bpTargetThr - bp.effectiveThrottle) * Math.min(1, dt * (bpTargetThr > 0 ? 14 : 18));
           const bpTargetRpm = bpIdle + (bpRedline - bpIdle) * bp.effectiveThrottle;
           const bpRpmRate = bpTargetRpm > bp.rpm ? 5.5 : 4.0;
           bp.rpm += (bpTargetRpm - bp.rpm) * Math.min(1, dt * bpRpmRate);
           bp.omega = (bp.rpm * Math.PI) / 30;
+          const rpmFrac = Math.max(0, Math.min(1, (bp.rpm - bpIdle) / Math.max(500, bpRedline - bpIdle)));
           if (bp.hw && (bp.hw.hasTurbo || bp.hw.hasSuper)) {
-            const maxB = bp.hw.hardwareMaxBoostBar || bp.preset.maxBoostBar || 0;
-            const rpmFrac = Math.max(0, Math.min(1, (bp.rpm - bpIdle) / Math.max(500, bpRedline - bpIdle)));
+            const maxB = Math.max(0.2, bp.hw.hardwareMaxBoostBar || bp.preset.maxBoostBar || 0.8);
             const targetB = bp.effectiveThrottle > 0.15 ? maxB * bp.effectiveThrottle * rpmFrac : 0;
             bp.boostBar += (targetB - bp.boostBar) * Math.min(1, dt * 6);
             bp.manifoldPressureBar = 1.0 + bp.boostBar;
+            const targetSpool = Math.max(0, Math.min(1, (bp.boostBar / maxB) * 0.8 + rpmFrac * 0.2));
+            bp.turboSpool = (bp.turboSpool || 0) + (targetSpool - (bp.turboSpool || 0)) * Math.min(1, dt * 5.5);
+            bp.wastegateOpen = bp.boostBar > maxB * 0.82 ? Math.min(1, (bp.boostBar / maxB - 0.72) * 3.2) : Math.max(0, (bp.wastegateOpen || 0) - dt * 4);
+            // BOV- & Backfire-Impuls beim Gaswegnehmen aus hoher Drehzahl
+            if (prevThr > 0.5 && bpTargetThr < 0.1 && bp.boostBar > 0.25) {
+              bp.bovPulse = Math.min(1, 0.55 + bp.boostBar * 0.35);
+            }
           } else {
             bp.boostBar = 0;
+            bp.turboSpool = Math.max(0, (bp.turboSpool || 0) - dt * 3);
+            bp.wastegateOpen = 0;
             bp.manifoldPressureBar = 0.38 + 0.62 * bp.effectiveThrottle;
           }
+          if (prevThr > 0.5 && bpTargetThr < 0.1 && rpmFrac > 0.55) {
+            bp.exhaustFlame = Math.min(1, 0.75 * rpmFrac);
+            bp.backfirePulse = Math.min(1, 0.85 * rpmFrac);
+          }
+          bp.bovPulse = Math.max(0, (bp.bovPulse || 0) - dt * 2.8);
+          bp.exhaustFlame = Math.max(0, (bp.exhaustFlame || 0) - dt * 3.4);
+          bp.backfirePulse = Math.max(0, (bp.backfirePulse || 0) - dt * 3.8);
+          const targetGlow = rpmFrac > 0.65 && bp.effectiveThrottle > 0.3 ? (rpmFrac - 0.65) * 2.1 : 0;
+          bp.headerGlow = (bp.headerGlow || 0) + (targetGlow - (bp.headerGlow || 0)) * Math.min(1, dt * (targetGlow > (bp.headerGlow || 0) ? 1.4 : 0.7));
+          bp.coolantTempC = 92 + rpmFrac * 6;
           // Advance crank angle smoothly for live draft engine preview in Motorenbauer
           const speedScale = bp.timeScale || physics.timeScale || 1.0;
           const degPerSec = (bp.rpm / 60) * 360 * Math.min(0.18, speedScale * 0.12);
@@ -2262,6 +2298,9 @@
           if (typeof bp._updateCylinderStates === 'function') {
             bp._updateCylinderStates();
           }
+        }
+        if (builder && typeof builder.renderCrankLive === 'function') {
+          builder.renderCrankLive(bp.crankAngleDeg, bp.cylinderStates);
         }
         if (view3DMode && engine3DView) {
           engine3DView.render(bp);

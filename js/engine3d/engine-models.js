@@ -4,9 +4,10 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261225a';
-import { buildBoltOn } from './bolt-ons.js?v=20261225a';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261225a';
+import { disposeObjectTree } from './materials.js?v=20261227b';
+import { buildBoltOn } from './bolt-ons.js?v=20261227b';
+import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227b';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261227b';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -83,8 +84,12 @@ const MODEL_BASE = './assets/models/engines/';
 const RAD = Math.PI / 180;
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const q = new THREE.Quaternion();
 const v = new THREE.Vector3();
+const axTmp = new THREE.Vector3();
+const cTmp = new THREE.Vector3();
+const axisFromK = (k, fallback) => (k && Array.isArray(k.ax) ? axTmp.set(k.ax[0], k.ax[1], k.ax[2]).normalize() : fallback);
 
 let loader = null;
 export function loadGlb(path) {
@@ -333,6 +338,8 @@ export class EngineModel {
     this.housingMats = [];
     this.hotMats = [];
     this.flames = [];
+    this.exhaustFlames = [];
+    this.stockExhaustFlames = [];
     this.spin = 0;
 
     this.transparent = false;
@@ -355,7 +362,64 @@ export class EngineModel {
     this.root = root;
     this.cyl = (this.info.meta && this.info.meta.cyl) || [];
     this.ref = this.cyl.map((c) => (c.r ? sliderCrank(c, 0) : null));
-    if (root) this._addFlames(root);
+    this._applyAutoKinematics(this.parts);
+    if (root) {
+      this._addFlames(root);
+      this.stockExhaustFlames = this._buildExhaustFlames(root);
+      this.exhaustFlames = this.stockExhaustFlames;
+    }
+  }
+
+  // Zentriert die Geometrie eines Teils auf einen lokalen Ankerpunkt (damit Rotation/Skalierung exakt am Gelenk sitzt)
+  _recenterPartGeometry(part, anchorFn) {
+    const geo = part.obj.geometry;
+    if (!geo || !geo.attributes || !geo.attributes.position) return false;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const box = geo.boundingBox;
+    if (!box || box.isEmpty()) return false;
+    const anchor = anchorFn(box, new THREE.Vector3());
+    if (anchor.lengthSq() > 1e-10) {
+      // Nur verschieben, wenn Geometrie nicht mit anderen Meshes geteilt wird
+      const shared = this.parts.some((other) => other !== part && other.obj.geometry === geo);
+      if (shared) return false;
+      geo.translate(-anchor.x, -anchor.y, -anchor.z);
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      cTmp.copy(anchor).multiply(part.scale).applyQuaternion(part.quat);
+      part.pos.add(cTmp);
+      part.obj.position.copy(part.pos);
+    }
+    return true;
+  }
+
+  // Weist bisher statischen GLB-/Unit-Teilen (Anlasserritzel, VTG-Schaufeln, Vergaser-Schieberfeder) automatisch Kinematik zu
+  _applyAutoKinematics(partList) {
+    if (!partList || !partList.length) return;
+    const fly = this.parts.find((p) => /^(flywheel|ring_gear|magneto_rotor)$/.test(p.obj.userData.partId));
+    const flyX = fly ? boxOf([fly]).getCenter(new THREE.Vector3()).x : null;
+    for (const part of partList) {
+      if (part.k) continue;
+      const id = part.obj.userData.partId || '';
+      if (/^starter_pinion(_\d+)?$/.test(id)) {
+        this._recenterPartGeometry(part, (b, out) => b.getCenter(out));
+        const px = boxOf([part]).getCenter(new THREE.Vector3()).x;
+        const dirX = flyX !== null && Math.abs(flyX - px) > 1e-4 ? Math.sign(flyX - px) : -1;
+        part.k = { t: 'starter', l: 0.015 * dirX, r: 6 };
+        part.obj.userData.k = part.k;
+      } else if (/^vtg_vanes(_\d+)?$/.test(id)) {
+        this._recenterPartGeometry(part, (b, out) => b.getCenter(out));
+        part.k = { t: 'vtg' };
+        part.obj.userData.k = part.k;
+      } else if (/^carb_slide_spring(_\d+)?$/.test(id)) {
+        this._recenterPartGeometry(part, (b, out) => {
+          b.getCenter(out);
+          out.z = b.max.z;
+          return out;
+        });
+        part.k = { t: 'spr_sl', l: 0.42 };
+        part.obj.userData.k = part.k;
+      }
+    }
   }
 
   // Knoten als bewegliches Einzelteil erfassen, Gehäuse und heiße Teile bekommen eigene Materialien
@@ -384,6 +448,17 @@ export class EngineModel {
   // Baut die Umbauteile aus loadTuning() ein; ersetzt den vorherigen Umbau. Liefert die neuen Teile.
   applyTuning({ plan, kits, units, filter }) {
     this._removeTuning();
+    const emptyPlan =
+      !(kits && kits.length) &&
+      !filter &&
+      !plan.finish &&
+      !(plan.tints && plan.tints.length) &&
+      !(plan.hide && plan.hide.length) &&
+      !(plan.boltOns && plan.boltOns.length);
+    if (emptyPlan) {
+      this.setTransparent(this.transparent);
+      return [];
+    }
     this.stock = this.parts;
     this.parts = [...this.stock];
     const BOOST_KIT = /^(turbo-|twincharged|sc-)/;
@@ -490,7 +565,15 @@ export class EngineModel {
         }
       });
     }
+    this._applyAutoKinematics(this.added);
     this.setTransparent(this.transparent);
+    // Serien-Auspuffflammen nur aushängen (bleiben für Rückbau erhalten), Tuning-Auspuffflammen über this.scrap verfolgen
+    for (const f of this.stockExhaustFlames) if (f.group.parent) f.group.parent.remove(f.group);
+    const tunedFlames = this._buildExhaustFlames(this.root);
+    for (const f of tunedFlames) {
+      this.scrap.add(f.outer.geometry).add(f.outer.material).add(f.inner.geometry).add(f.inner.material);
+    }
+    this.exhaustFlames = tunedFlames;
     return this.added.map((p) => p.obj);
   }
 
@@ -503,6 +586,9 @@ export class EngineModel {
     }
     this.finished = [];
     if (!this.stock) return;
+    if (this.exhaustFlames !== this.stockExhaustFlames) {
+      for (const f of this.exhaustFlames) if (f.group.parent) f.group.parent.remove(f.group);
+    }
     for (const { obj } of this.added) this.root.remove(obj);
     this.added = [];
     for (const resource of this.scrap) {
@@ -517,11 +603,22 @@ export class EngineModel {
     this.parts = this.stock;
     this.stock = null;
     for (const { obj } of this.parts) if (obj.parent !== this.root) this.root.add(obj);
+    for (const f of this.stockExhaustFlames) if (this.root && f.group.parent !== this.root) this.root.add(f.group);
+    this.exhaustFlames = this.stockExhaustFlames;
   }
 
   // Gibt alles frei, auch gerade ausgebaute Serienteile
   dispose() {
     this._removeTuning();
+    for (const f of this.stockExhaustFlames) {
+      if (f.group.parent) f.group.parent.remove(f.group);
+      f.outer.geometry.dispose();
+      f.outer.material.dispose();
+      f.inner.geometry.dispose();
+      f.inner.material.dispose();
+    }
+    this.stockExhaustFlames = [];
+    this.exhaustFlames = [];
     disposeObjectTree(this.object);
     for (const map of [this.housing, this.hot]) {
       for (const orig of map.keys()) orig.dispose();
@@ -636,27 +733,104 @@ export class EngineModel {
     }
   }
 
-  // Leuchtscheibe im Brennraum über jedem Kolben
+  // Leuchtscheibe im Brennraum über jedem Kolben und an der Zündkerzenseite jedes Wankel-Rotors
   _addFlames(root) {
     for (const part of this.parts) {
-      if (!part.k || part.k.t !== 'pis' || !/^piston_\d+$/.test(part.obj.userData.partId)) continue;
-      const box = new THREE.Box3().setFromBufferAttribute(part.obj.geometry.attributes.position);
-      const r = Math.max(box.max.x, box.max.y) * part.scale.x * 0.94;
-      const geo = new THREE.CylinderGeometry(r, r, 0.004, 24).rotateX(Math.PI / 2);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0, depthWrite: false });
-      const mesh = new THREE.Mesh(geo, mat);
-      const c = this.cyl[part.k.c];
-      mesh.quaternion.setFromAxisAngle(AXIS_X, -c.b);
-      mesh.position
-        .set(0, Math.sin(c.b), Math.cos(c.b))
-        .multiplyScalar(box.max.z * part.scale.x + 0.003)
-        .add(part.pos)
-        .addScaledVector(v.set(0, Math.sin(c.b), Math.cos(c.b)), (c.r + c.L + (c.rk || 0) - this.ref[part.k.c][0]) * 0.001);
-      mesh.visible = false;
-      mesh.raycast = () => {};
-      root.add(mesh);
-      this.flames.push({ mesh, cyl: part.k.c, fire: typeof c.fire === 'number' ? c.fire : null });
+      if (!part.k) continue;
+      if (part.k.t === 'pis' && /^piston_\d+$/.test(part.obj.userData.partId)) {
+        const box = new THREE.Box3().setFromBufferAttribute(part.obj.geometry.attributes.position);
+        const r = Math.max(box.max.x, box.max.y) * part.scale.x * 0.94;
+        const geo = new THREE.CylinderGeometry(r, r, 0.004, 24).rotateX(Math.PI / 2);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+        const mesh = new THREE.Mesh(geo, mat);
+        const c = this.cyl[part.k.c];
+        mesh.quaternion.setFromAxisAngle(AXIS_X, -c.b);
+        mesh.position
+          .set(0, Math.sin(c.b), Math.cos(c.b))
+          .multiplyScalar(box.max.z * part.scale.x + 0.003)
+          .add(part.pos)
+          .addScaledVector(v.set(0, Math.sin(c.b), Math.cos(c.b)), (c.r + c.L + (c.rk || 0) - this.ref[part.k.c][0]) * 0.001);
+        mesh.visible = false;
+        mesh.raycast = () => {};
+        root.add(mesh);
+        this.flames.push({ mesh, cyl: part.k.c, fire: typeof c.fire === 'number' ? c.fire : null });
+      } else if (part.k.t === 'orb') {
+        const m = /^rotor_(\d+)$/.exec(part.obj.userData.partId || '');
+        if (!m) continue;
+        const idx = Math.max(0, Number(m[1]) - 1);
+        const housing = this.parts.filter((p) => p.obj.userData.partId === `rotor_housing_${m[1]}` || p.obj.userData.partId === 'rotor_housing');
+        const plug = this.parts.find((p) => new RegExp(`^spark_plug_(leading|trailing)_${m[1]}$`).test(p.obj.userData.partId || ''));
+        const hb = housing.length ? boxOf(housing) : boxOf([part]);
+        const hc = centerOf(hb);
+        const hs = sizeOf(hb);
+        const plugDir = plug ? Math.sign(centerOf(boxOf([plug])).y - hc.y) || 1 : 1;
+        const ry = Math.max(0.018, hs.y * 0.36);
+        const rx = Math.max(0.02, hs.x * 0.42);
+        const geo = new THREE.SphereGeometry(1, 14, 10);
+        geo.scale(rx, ry * 0.45, Math.max(0.024, hs.z * 0.22));
+        const mat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(hc.x, hc.y + plugDir * hs.y * 0.30, hc.z);
+        mesh.visible = false;
+        mesh.raycast = () => {};
+        root.add(mesh);
+        const c = this.cyl[idx];
+        this.flames.push({ mesh, cyl: idx, fire: c && typeof c.fire === 'number' ? c.fire : null });
+      }
     }
+  }
+
+  _buildExhaustFlames(root) {
+    const out = [];
+    if (!root || !this.parts.length) return out;
+    let outlets = [];
+    // Bevorzugt echte Endschalldämpfer / Auspuff-Endrohre
+    const silencers = bySuffix(this.parts, 'silencer');
+    if (silencers.length) {
+      const from = this.parts.length ? centerOf(boxOf(this.parts)) : new THREE.Vector3();
+      for (const [, parts] of silencers) {
+        const b = boxOf(parts);
+        const c = centerOf(b);
+        const sz = sizeOf(b);
+        const axes = [[sz.x, AXIS_X], [sz.y, AXIS_Y], [sz.z, AXIS_Z]].sort((a, d) => d[0] - a[0]);
+        const dir = axes[0][1].clone();
+        if (c.clone().sub(from).dot(dir) < 0) dir.negate();
+        const half = Math.max(sz.x, sz.y, sz.z) * 0.5;
+        const r = THREE.MathUtils.clamp(Math.min(sz.x, sz.y, sz.z) * 0.35, 0.012, 0.045);
+        outlets.push({ p: c.clone().addScaledVector(dir, half), dir, r });
+      }
+    } else {
+      try {
+        outlets = exhaustOutlets(this);
+      } catch (_err) {
+        outlets = [];
+      }
+    }
+    for (const o of outlets.slice(0, 6)) {
+      if (!o || !o.p || !o.dir) continue;
+      const r = THREE.MathUtils.clamp(o.r || 0.025, 0.012, 0.05);
+      const len = r * 7.5;
+      const outerGeo = new THREE.ConeGeometry(r * 0.95, len, 12, 1, true);
+      outerGeo.translate(0, len * 0.5, 0);
+      const outerMat = new THREE.MeshBasicMaterial({ color: 0xff8a24, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const outer = new THREE.Mesh(outerGeo, outerMat);
+      outer.raycast = () => {};
+
+      const innerGeo = new THREE.ConeGeometry(r * 0.48, len * 0.58, 10, 1, true);
+      innerGeo.translate(0, len * 0.29, 0);
+      const innerMat = new THREE.MeshBasicMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const inner = new THREE.Mesh(innerGeo, innerMat);
+      inner.raycast = () => {};
+
+      const group = new THREE.Group();
+      group.position.copy(o.p);
+      group.quaternion.setFromUnitVectors(AXIS_Y, o.dir.clone().normalize());
+      group.visible = false;
+      group.add(outer, inner);
+      root.add(group);
+      out.push({ group, outer, inner });
+    }
+    return out;
   }
 
   setTransparent(on) {
@@ -669,8 +843,22 @@ export class EngineModel {
     }
   }
 
-  // deg: fortlaufender Kurbelwinkel, explode 0..1, throttle 0..1, spin: Laderwinkel (rad)
-  pose(deg, { explode = 0, throttle = 0, spin = 0 } = {}) {
+  // deg: fortlaufender Kurbelwinkel, explode 0..1, throttle 0..1, spin: Laderwinkel (rad), + Live-Telemetrie für Nebenaggregate/Anbauteile
+  pose(deg, {
+    explode = 0,
+    throttle = 0,
+    spin = 0,
+    fanAngle = 0,
+    driveAngle = 0,
+    starter = 0,
+    starterAngle = 0,
+    boostNorm = 0,
+    bovPulse = 0,
+    wastegateOpen = 0,
+    exhaustValve = 0,
+    exhaustFlow = 0,
+    fuelPressureNorm = 0
+  } = {}) {
     this._lastPoseDeg = deg;
     const cr = deg * RAD;
     for (const { obj, k, pos, quat, scale, explode: ex } of this.parts) {
@@ -679,7 +867,7 @@ export class EngineModel {
         const c = this.cyl[k.c];
         switch (k.t) {
           case 'rot':
-            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(k.a === 'Y' ? AXIS_Y : AXIS_X, -cr * k.r));
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, k.a === 'Y' ? AXIS_Y : AXIS_X), -cr * k.r));
             break;
           case 'pis':
           case 'rod': {
@@ -697,8 +885,11 @@ export class EngineModel {
           case 'spr':
             obj.scale.z = scale.z * (1 - k.l * valveLift(deg, k, c.fire));
             break;
+          case 'spr_sl':
+            obj.scale.z = scale.z * Math.max(0.35, 1 - (k.l || 0.42) * throttle);
+            break;
           case 'rock':
-            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(k.a === 'Y' ? AXIS_Y : AXIS_X, k.l * valveLift(deg, k, c.fire)));
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, k.a === 'Y' ? AXIS_Y : AXIS_X), k.l * valveLift(deg, k, c.fire)));
             break;
           case 'orb': {
             // Wankelläufer: Mittelpunkt auf dem Exzenter, Eigendrehung 1/3
@@ -709,13 +900,43 @@ export class EngineModel {
             break;
           }
           case 'thr':
-            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(AXIS_X, throttle * 75 * RAD));
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, AXIS_X), throttle * 75 * RAD));
             break;
           case 'sl':
             obj.position.add(v.set(0, 0, k.l * throttle).applyQuaternion(quat));
             break;
           case 'spin':
-            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(AXIS_X, spin));
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, AXIS_X), spin));
+            break;
+          case 'fan':
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, AXIS_X), fanAngle * (k.r || 1)));
+            break;
+          case 'drive':
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, AXIS_X), -driveAngle * (k.r || 1)));
+            break;
+          case 'starter':
+            obj.position.x += (k.l || 0.016) * starter;
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(AXIS_X, starterAngle * (k.r || 6)));
+            break;
+          case 'vtg':
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, AXIS_X), (0.25 + 0.55 * boostNorm - 0.2 * throttle) * 0.45));
+            break;
+          case 'bov':
+            obj.position.add(v.set(0, 0, (k.l || 0.008) * bovPulse).applyQuaternion(quat));
+            break;
+          case 'wg':
+            obj.position.add(v.set(0, 0, (k.l || 0.007) * wastegateOpen).applyQuaternion(quat));
+            break;
+          case 'exv':
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(axisFromK(k, AXIS_Z), 0.15 + 1.2 * exhaustValve));
+            break;
+          case 'flap':
+            obj.quaternion.copy(quat).multiply(
+              q.setFromAxisAngle(axisFromK(k, AXIS_Y), Math.min(1.25, exhaustFlow * 1.15) + Math.sin(deg * RAD * 2) * 0.04 * exhaustFlow)
+            );
+            break;
+          case 'gauge':
+            obj.quaternion.copy(quat).multiply(q.setFromAxisAngle(AXIS_Z, -2.1 + Math.max(0, Math.min(1, fuelPressureNorm)) * 4.2));
             break;
           default:
         }
@@ -732,8 +953,8 @@ export class EngineModel {
     }
   }
 
-  // Zündblitze und glühende Abgasteile
-  glow(cylinderStates, headerGlow, showFlames, firingOffsetsDeg = null) {
+  // Zündblitze, Auspuffflammen und glühende Abgasteile
+  glow(cylinderStates, headerGlow, showFlames, firingOffsetsDeg = null, exhaustFlame = 0) {
     const cycle = (this.info.meta && this.info.meta.cycle) || 720;
     const angDist = (a, b) => {
       const d = Math.abs((((a - b) % cycle) + cycle) % cycle);
@@ -780,6 +1001,17 @@ export class EngineModel {
     for (const m of this.hotMats) {
       m.emissive.setRGB(g, g * 0.3, g * 0.03);
       m.emissiveIntensity = g * 1.6;
+    }
+    const ef = showFlames ? Math.max(0, Math.min(1, exhaustFlame || 0)) : 0;
+    const flicker = 0.8 + 0.38 * Math.abs(Math.sin((this._lastPoseDeg || 0) * 0.37));
+    for (const f of this.exhaustFlames || []) {
+      const vis = ef > 0.08;
+      f.group.visible = vis;
+      if (vis) {
+        f.group.scale.set(0.65 + ef * 0.65, (0.55 + ef * 1.1) * flicker, 0.65 + ef * 0.65);
+        f.outer.material.opacity = Math.min(0.92, ef * 0.9);
+        f.inner.material.opacity = Math.min(0.95, ef * 0.85);
+      }
     }
   }
 }

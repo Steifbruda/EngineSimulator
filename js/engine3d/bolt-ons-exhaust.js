@@ -2,8 +2,8 @@
 // offene Auspuffstutzen am Sternmotor. Die Rohre beginnen am vermessenen Ende der vorhandenen Downpipe.
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, lathe, cyl, torus, box,
-  ovalCyl, sphere, Assembly, exhaustOutlets, nearestOn, axisOf, surface, scaledClones, refinish, optName
-} from './bolt-on-core.js?v=20261225a';
+  ovalCyl, sphere, Assembly, animatedPart, exhaustOutlets, nearestOn, axisOf, surface, scaledClones, refinish, optName
+} from './bolt-on-core.js?v=20261227b';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Querrichtung für ovale Töpfe: lokale X des Topfes zeigt zur Seite
@@ -157,6 +157,7 @@ function exhaustSystem(model, opt) {
   const L = 0.26 * kl;
   const m0 = midEnd + 0.015;
   const m1 = m0 + L;
+  const extraMeshes = [];
   for (const [i, l] of lanes.entries()) {
     const out = Math.sign(l.y - fr.crankY) || (i ? 1 : -1);
     switch (mufOpt) {
@@ -186,8 +187,19 @@ function exhaustSystem(model, opt) {
         muf.add(lathe([[r, 0], [r * 2.4, L * 0.1], [r * 2.4, L * 0.9], [r, L]], 32), 'dunkel', frame(V(m0, l.y, zf), X));
         const end = V(m1, l.y, zf);
         tip(muf, end, X, r * 1.05, 'chrom', 0.08);
-        // Klappe offen: Scheibe quer im Endrohr, Stellmotor obendrauf
-        muf.add(cyl(r * 0.95, r * 0.95, 0.002, 24), 'stahl', new THREE.Matrix4().makeRotationZ(Math.PI / 2 - 1.2).setPosition(end.clone().add(V(0.03, 0, 0))));
+        // Klappe aktiv animiert: Scheibe quer im Endrohr, Stellmotor obendrauf
+        extraMeshes.push(...animatedPart(model, {
+          partId: `exhaust_valve_flap_${i + 1}`,
+          label: 'Aktive Abgasklappe (animiert)',
+          workshopGroup: 'exhaust',
+          dims: 'Abgas',
+          explode: V(0.12, 0, -0.06),
+          pos: end.clone().add(V(0.03, 0, 0)),
+          k: { t: 'exv', ax: [0, 0, 1] },
+          hot: true
+        }, (fAsm) => {
+          fAsm.add(cyl(r * 0.94, r * 0.94, 0.0025, 24), 'stahl', new THREE.Matrix4().makeRotationZ(Math.PI / 2));
+        }));
         muf.add(box(0.03, 0.022, 0.026), 'kunststoff', frame(end.clone().add(V(0.03, 0, r + 0.014)), UP));
         muf.add(cyl(0.012, 0.012, 0.018), 'dunkel', frame(end.clone().add(V(0.03, 0, r + 0.027)), UP));
         break;
@@ -223,9 +235,19 @@ function exhaustSystem(model, opt) {
         const zt = fr.top + 0.14 * k;
         muf.tube([V(midEnd, l.y, zf), V(xv - 0.03 * k, l.y, zf), V(xv, l.y, zf + 0.05 * k)], r, 'abgas');
         muf.add(lathe([[r * 1.45, 0], [r * 1.45, zt - zf - 0.05 * k]], 32), 'chrom', frame(V(xv, l.y, zf + 0.05 * k), UP));
-        // Schräg abgeschnittene Mündung und Regenklappe
+        // Schräg abgeschnittene Mündung und animierte Regenklappe am Scharnier
         muf.add(torus(r * 1.5, 0.003), 'chrom', frame(V(xv, l.y, zt), V(0.35, 0, 1).normalize()));
-        muf.add(cyl(r * 1.45, r * 1.45, 0.003, 24), 'chrom', frame(V(xv + r * 0.6, l.y, zt + r * 0.9), V(1, 0, 0.6).normalize()));
+        extraMeshes.push(...animatedPart(model, {
+          partId: `stack_rain_flap_${i + 1}`,
+          label: 'Diesel-Stack Regenklappe (animiert)',
+          workshopGroup: 'exhaust',
+          dims: 'Abgas',
+          explode: V(0.12, 0, -0.06),
+          pos: V(xv - r * 1.45, l.y, zt),
+          k: { t: 'flap', ax: [0, -1, 0] }
+        }, (rAsm) => {
+          rAsm.add(cyl(r * 1.45, r * 1.45, 0.003, 24), 'chrom', frame(V(r * 1.45, 0, 0.003), UP));
+        }));
         for (const t of [0.35, 0.7]) muf.add(torus(r * 1.52, 0.004), 'dunkel', frame(V(xv, l.y, zf + (zt - zf) * t), UP));
         break;
       }
@@ -255,7 +277,7 @@ function exhaustSystem(model, opt) {
       muf.add(cyl(0.006, 0.006, 0.03), 'gummi', frame(V(m0 + L * 0.5, l.y, zf + r * 1.8), UP));
     }
   }
-  return { meshes: [...mid.meshes(), ...muf.meshes()] };
+  return { meshes: [...mid.meshes(), ...muf.meshes(), ...extraMeshes] };
 }
 
 // ---------- Zweitakt-Resonanzauspuff und Endschalldämpfer ----------

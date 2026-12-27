@@ -3,8 +3,8 @@
 // auf den Zylinderköpfen), Zündspulen behalten ihre Durchbrüche.
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, surface, bySuffix, find, has, engineFrame, basis, frame,
-  lathe, cyl, hex, torus, box, roundBox, Assembly, addTag, optName
-} from './bolt-on-core.js?v=20261225a';
+  lathe, cyl, hex, torus, box, roundBox, Assembly, animatedPart, addTag, optName
+} from './bolt-on-core.js?v=20261227b';
 
 // Bauart -> Aussehen des Deckels
 const STYLE = {
@@ -270,22 +270,33 @@ function headValvetrain(model, option) {
 
 // ---------- Variable Ventilsteuerung ----------
 
-function phaser(asm, parts, k, ring) {
+function phaser(model, parts, k, ring, idx, label) {
   const b = boxOf(parts);
   const c = centerOf(b);
   const sz = sizeOf(b);
   const r = Math.max(0.018, Math.max(sz.y, sz.z) / 2);
   const front = new THREE.Vector3(b.min.x, c.y, c.z);
   const dir = X.clone().negate();
-  asm.add(cyl(r * 0.6, r * 0.6, 0.016 * k + 0.004, 32), 'stahl', frame(front, dir));
-  asm.add(cyl(r * 0.5, r * 0.44, 0.008, 32), 'dunkel', frame(front.clone().addScaledVector(dir, 0.016 * k + 0.004), dir));
-  asm.add(torus(r * 0.6, 0.002), ring, frame(front.clone().addScaledVector(dir, 0.004), dir));
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const at = front.clone().addScaledVector(dir, 0.016 * k + 0.012).add(new THREE.Vector3(0, Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32));
-    asm.add(hex(0.0042, 0.004), 'stahl', frame(at, dir));
-  }
-  return { front, r, c };
+  const meshes = animatedPart(model, {
+    partId: `vvt_phaser_${idx}`,
+    label: `Nockenwellenversteller (${label})`,
+    workshopGroup: 'internals',
+    dims: 'Ventiltrieb',
+    explode: new THREE.Vector3(-0.12, 0, 0.04),
+    pos: front,
+    k: { t: 'rot', r: 0.5 },
+    exactId: false
+  }, (pAsm) => {
+    pAsm.add(cyl(r * 0.6, r * 0.6, 0.016 * k + 0.004, 32), 'stahl', frame(new THREE.Vector3(0, 0, 0), dir));
+    pAsm.add(cyl(r * 0.5, r * 0.44, 0.008, 32), 'dunkel', frame(dir.clone().multiplyScalar(0.016 * k + 0.004), dir));
+    pAsm.add(torus(r * 0.6, 0.002), ring, frame(dir.clone().multiplyScalar(0.004), dir));
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const at = dir.clone().multiplyScalar(0.016 * k + 0.012).add(new THREE.Vector3(0, Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32));
+      pAsm.add(hex(0.0042, 0.004), 'stahl', frame(at, dir));
+    }
+  });
+  return { front, r, c, meshes };
 }
 
 // Ölsteuerventil (Magnetventil mit Stecker) unterhalb des Verstellers
@@ -305,6 +316,7 @@ function vvlSystem(model, option, ctx) {
   const isFreevalve =
     (ctx && ctx.parts && ctx.parts.headValvetrain === 'freevalve') ||
     has(model, /^head_cover(_\d+)?_geflecht$/);
+  const extraMeshes = [];
   if (!isFreevalve) {
     const intake = bySuffix(model.parts, 'intake_cam_sprocket');
     const exhaust = bySuffix(model.parts, 'exhaust_cam_sprocket');
@@ -315,14 +327,15 @@ function vvlSystem(model, option, ctx) {
     else phased.push(...single.map(([, p]) => [p, 'blau']));
     if (wantExhaust) phased.push(...exhaust.map(([, p]) => [p, 'rot']));
     if (phased.length) {
-      for (const [parts, ring] of phased) {
-        const { front, r, c } = phaser(asm, parts, k, ring);
+      phased.forEach(([parts, ring], pi) => {
+        const { front, r, c, meshes: pm } = phaser(model, parts, k, ring, pi + 1, label);
+        extraMeshes.push(...pm);
         const isBoxerHead = Math.abs(c.y - fr.crankY) > Math.abs(c.z - fr.crankZ);
         const valvePos = isBoxerHead
           ? new THREE.Vector3(front.x - 0.004, c.y - Math.sign(c.y - fr.crankY) * r * 1.35, c.z)
           : new THREE.Vector3(front.x - 0.004, c.y, c.z - r * 1.3);
         controlValve(asm, valvePos, k);
-      }
+      });
     } else {
       // Untenliegende Nockenwelle: Versteller hinter dem Steuerdeckel, sichtbar als Gehäusebuckel
       const tc = find(model, /^timing_cover$/);
@@ -363,8 +376,8 @@ function vvlSystem(model, option, ctx) {
       asm.add(box(0.016 * k, 0.012 * k, 0.014 * k), 'kunststoff', frame(at.clone().addScaledVector(h.u, 0.02 * k).addScaledVector(side, 0.088 * k), side));
     }
   });
-  if (!asm.geos.size) return null;
-  return { meshes: asm.meshes() };
+  if (!asm.geos.size && !extraMeshes.length) return null;
+  return { meshes: [...asm.meshes(), ...extraMeshes] };
 }
 
 export const HEAD_BUILDERS = {

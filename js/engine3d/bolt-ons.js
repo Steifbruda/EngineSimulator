@@ -5,13 +5,13 @@
 // aus den Teilen selbst, nicht aus Annahmen.
 import {
   THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
-  Assembly, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
-} from './bolt-on-core.js?v=20261225a';
-import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261225a';
-import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261225a';
-import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261225a';
-import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261225a';
-import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261225a';
+  Assembly, animatedPart, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
+} from './bolt-on-core.js?v=20261227b';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261227b';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261227b';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261227b';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261227b';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261227b';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 
@@ -111,7 +111,18 @@ function wastegates(model, option) {
       const pipe = best.pts;
       asm.add(tube(pipe, 0.019 * scale), 'titan');
       asm.add(torus(0.0205 * scale, 0.003), 'titan', frame(pipe[3], UP));
-      meshes.push(...asm.meshes());
+      const wgValve = animatedPart(model, {
+        partId: `wastegate_valve_${i * perTurbo + k + 1}`,
+        label: 'Wastegate-Ventilstößel (animiert)',
+        workshopGroup: 'turbo',
+        dims: 'Ladedruck',
+        explode: outward.clone().multiplyScalar(0.12).addScaledVector(UP, 0.14),
+        pos: base.clone().addScaledVector(UP, 0.032 * scale),
+        k: { t: 'wg', l: 0.007 }
+      }, (vAsm) => {
+        vAsm.add(cyl(0.011 * scale, 0.011 * scale, 0.018 * scale, 18), 'chrom', frame(new THREE.Vector3(0, 0, -0.014 * scale), UP));
+      });
+      meshes.push(...asm.meshes(), ...wgValve);
     }
   });
   return { meshes };
@@ -152,6 +163,7 @@ function blowOff(model, option) {
   // Aufgeschweißter Stutzen
   asm.add(cyl(0.017, 0.017, 0.012), 'alu', frame(at, n));
   const top = at.clone().addScaledVector(n, 0.012);
+  const extraMeshes = [];
   if (option === 'turbo_flutter') {
     asm.add(cyl(0.0165, 0.0155, 0.01), 'alu', frame(top, n));
     asm.add(hex(0.0075, 0.005), 'stahl', frame(top.clone().addScaledVector(n, 0.01), n));
@@ -160,6 +172,19 @@ function blowOff(model, option) {
     asm.add(cyl(0.017, 0.015, 0.012), 'dunkel', frame(top.clone().addScaledVector(n, 0.04), n));
     // offener Trompetenauslass zur Seite
     asm.add(lathe([[0.009, 0], [0.0105, 0.016], [0.0155, 0.028], [0.0145, 0.03], [0.0088, 0.016], [0.0075, 0]]), 'alu', frame(top.clone().addScaledVector(n, 0.016).addScaledVector(side, 0.018), side));
+    const bovQuat = new THREE.Quaternion().setFromUnitVectors(UP, n);
+    extraMeshes.push(...animatedPart(model, {
+      partId: 'bov_piston',
+      label: 'Blow-Off Ventilkolben (animiert)',
+      workshopGroup: 'turbo',
+      dims: 'Ladedruck',
+      explode: n.clone().multiplyScalar(0.11),
+      pos: top.clone().addScaledVector(n, 0.048),
+      quat: bovQuat,
+      k: { t: 'bov', l: 0.008 }
+    }, (bAsm) => {
+      bAsm.add(cyl(0.011, 0.011, 0.01, 20), 'rot', frame(new THREE.Vector3(0, 0, -0.004), UP));
+    }));
   } else if (option === 'internal_recirc') {
     // Kunststoff-Membranventil wie ab Werk, Rückführung in den Ansaugschlauch
     asm.add(lathe([[0, 0], [0.017, 0], [0.018, 0.004], [0.018, 0.026], [0.014, 0.03], [0, 0.03]]), 'kunststoff', frame(top, n, side));
@@ -175,8 +200,21 @@ function blowOff(model, option) {
     asm.add(cyl(0.006, 0.006, 0.022), 'messing', frame(barb, side));
     const hoseStart = barb.clone().addScaledVector(side, 0.02);
     asm.add(tube([hoseStart, hoseStart.clone().addScaledVector(side, 0.03).addScaledVector(n, -0.02), hoseStart.clone().addScaledVector(side, 0.05).addScaledVector(n, -0.06)], 0.009), 'gummi');
+    const bovQuat = new THREE.Quaternion().setFromUnitVectors(UP, n);
+    extraMeshes.push(...animatedPart(model, {
+      partId: 'bov_piston',
+      label: 'Schubumluft-Kolben (animiert)',
+      workshopGroup: 'turbo',
+      dims: 'Ladedruck',
+      explode: n.clone().multiplyScalar(0.11),
+      pos: top.clone().addScaledVector(n, 0.042),
+      quat: bovQuat,
+      k: { t: 'bov', l: 0.007 }
+    }, (bAsm) => {
+      bAsm.add(cyl(0.01, 0.01, 0.008, 20), 'blau', frame(new THREE.Vector3(0, 0, -0.003), UP));
+    }));
   }
-  return { meshes: asm.meshes() };
+  return { meshes: [...asm.meshes(), ...extraMeshes] };
 }
 
 // ---------- Lachgas ----------
@@ -429,9 +467,35 @@ function drySump(model) {
   for (let i = 0; i < 4; i++) {
     asm.add(cyl(0.029, 0.029, 0.01, 28), 'rot', frame(start.clone().add(new THREE.Vector3(0.03 + i * (length - 0.05) / 3, 0, 0)), AXES[0]));
   }
-  asm.add(cyl(0.034, 0.034, 0.014, 32), 'dunkel', frame(new THREE.Vector3(front, y, z), AXES[0]));
   const shaftLen = Math.max(0.03, start.x - front);
-  asm.add(cyl(0.008, 0.008, shaftLen), 'stahl', frame(new THREE.Vector3(front, y, z), AXES[0]));
+  const pulleyMeshes = animatedPart(model, {
+    partId: 'drysump_pulley_rot',
+    label: 'Trockensumpf-Riemenscheibe (animiert)',
+    workshopGroup: 'coolingOil',
+    dims: 'Schmierung',
+    explode: new THREE.Vector3(0, side * 0.12, -0.04),
+    pos: new THREE.Vector3(front, y, z),
+    k: { t: 'rot', r: 1.5 }
+  }, (pAsm) => {
+    pAsm.add(cyl(0.034, 0.034, 0.014, 32), 'dunkel', frame(new THREE.Vector3(0, 0, 0), AXES[0]));
+    pAsm.add(cyl(0.008, 0.008, shaftLen), 'stahl', frame(new THREE.Vector3(0, 0, 0), AXES[0]));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      pAsm.add(hex(0.004, 0.005), 'alu', frame(new THREE.Vector3(-0.003, Math.cos(a) * 0.02, Math.sin(a) * 0.02), AXES[0].clone().negate()));
+    }
+  });
+  // Zahnriemen zwischen Kurbelwellen-Riemenscheibe und Trockensumpf-Scheibe
+  const pC = boxOf(pulley).getCenter(new THREE.Vector3());
+  const beltMid = new THREE.Vector3(front + 0.007, (pC.y + y) * 0.5, (pC.z + z) * 0.5);
+  const beltDir = new THREE.Vector3(0, y - pC.y, z - pC.z);
+  const beltLen = beltDir.length();
+  if (beltLen > 0.03) {
+    beltDir.normalize();
+    const beltPerp = new THREE.Vector3().crossVectors(AXES[0], beltDir).normalize();
+    for (const sgn of [-1, 1]) {
+      asm.add(box(0.01, beltLen, 0.0035), 'gummi', frame(beltMid.clone().addScaledVector(beltPerp, sgn * 0.032), beltDir, AXES[0]));
+    }
+  }
   const wall = pc.y + side * (pb.getSize(new THREE.Vector3()).y / 2);
   const xMargin = Math.min(0.015, panLen * 0.15);
   const xLo = pb.min.x + xMargin;
@@ -449,7 +513,7 @@ function drySump(model) {
     const to = new THREE.Vector3(x, y, z - 0.026);
     lines.add(tube([from, from.clone().add(new THREE.Vector3(0, side * 0.012, -0.012)), to.clone().add(new THREE.Vector3(0, 0, -0.016)), to], 0.0072), 'geflecht');
   }
-  return { meshes: [...asm.meshes(), ...lines.meshes()] };
+  return { meshes: [...asm.meshes(), ...lines.meshes(), ...pulleyMeshes] };
 }
 
 // ---------- Benzindruckregler ----------
@@ -483,11 +547,23 @@ function pressureRegulator(model, option) {
   asm.add(cyl(0.0035, 0.0035, 0.02), 'messing', frame(body.clone().addScaledVector(UP, 0.02), dir));
   asm.add(cyl(0.017, 0.017, 0.011, 32), 'alu', frame(gauge, UP));
   asm.add(cyl(0.0145, 0.0145, 0.0015, 32), 'weiss', frame(gauge.clone().addScaledVector(UP, 0.011), UP));
+  const needleMeshes = animatedPart(model, {
+    partId: 'fuel_reg_needle',
+    label: 'Benzindruck-Manometernadel (animiert)',
+    workshopGroup: 'fuel',
+    dims: 'Kraftstoff',
+    explode: dir.clone().multiplyScalar(0.06).addScaledVector(UP, 0.1),
+    pos: gauge.clone().addScaledVector(UP, 0.0138),
+    k: { t: 'gauge' }
+  }, (nAsm) => {
+    nAsm.add(box(0.0016, 0.0115, 0.0012), 'rot', new THREE.Matrix4().makeTranslation(0, 0.0042, 0));
+    nAsm.add(cyl(0.0022, 0.0022, 0.0018, 12), 'dunkel', frame(new THREE.Vector3(0, 0, -0.0004), UP));
+  });
   if (option !== 'reg_40') {
     const side = new THREE.Vector3().crossVectors(UP, dir).normalize();
     asm.add(cyl(0.003, 0.003, 0.016), 'messing', frame(body.clone().addScaledVector(UP, 0.03).addScaledVector(side, 0.016), side));
   }
-  return { meshes: asm.meshes() };
+  return { meshes: [...asm.meshes(), ...needleMeshes] };
 }
 
 // ---------- Kat-Ersatzrohr ----------
@@ -715,8 +791,20 @@ function regulatorFallback(model, option) {
   asm.add(cyl(0.0035, 0.0035, 0.02), 'messing', frame(body.clone().addScaledVector(UP, 0.02), target.away));
   asm.add(cyl(0.017, 0.017, 0.011, 32), 'alu', frame(gauge, UP));
   asm.add(cyl(0.0145, 0.0145, 0.0015, 32), 'weiss', frame(gauge.clone().addScaledVector(UP, 0.011), UP));
+  const needleMeshes = animatedPart(model, {
+    partId: 'fuel_reg_needle',
+    label: 'Benzindruck-Manometernadel (animiert)',
+    workshopGroup: 'fuel',
+    dims: 'Kraftstoff',
+    explode: new THREE.Vector3(0, 0, 0.1),
+    pos: gauge.clone().addScaledVector(UP, 0.0138),
+    k: { t: 'gauge' }
+  }, (nAsm) => {
+    nAsm.add(box(0.0016, 0.0115, 0.0012), 'rot', new THREE.Matrix4().makeTranslation(0, 0.0042, 0));
+    nAsm.add(cyl(0.0022, 0.0022, 0.0018, 12), 'dunkel', frame(new THREE.Vector3(0, 0, -0.0004), UP));
+  });
   asm.tube([body.clone().addScaledVector(UP, 0.005), body.clone().addScaledVector(target.away, -0.03).addScaledVector(UP, -0.02), target.c.clone().addScaledVector(UP, -halfAlong(target.box, UP))], 0.004, 'geflecht');
-  return { meshes: asm.meshes() };
+  return { meshes: [...asm.meshes(), ...needleMeshes] };
 }
 
 // Fehler eines Bauvorschlags abfangen, damit die Ersatzlösung greifen kann

@@ -2,8 +2,8 @@
 // Düsen, Wankel-Peripheralport.
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, basis, lathe, cyl, hex,
-  torus, box, roundBox, Assembly, addTag, optName, obstacles, overlapVolume, radiatorCore, fan, clamp
-} from './bolt-on-core.js?v=20261225a';
+  torus, box, roundBox, Assembly, addTag, optName, obstacles, overlapVolume, radiatorCore, fanMeshes, clamp
+} from './bolt-on-core.js?v=20261227b';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -72,15 +72,26 @@ function carRadiator(model, option) {
   // Kühlerdeckel
   asm.add(cyl(0.012, 0.012, 0.02), st.tank, frame(tankY[1].clone().add(V(0, 0, h * 0.53)), UP));
   asm.add(cyl(0.02, 0.02, 0.008), 'stahl', frame(tankY[1].clone().add(V(0, 0, h * 0.53 + 0.02)), UP));
-  // Drückerlüfter vorne
+  // Drückerlüfter vorne (animiert!)
+  const extraMeshes = [];
   const fans = w > 0.46 ? [-w / 4, w / 4] : [0];
   const R = Math.min(h * 0.42, w / (fans.length * 2) - 0.012);
-  for (const dy of fans) {
+  fans.forEach((dy, fi) => {
     const fc = c.clone().add(V(-t / 2 - 0.03, dy, 0));
-    fan(asm, fc, X.clone().negate(), R);
+    extraMeshes.push(...fanMeshes(model, {
+      asm,
+      partId: fans.length > 1 ? `radiator_fan_${fi + 1}` : 'radiator_fan',
+      label: `Kühlerlüfter (${label})`,
+      workshopGroup: 'coolingOil',
+      dims: 'Kühlung',
+      explode: V(-0.34, 0, 0),
+      at: fc,
+      dir: X.clone().negate(),
+      R
+    }));
     asm.add(cyl(R * 0.3, R * 0.3, 0.025, 20), 'dunkel', frame(fc.clone().add(V(0.0, 0, 0)), X));
     for (const s of [-1, 1]) asm.add(box(0.025, 0.006, 0.01), 'dunkel', frame(fc.clone().add(V(0.012, s * R * 0.75, 0)), UP));
-  }
+  });
   // Anschlüsse: Vorlauf oben, Rücklauf unten (Zweipass: beide am selben Kasten)
   const inTank = tankY[1];
   const outTank = st.dual ? tankY[1] : tankY[0];
@@ -138,7 +149,7 @@ function carRadiator(model, option) {
     hoses.tube([sp.clone().add(V(0, 0, 0.03)), sp.clone().lerp(thermo, 0.5).add(V(0, 0, 0.04)), thermo.clone().add(V(-0.01, 0, 0.012))], 0.006, 'geflecht');
   }
   if (st.tag) addTag(asm, st.tag, tankY[0].clone().add(V(-t * 0.58, 0, h * 0.25)), X.clone().negate(), UP, 0.05);
-  return { meshes: [...asm.meshes(), ...hoses.meshes()] };
+  return { meshes: [...asm.meshes(), ...hoses.meshes(), ...extraMeshes] };
 }
 
 function bikeRadiator(model, option) {
@@ -211,17 +222,28 @@ function radialCooling(model, option) {
   const rearParts = find(model, /^(exhaust_collector_ring|intake_pipe(_\d+)?)$/);
   const ringMaxX = rearParts.length ? boxOf(rearParts).max.x : hx1;
   const rearX = Math.max(hx1 + 0.08, ringMaxX + 0.045);
+  const extraMeshes = [];
   if (option === 'cool_ewp' || option === 'cool_endurance') {
-    // Elektrisches Kühlgebläse hinter dem Abgas-Sammelring
+    // Elektrisches Kühlgebläse hinter dem Abgas-Sammelring (animiert!)
     const fc = V(rearX, fr.crankY + R * 0.55, fr.crankZ - R * 0.55);
-    fan(asm, fc, X, 0.07);
+    extraMeshes.push(...fanMeshes(model, {
+      asm,
+      partId: 'cowling_fan',
+      label: 'Elektrisches Kühlgebläse',
+      workshopGroup: 'coolingOil',
+      dims: 'Kühlung',
+      explode: V(-0.24, 0, 0),
+      at: fc,
+      dir: X,
+      R: 0.07
+    }));
     asm.add(cyl(0.075, 0.075, 0.04, 32), 'dunkel', frame(fc.clone().add(V(-0.02, 0, 0)), X));
   }
   if (option === 'cool_endurance') {
     const oc = V(rearX, fr.crankY - R * 0.6, fr.crankZ - R * 0.5);
     radiatorCore(asm, oc, X, V(0, 1, 0), 0.16, 0.1, 0.04);
   }
-  return { meshes: asm.meshes() };
+  return { meshes: [...asm.meshes(), ...extraMeshes] };
 }
 
 function coolingSystem(model, option) {

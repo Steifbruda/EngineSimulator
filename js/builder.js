@@ -1033,7 +1033,11 @@
       }
     }
 
-    _renderCrankDiagram() {
+    renderCrankLive(crankAngleDeg, cylinderStates) {
+      this._renderCrankDiagram(crankAngleDeg, cylinderStates);
+    }
+
+    _renderCrankDiagram(liveCrankDeg = null, cylinderStates = null) {
       if (!this.crankCanvas) return;
       const dpr = Math.min(global.devicePixelRatio || 1, 2);
       const rect = this.crankCanvas.getBoundingClientRect();
@@ -1069,6 +1073,23 @@
       ctx.lineTo(cx, cy + r + 8);
       ctx.stroke();
 
+      // Live rotierender Kurbelwinkel-Zeiger
+      if (typeof liveCrankDeg === 'number' && Number.isFinite(liveCrankDeg)) {
+        const curAng = ((((liveCrankDeg % cycleDeg) + cycleDeg) % cycleDeg) / cycleDeg) * Math.PI * 2 - Math.PI / 2;
+        const hx = cx + Math.cos(curAng) * (r + 4);
+        const hy = cy + Math.sin(curAng) * (r + 4);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(hx, hy, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.font = '600 9.5px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1077,32 +1098,43 @@
         const deg = d.firingOffsetsDeg[i] || 0;
         const ang = (deg / cycleDeg) * Math.PI * 2 - Math.PI / 2;
         const isBankB = d.bankIndices && d.bankIndices[i] === 1;
-        const color = isBankB ? '#f97316' : '#38bdf8';
+        const st = Array.isArray(cylinderStates) ? cylinderStates[i] : null;
+        const flash = st ? Math.max(0, Math.min(1, st.flameIntensity || 0)) : 0;
+        const color = flash > 0.15 ? '#fbbf24' : (isBankB ? '#f97316' : '#38bdf8');
         const px = cx + Math.cos(ang) * r;
         const py = cy + Math.sin(ang) * r;
 
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = flash > 0.15 ? 3 : 2;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
         ctx.lineTo(px, py);
         ctx.stroke();
 
+        if (flash > 0.15) {
+          ctx.fillStyle = `rgba(251, 146, 60, ${0.45 * flash})`;
+          ctx.beginPath();
+          ctx.arc(px, py, 9 + flash * 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(px, py, 4, 0, Math.PI * 2);
+        ctx.arc(px, py, flash > 0.15 ? 5.5 : 4, 0, Math.PI * 2);
         ctx.fill();
 
         const lx = cx + Math.cos(ang) * (r + 14);
         const ly = cy + Math.sin(ang) * (r + 14);
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = flash > 0.15 ? '#fef08a' : '#cbd5e1';
         ctx.fillText(d.type === 'rotary' ? `R${i + 1}` : `Z${i + 1}`, lx, ly);
       }
 
       ctx.fillStyle = '#94a3b8';
       ctx.textAlign = 'left';
       ctx.font = '600 10px Inter, system-ui, sans-serif';
-      ctx.fillText(`${cycleDeg}° Zyklus`, 10, 14);
+      const angleLabel = typeof liveCrankDeg === 'number' && Number.isFinite(liveCrankDeg)
+        ? `${cycleDeg}° Zyklus · ${Math.round(((liveCrankDeg % cycleDeg) + cycleDeg) % cycleDeg)}°`
+        : `${cycleDeg}° Zyklus`;
+      ctx.fillText(angleLabel, 10, 14);
       ctx.restore();
     }
 

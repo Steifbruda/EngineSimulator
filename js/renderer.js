@@ -243,7 +243,7 @@
       } else if (physics.knockLevel > 0.2) {
         ctx.fillStyle = '#f59e0b';
         ctx.fillText('⚠ KLOPFEN ERKANNT', w - 12, 20);
-      } else if (physics.starterActive && physics.rpm < 450) {
+      } else if (physics.starterActive && physics.rpm < Math.max(450, (physics.preset.idleRpm || 800) * 0.82)) {
         ctx.fillStyle = '#f59e0b';
         ctx.fillText('ANLASSER...', w - 12, 20);
       }
@@ -622,14 +622,16 @@
       const pipeY = headY + 18;
       const plenumX = Math.max(18, pipeStartX - 42);
 
-      // Runner pipe into cylinder head
-      ctx.strokeStyle = manColor;
-      ctx.lineWidth = 10;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(inX, pipeY);
-      ctx.lineTo(plenumX + 20, pipeY);
-      ctx.stroke();
+      if (!hw.isCarbureted) {
+        // Runner pipe into cylinder head
+        ctx.strokeStyle = manColor;
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(inX, pipeY);
+        ctx.lineTo(plenumX + 20, pipeY);
+        ctx.stroke();
+      }
 
       if (parts.airFilter === 'itb' || hw.itbInstalled) {
         // Gleaming ITB Velocity Stacks + individual butterfly plates
@@ -1661,7 +1663,7 @@
         ctx.strokeStyle = '#64748b';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(crankCx, crankCy, crankR * 0.72, rad + Math.PI * 0.65, rad + Math.PI * 1.35);
+        ctx.arc(crankCx, crankCy, crankR * 0.72, rad + Math.PI * 0.15, rad + Math.PI * 0.85);
         ctx.lineTo(pinX, pinY);
         ctx.closePath();
         ctx.fill();
@@ -2197,6 +2199,19 @@
         ctx.restore();
       }
 
+      // Kurbelwangen zwischen Hauptlager und Hubzapfen
+      for (let bi = 0; bi < 2; bi++) {
+        const ang = ((physics.crankAngleDeg + (bi === 0 ? 0 : 180)) * Math.PI) / 180;
+        const bx = crankX + Math.sin(ang) * crankR;
+        const by = crankY - Math.cos(ang) * crankR;
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(crankX, crankY);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.arc(crankX, crankY, 6, 0, Math.PI * 2);

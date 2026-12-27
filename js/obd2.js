@@ -274,7 +274,7 @@
       const lambdaCur = physics.afr / Math.max(3.5, stoichRef);
       this._track(
         'P0172',
-        physics.fuelEnabled && physics.rpm > 1000 && physics.effectiveThrottle > 0.45 && (isDiesel ? physics.afr < 12.6 : lambdaCur < 0.72),
+        physics.fuelEnabled && physics.rpm > 1000 && physics.effectiveThrottle > 0.45 && (isDiesel ? physics.afr < 12.6 : lambdaCur < 0.68),
         physics,
         dt,
         1.1
@@ -303,7 +303,7 @@
       this._track('P0299', underBoost, physics, dt, 0.35);
 
       // Knocking
-      this._track('P0325', physics.knockLevel > 0.25 && physics.effectiveThrottle > 0.4, physics, dt, 0.2);
+      this._track('P0325', physics.fuelEnabled && physics.rpm > 140 && physics.knockLevel > 0.25 && physics.effectiveThrottle > 0.4, physics, dt, 0.2);
 
       // Misfire (spark blowout, damaged ignition or severe valvetrain wear)
       const misfireCond =

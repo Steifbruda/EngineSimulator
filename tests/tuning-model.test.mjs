@@ -1,19 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EngineSim, fileExists, loadGlb, stockParts } from './helpers.mjs';
-import { EngineModel } from '../js/engine3d/engine-models.js';
+import { EngineModel, SIMSON_PROCEDURAL_IDS, MODEL_FILE_ALIASES } from '../js/engine3d/engine-models.js';
 import { buildSimsonEngineModel } from '../js/engine3d/simson-engine.js';
 import { CARB_UNITS, FILTER_UNITS, TUNING_KITS, loadTuning, planTuning } from '../js/engine3d/tuning-kits.js';
-
-const SIMSON_PROCEDURAL_IDS = new Set([
-  'simson-s51-m541',
-  'simson-schwalbe-kr51',
-  'simson-bb130'
-]);
-
-const MODEL_FILE_ALIASES = {
-  'trabant-601': '2t-500-twin'
-};
 
 const load = (path) => loadGlb(path.replace(/^\.\//, ''));
 const loadEngine = (id) => (

@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, lathe, cyl, torus, box,
   ovalCyl, sphere, Assembly, animatedPart, exhaustOutlets, nearestOn, axisOf, surface, scaledClones, refinish, optName
-} from './bolt-on-core.js?v=20261227h';
+} from './bolt-on-core.js?v=20261227i';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Querrichtung für ovale Töpfe: lokale X des Topfes zeigt zur Seite
@@ -401,7 +401,7 @@ function radialStubs(model, option) {
     asm.add(lathe([[r, 0], [r * 1.35, 0.025]], 24), 'abgas', frame(b, b.clone().sub(a).normalize()));
     asm.add(cyl(r * 1.5, r * 1.5, 0.006, 24), 'stahl', frame(start.clone().addScaledVector(t, -0.003), t));
   }
-  return { meshes: asm.meshes(), hide: /^exhaust_collector_ring$/ };
+  return { meshes: asm.meshes(), hide: /^exhaust_(collector_ring|tailpipe|tailpipe_rim)$/ };
 }
 
 export const EXHAUST_BUILDERS = {

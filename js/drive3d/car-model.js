@@ -1,7 +1,7 @@
 // Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261227h';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227i';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -55,10 +55,10 @@ export class CarModel {
     this.hasOpenEngine = false;
     this.isBike = false;
     this.hoodAxis = AXIS_Y;
-    this.hoodOpenRad = -HOOD_OPEN;
+    this.hoodOpenRad = HOOD_OPEN;
     this.steerAxis = AXIS_Z.clone();
     this.steerRatio = STEERING_RATIO;
-    this.engineBay = new THREE.Box3(new THREE.Vector3(-1.94, 0.15, -0.5), new THREE.Vector3(-0.72, 0.8, 0.5));
+    this.engineBay = new THREE.Box3(new THREE.Vector3(-1.94, 0.15, -0.5), new THREE.Vector3(-0.72, 0.74, 0.5));
 
     const meshes = [];
     root.traverse((o) => {
@@ -186,8 +186,10 @@ export class CarModel {
       });
     }
 
-    if (this.parts.has('steering_wheel')) {
-      this.rest.set('steering_wheel', this.parts.get('steering_wheel').quaternion.clone());
+    for (const id of ['steering_wheel', 'shift_lever', 'handbrake_lever', 'pedal_gas', 'pedal_brake', 'pedal_clutch']) {
+      if (this.parts.has(id)) {
+        this.rest.set(id, this.parts.get(id).quaternion.clone());
+      }
     }
 
     for (const [partName, [lightKey, color, base]] of Object.entries(V1_LIGHT_CONFIG)) {
@@ -400,7 +402,11 @@ export class CarModel {
   // Lokale Endrohr-Positionen in Koordinaten von this.body
   getExhaustTips() {
     if (this.isV1) {
-      const tips = this.meta && Array.isArray(this.meta.exhaustTips) ? this.meta.exhaustTips : [[2.1, 0.28, 0.45], [2.1, 0.28, -0.45]];
+      let tips = this.meta && Array.isArray(this.meta.exhaustTips) ? this.meta.exhaustTips : [[2.1, 0.28, 0.45], [2.1, 0.28, -0.45]];
+      // Korrektur für motorrad.glb: Endrohr-Metadaten sitzen 50 cm hinter dem Endtopf
+      if (this.isBike && tips.length === 1 && tips[0][0] > 0.65 && Math.abs(tips[0][2] + 0.18) < 0.05 && this.meta && this.meta.id === 'motorrad') {
+        tips = [[0.24, 0.34, -0.18]];
+      }
       return tips.map(([x, y, z]) => new THREE.Vector3(x, y, z));
     }
     if (this._legacyExhaustTips) {
@@ -435,10 +441,13 @@ export class CarModel {
   getCameraAnchors() {
     if (this.isV1 && this.meta && this.meta.cameras) {
       const c = this.meta.cameras;
+      const hoodEye = c.hoodEye && c.cockpitEye && c.hoodEye[0] > c.cockpitEye[0]
+        ? new THREE.Vector3(-2.05, c.hoodEye[1] - 0.06, c.hoodEye[2])
+        : new THREE.Vector3(...c.hoodEye);
       return {
         cockpitEye: new THREE.Vector3(...c.cockpitEye),
         cockpitLook: new THREE.Vector3(...c.cockpitLook),
-        hoodEye: new THREE.Vector3(...c.hoodEye),
+        hoodEye,
         hoodLook: new THREE.Vector3(...c.hoodLook),
         chaseDist: c.chaseDist || 5.6,
         chaseHeight: c.chaseHeight || 1.95

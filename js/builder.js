@@ -82,6 +82,7 @@
           if ((this.draft.type === 'v' || this.draft.type === 'boxer') && c < 2) c = 2;
           if (this.draft.type === 'radial' && c < 3) c = 3;
           this.draft.cylinders = c;
+          this.draft.customRotaryLiters = null;
           this._enforceDraftConstraints();
           this._regenerateFiringOrder(this.selCrankPattern.value === 'custom' ? 'even' : this.selCrankPattern.value);
         }
@@ -407,6 +408,7 @@
         const val = this.selType.value;
         this.draft._uiArch = val;
         this.draft.isWEngine = val === 'w';
+        this.draft.customRotaryLiters = null;
         this.draft.category = val === 'w' ? 'W-Motor' : 'Eigene Motoren';
         if (val === 'w') {
           this.draft.type = 'v';
@@ -468,6 +470,7 @@
         if ((this.draft.type === 'v' || this.draft.type === 'boxer') && c < 2) c = 2;
         if (this.draft.type === 'radial' && c < 3) c = 3;
         this.draft.cylinders = c;
+        this.draft.customRotaryLiters = null;
         this._enforceDraftConstraints();
         this._regenerateFiringOrder(this.selCrankPattern.value === 'custom' ? 'even' : this.selCrankPattern.value);
         this.syncUI();

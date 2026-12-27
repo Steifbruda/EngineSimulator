@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, find, has, engineFrame, frame, lathe, cyl, hex, torus, box, sphere,
   Assembly, animatedPart, addTag, optName, optData
-} from './bolt-on-core.js?v=20261227h';
+} from './bolt-on-core.js?v=20261227i';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -25,7 +25,7 @@ const GEARBOX = {
 };
 const DIFF_COLOR = { fd_rally: 'rot', fd_short: 'blau', fd_stock: 'dunkel', fd_long: 'alu', fd_drag: 'stahl', fd_topspeed: 'chrom' };
 
-const isBike = (model) => !has(model, /^pressure_plate$/) && has(model, /^(crankcase_left|crankcase|clutch_basket|clutch_drum|primary_gear)(_\d+)?$/) && !has(model, /^nose_case$/);
+const isBike = (model) => !has(model, /^pressure_plate$/) && !has(model, /^magneto_rotor$/) && has(model, /^(crankcase_left|crankcase|clutch_basket|clutch_drum|primary_gear)(_\d+)?$/) && !has(model, /^nose_case$/);
 const isRadial = (model) => has(model, /^nose_case$/);
 
 function ratioText(fd) {
@@ -37,9 +37,12 @@ function ratioText(fd) {
 
 function carGearbox(model, opt) {
   const fr = engineFrame(model);
+  const fwOnly = find(model, /^(flywheel|pressure_plate|clutch_disc|ring_gear)$/);
   const rear = find(model, /^(flywheel|pressure_plate|clutch_disc|ring_gear|torque_converter_[a-z]+)$/);
+  const tcParts = find(model, /^torque_converter_[a-z]+$/);
   const rb = rear.length ? boxOf(rear) : null;
-  const x0 = (rb ? rb.max.x : fr.core.max.x) + 0.004;
+  const bellAnchor = tcParts.length && fwOnly.length ? boxOf(fwOnly) : rb;
+  const x0 = (bellAnchor ? bellAnchor.max.x : fr.core.max.x) + 0.004;
   const R = rb ? Math.max(sizeOf(rb).y, sizeOf(rb).z) / 2 + 0.018 : 0.14 * fr.k;
   const kk = THREE.MathUtils.clamp(R / 0.15, 0.7, 1.3);
   const y = fr.crankY;
@@ -47,7 +50,8 @@ function carGearbox(model, opt) {
   const g = GEARBOX[opt.transmission] || GEARBOX.manual_6;
   const meshes = [];
   const asm = new Assembly(model, 'gearbox', optName('transmission', opt.transmission, 'Getriebe'), 'drivetrain', 'Antrieb', V(0.18, 0, 0), false, { housing: true });
-  const Lb = (g.kind === 'auto' || g.kind === 'dct' ? 0.14 : 0.11) * kk;
+  const tcLen = tcParts.length && rb && bellAnchor ? Math.max(0, rb.max.x - bellAnchor.max.x) : 0;
+  const Lb = Math.max((g.kind === 'auto' || g.kind === 'dct' ? 0.14 : 0.11) * kk, tcLen + 0.03);
   const Rc = R * (g.kind === 'truck' ? 0.72 : g.kind === 'f1' ? 0.55 : 0.62);
   const len = g.len * kk;
   const Rt = Rc * 0.42;
@@ -207,8 +211,11 @@ function bikeDrive(model, opt) {
   for (const s of [-1, 1]) {
     asm.rod(sp.clone().add(V(spSign * 0.004, 0, s * R)), sp.clone().add(V(spSign * 0.004, rearSign * 0.16 * k, s * R * 1.25)), 0.0035, 'dunkel', 8);
   }
-  // Schalthebel unten am Gehäuse, außerhalb des Seitendeckels
-  const pivot = V(shX + shSign * 0.006, cc.y - rearSign * (cs.y / 2 - 0.012), cb.min.z + 0.015);
+  // Schalthebel unten am Gehäuse (bei vorhandenem Schalthebel dessen Position verwenden)
+  const eshC = existingShift.length ? centerOf(boxOf(existingShift)) : null;
+  const pivot = eshC
+    ? V(shX + shSign * 0.006, eshC.y, eshC.z)
+    : V(shX + shSign * 0.006, cc.y - rearSign * (cs.y / 2 - 0.012), cb.min.z + 0.015);
   const shBaseX = shSign > 0 ? cb.max.x : cb.min.x;
   if (Math.abs(pivot.x - shBaseX) > 0.01) asm.rod(V(shBaseX, pivot.y, pivot.z), pivot, 0.0055, 'stahl', 14);
   asm.add(cyl(0.006, 0.006, 0.012), 'stahl', frame(pivot, shOut));

@@ -129,16 +129,18 @@ test('Aktionen lösen einmal aus, abgeschaltete Kurzbefehle wirken nicht', () =>
   const actions = [];
   let on = true;
   const c = new DriveControls((name) => actions.push(name), () => on);
-  for (const code of ['KeyV', 'KeyH', 'KeyT', 'Backspace']) c.keyDown(key(code));
+  for (const code of ['KeyV', 'KeyH', 'KeyT', 'KeyF', 'Backspace']) c.keyDown(key(code));
   c.keyDown(key('KeyV', { repeat: true }));
-  assert.deepEqual(actions, ['camera', 'hood', 'auto', 'reset']);
+  assert.deepEqual(actions, ['camera', 'hood', 'auto', 'esp', 'reset']);
+  c.keyDown(key('Space', { target: { tagName: 'BUTTON' } }));
+  assert.equal(c.state.handbrake, false);
   c.keyDown(key('KeyX'));
   assert.ok(c.state.reverse);
   on = false;
   c.keyDown(key('KeyW'));
   c.keyDown(key('KeyV'));
   assert.equal(c.state.throttle, 0);
-  assert.equal(actions.length, 4);
+  assert.equal(actions.length, 5);
 });
 
 test('ohne Automatik wählt die Testfahrt keinen Gang', () => {

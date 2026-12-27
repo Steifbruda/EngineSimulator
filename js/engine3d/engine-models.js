@@ -4,10 +4,10 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261227h';
-import { buildBoltOn } from './bolt-ons.js?v=20261227h';
-import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227h';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261227h';
+import { disposeObjectTree } from './materials.js?v=20261227i';
+import { buildBoltOn } from './bolt-ons.js?v=20261227i';
+import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227i';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261227i';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -100,13 +100,13 @@ export function loadGlb(path) {
   return loader.loadAsync(path);
 }
 
-const SIMSON_PROCEDURAL_IDS = new Set([
+export const SIMSON_PROCEDURAL_IDS = new Set([
   'simson-s51-m541',
   'simson-schwalbe-kr51',
   'simson-bb130'
 ]);
 
-const MODEL_FILE_ALIASES = {
+export const MODEL_FILE_ALIASES = {
   'trabant-601': '2t-500-twin'
 };
 
@@ -433,8 +433,12 @@ export class EngineModel {
     };
     const d = o.userData;
     d.dims = d.group || '';
+    const isHotExhaust = d.group === 'Abgas' && o.material.name !== 'keramik';
     if (d.housing) o.material = own(this.housing, this.housingMats, o.material);
-    else if (d.group === 'Abgas' && o.material.name !== 'keramik') o.material = own(this.hot, this.hotMats, o.material);
+    else if (isHotExhaust) o.material = own(this.hot, this.hotMats, o.material);
+    if (d.housing && isHotExhaust && !this.hotMats.includes(o.material)) {
+      this.hotMats.push(o.material);
+    }
     return {
       obj: o,
       k: d.k || null,
@@ -707,13 +711,19 @@ export class EngineModel {
             for (const [origKey, clonedVal] of [...map.entries()]) {
               if (clonedVal === mat) {
                 map.delete(origKey);
-                if (origKey && origKey !== mat) origKey.dispose();
-                mat.dispose();
+                const keyStillUsed =
+                  origKey &&
+                  origKey !== mat &&
+                  !remainingMats.has(origKey) &&
+                  !this.housing.has(origKey) &&
+                  !this.hot.has(origKey);
+                if (keyStillUsed) origKey.dispose();
                 inMap = true;
               }
             }
           }
-          if (!inMap) mat.dispose();
+          mat.dispose();
+          void inMap;
         }
       }
 
@@ -785,7 +795,7 @@ export class EngineModel {
       at.quaternion.setFromUnitVectors(v.set(0, 0, 1), axis);
       at.scale.setScalar(radius / 0.062); // Einheiten sind für einen Filterradius von 62 mm gebaut
       const explode = part.explode.toArray();
-      this._take((partId) => [`air_filter${suffix}`, `air_filter_cap${suffix}`, `air_filter_base${suffix}`].includes(partId));
+      this._take((partId) => [`air_filter${suffix}`, `air_filter_cap${suffix}`, `air_filter_base${suffix}`, `air_filter_clamp${suffix}`].includes(partId));
       const labelSuffix = suffix === '_supercharger' ? ' (Kompressor)' : suffix ? ` ${suffix.slice(1)}` : '';
       this._place(unit, at, suffix, labelSuffix, explode);
     }

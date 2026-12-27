@@ -1,5 +1,7 @@
 {
   "name": "engine-simulator",
+  "version": "0.2.2-beta",
+  "type": "module",
   "private": true,
   "description": "Nur für die Tests. Die Anwendung selbst braucht weder Installation noch Build.",
   "engines": { "node": ">=22.7" },

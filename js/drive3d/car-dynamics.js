@@ -104,7 +104,7 @@ export class CarDynamics {
     const wheelSmoke = this.slip > 0.04 ? clamp(0.2 + 0.8 * this.slip, 0, 1) : 0;
     const locked = handbrake && speed > 4 ? 0.7 : 0;
     const frontLock = (physics.brakePedal || 0) > 0.9 && Math.abs(speed) > 8 && Math.abs(this.lateralAccel) > 7 ? 0.55 : 0;
-    const launch = physics.launchCutActive ? 0.35 : 0;
+    const launch = physics.launchCutActive && (physics.clutchPedal || 0) < 0.5 && physics.gear !== 0 ? 0.35 : 0;
     const dtMode = physics.vehicleDrivetrain || 'rwd';
     const frontDriven = dtMode === 'fwd' || dtMode === 'awd';
     const rearDriven = dtMode === 'rwd' || dtMode === 'awd';

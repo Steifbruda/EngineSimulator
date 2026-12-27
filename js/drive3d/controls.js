@@ -86,6 +86,7 @@ export class DriveControls {
     const tag = e.target && e.target.tagName;
     const range = tag === 'INPUT' && e.target.type === 'range';
     if ((tag === 'INPUT' && !range) || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.code === 'Space' && (tag === 'BUTTON' || tag === 'A')) return;
     if (range && e.code.startsWith('Arrow')) return; // verstellt den Regler
     const hold = HOLD_KEYS[e.code];
     const action = ACTION_KEYS[e.code];

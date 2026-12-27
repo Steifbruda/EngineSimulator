@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, basis, lathe, cyl, hex,
   torus, box, roundBox, Assembly, addTag, optName, obstacles, overlapVolume, radiatorCore, fanMeshes, clamp
-} from './bolt-on-core.js?v=20261227h';
+} from './bolt-on-core.js?v=20261227i';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -102,17 +102,19 @@ function carRadiator(model, option) {
   const wp = find(model, /^water_pump_housing$/);
   const heads = find(model, /^(cylinder_head|rotor_housing)(_\d+)?$/);
   const hb = heads.length ? boxOf(heads) : fr.core;
-  const thermo = V(hb.min.x - 0.01, (hb.min.y + hb.max.y) / 2, Math.min(hb.max.z - 0.03, fr.core.max.z + 0.04));
+  const thermoY = heads.length > 1 ? boxOf([heads[0]]).getCenter(new THREE.Vector3()).y : (hb.min.y + hb.max.y) / 2;
+  const thermo = V(hb.min.x - 0.01, thermoY, Math.min(hb.max.z - 0.03, fr.core.max.z + 0.04));
   const pump = wp.length ? (() => { const b = boxOf(wp); const pc = centerOf(b); return V(b.min.x - 0.004, pc.y, pc.z); })() : V(fr.core.min.x - 0.01, fr.crankY, fr.crankZ + 0.05);
   asm.add(cyl(0.022 * k, 0.018 * k, 0.03, 20), 'aluguss', frame(thermo.clone().add(V(0.012, 0, 0)), X.clone().negate()));
   const r = 0.016 * k;
   hose(hoses, inlet, thermo.clone().add(V(-0.018, 0, 0)), r, st.hose, 0.04);
   if (st.ewp) {
     const outSign = st.dual ? 1 : -1;
-    const pp = V(c.x - 0.02 * k, outTank.y + outSign * (0.045 + 0.014 * k), outlet.z);
+    const pp = V(outlet.x + 0.045 * k, outTank.y + outSign * (0.045 + 0.014 * k), outlet.z);
     const e = ewp(asm, pp, X, k);
     hose(hoses, outlet, pp.clone().add(V(-0.004, 0, 0)), r, st.hose, -0.01);
     hose(hoses, e.inlet, pump, r, st.hose, -0.02);
+    asm.add(box(0.014 * k, 0.045 * k, 0.012 * k), 'alu', frame(pp.clone().add(V(0, -outSign * 0.026 * k, 0)), UP));
     asm.add(roundBox(0.04, 0.04, 0.02, 0.006), 'kunststoff', basis(tankY[0].clone().add(V(0, -0.035, h * 0.2)), X, UP));
   } else {
     hose(hoses, outlet, pump, r, st.hose, -0.03);
@@ -164,7 +166,8 @@ function bikeRadiator(model, option) {
   const exch = find(model, /^expansion_chamber(_\d+)?$/);
   const frontEdge = Math.max(rearSign < 0 ? cb.max.y : -cb.min.y, exch.length ? (rearSign < 0 ? boxOf(exch).max.y : -boxOf(exch).min.y) : -Infinity);
   const y = rearSign < 0 ? frontEdge + 0.06 : -(frontEdge + 0.06);
-  const w = Math.max(0.14, sizeOf(fr.all).x * 1.05);
+  if (has(model, /^magneto_rotor$/)) return carRadiator(model, option);
+  const w = Math.max(0.14, sizeOf(cb).x * 1.18);
   const h = Math.max(0.12, sizeOf(cb).z * 1.15);
   const c = V(centerOf(cb).x, y, centerOf(cb).z + h * 0.1);
   const label = optName('coolingSystem', option, 'Kühlsystem');

@@ -1,6 +1,6 @@
 // Katalog und Platzierungslogik für die 3D-Rennstrecken-Assets (InstancedMesh & Einzelbauwerke).
 import * as THREE from '../vendor/three/three.module.min.js';
-import { QUARTER_MILE_M } from './track.js?v=20261227i';
+import { QUARTER_MILE_M } from './track.js?v=20261227j';
 
 export const TRACK_PROPS = [
   { id: 'startbruecke', file: './assets/models/track/startbruecke.glb' },

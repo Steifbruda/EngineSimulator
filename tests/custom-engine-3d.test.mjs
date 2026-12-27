@@ -522,3 +522,117 @@ test('360°-Kapselung: keine freiliegenden Pleuel, Kolben oder schwebenden Zylin
     m.dispose();
   }
 });
+
+test('Auspuffflammen, Endrohr-Ausrichtung und Heiß-/Kalt-Glow stimmen über alle GLB-, Simson-, Custom-Motoren und Auspuff-Variationen', async () => {
+  const fs = await import('node:fs');
+  const { buildSimsonEngineModel } = await import('../js/engine3d/simson-engine.js');
+  const presets = EngineSim.PRESETS || [];
+  const allGlbIds = fs.readdirSync('./assets/models/engines')
+    .filter((f) => f.endsWith('.glb'))
+    .map((f) => f.replace(/\.glb$/, ''));
+
+  const BAD_HOT_PART = /^(muffler|silencer|exhaust_mid|exhaust_valve_flap|stack_rain_flap)/;
+  const BAD_HOT_MAT = /^(keramik|kunststoff|gummi|carbon|chrom|alu|alu_glatt|aluguss|silikon_|filter_|schild|dunkel|schwarz|messing|rot|blau|gelb|gruen|orange|weiss|milchig)/;
+
+  const checkHotMats = (model, label) => {
+    for (const p of model.parts) {
+      if (!model.hotMats.includes(p.obj.material)) continue;
+      const pid = p.obj.userData.partId || '';
+      const mn = (p.obj.material && p.obj.material.name) || '';
+      assert.ok(!BAD_HOT_PART.test(pid), `${label}: kaltes Abgasteil in hotMats: ${pid} (${mn})`);
+      assert.ok(!BAD_HOT_MAT.test(mn), `${label}: unzulässiges Material in hotMats: ${pid} (${mn})`);
+    }
+  };
+
+  // 1. Alle 65 GLB- & Simson-Modelle im Serienzustand
+  for (const id of [...allGlbIds, 'simson-s51-m541', 'simson-bb130']) {
+    const preset = presets.find((e) => e.id === id);
+    const gltf = id.startsWith('simson-') ? buildSimsonEngineModel(preset) : await load(`./assets/models/engines/${id}.glb`);
+    const m = new EngineModel(gltf);
+    assert.ok(m.exhaustFlames.length >= 1, `${id}: mindestens 1 Serien-Auspuffflamme erwartet`);
+    checkHotMats(m, `stock:${id}`);
+    m.dispose();
+  }
+
+  // 2. Alle 15 Custom-Bauarten im Serienzustand (inkl. I6 2T Vorwärts-/Rückwärts-Prüfung)
+  for (const { name, preset } of CUSTOM_ARCHES) {
+    const m = new EngineModel(buildCustomEngineModel(preset));
+    assert.ok(m.exhaustFlames.length >= 1, `custom:${name}: mindestens 1 Auspuffflamme erwartet`);
+    if (name === 'Inline-6 2-Takt') {
+      assert.equal(m.exhaustFlames.length, 6, 'I6 2T: 6 Auspuffflammen erwartet');
+      for (const f of m.exhaustFlames) {
+        const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(f.group.quaternion);
+        assert.ok(dir.x > 0.5, `I6 2T: Flamme zeigt rückwärts (${dir.toArray().map((n) => n.toFixed(2))})`);
+      }
+    }
+    checkHotMats(m, `custom:${name}`);
+    m.dispose();
+  }
+
+  // 3. Alle Midpipe- & Muffler-Variationen auf i4-sport prüfen
+  const i4Preset = presets.find((e) => e.id === 'i4-sport');
+  const i4Stock = stockParts('i4-sport');
+  const variants = [
+    { midpipe: 'mid_xpipe', muffler: 'muf_valve_open', count: 2, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_xpipe', muffler: 'muf_touring', count: 4, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_hpipe', muffler: 'muf_twinloop', count: 4, axis: 'x', min: 0.5 },
+    { midpipe: 'mid_stock', muffler: 'muf_sport', count: 1, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_sport', muffler: 'muf_stock', count: 1, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_sport', muffler: 'muf_sport', count: 1, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_straight', muffler: 'muf_titanium', count: 1, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_straight', muffler: 'muf_akra', count: 1, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_straight', muffler: 'muf_tdi_owl', count: 1, axis: 'x', min: 0.6 },
+    { midpipe: 'mid_xpipe', muffler: 'muf_sidepipes', count: 2, axis: 'x', min: 0.8 },
+    { midpipe: 'mid_xpipe', muffler: 'muf_dual_stacks', count: 2, axis: 'z', min: 0.8 },
+    { midpipe: 'mid_straight', muffler: 'muf_hoodstack', count: 1, axis: 'z', min: 0.8 }
+  ];
+  for (const v of variants) {
+    const m = new EngineModel(await load('./assets/models/engines/i4-sport.glb'));
+    const res = watch(m);
+    res.scan();
+    const tuned = { ...i4Stock, midpipe: v.midpipe, muffler: v.muffler };
+    const plan = planTuning('i4-sport', tuned, i4Stock, i4Preset);
+    const loaded = await loadTuning('i4-sport', plan, load);
+    m.applyTuning(loaded);
+    const lbl = `${v.midpipe}+${v.muffler}`;
+    assert.equal(m.exhaustFlames.length, v.count, `${lbl}: erwartete Flammenanzahl ${v.count}, erhalten ${m.exhaustFlames.length}`);
+    for (const f of m.exhaustFlames) {
+      const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(f.group.quaternion);
+      assert.ok(dir[v.axis] > v.min, `${lbl}: erwartete Richtung +${v.axis} > ${v.min}, erhalten ${dir.toArray().map((n) => n.toFixed(2))}`);
+    }
+    checkHotMats(m, lbl);
+    // Explode verschiebt Auspuffflammen mit dem Endrohr
+    const p0 = m.exhaustFlames[0].group.position.clone();
+    m.pose(90, { explode: 1 });
+    assert.ok(m.exhaustFlames[0].group.position.distanceTo(p0) > 0.01, `${lbl}: Auspuffflamme folgt Explode nicht`);
+    res.scan();
+    m.dispose();
+    assert.equal(res.open.size, 0, `${lbl}: Ressourcen-Leak nach dispose()`);
+  }
+
+  // 4. Sonderfälle: radial-9 + hdr_stubs (9 Flammen), 2t-250-single + 2t_esd_carbon, retroTurbo
+  const r9Preset = presets.find((e) => e.id === 'radial-9');
+  const r9Stock = stockParts('radial-9');
+  const r9 = new EngineModel(await load('./assets/models/engines/radial-9.glb'));
+  const r9Plan = planTuning('radial-9', { ...r9Stock, header: 'hdr_stubs' }, r9Stock, r9Preset);
+  r9.applyTuning(await loadTuning('radial-9', r9Plan, load));
+  assert.equal(r9.exhaustFlames.length, 9, 'radial-9 + hdr_stubs: 9 Flammen erwartet');
+  checkHotMats(r9, 'radial-9+hdr_stubs');
+  r9.dispose();
+
+  const t2Preset = presets.find((e) => e.id === '2t-250-single');
+  const t2Stock = stockParts('2t-250-single');
+  const t2 = new EngineModel(await load('./assets/models/engines/2t-250-single.glb'));
+  const t2Plan = planTuning('2t-250-single', { ...t2Stock, twoStrokeSilencer: '2t_esd_carbon' }, t2Stock, t2Preset);
+  t2.applyTuning(await loadTuning('2t-250-single', t2Plan, load));
+  assert.equal(t2.exhaustFlames.length, 1, '2t-250-single + 2t_esd_carbon: 1 Flamme erwartet');
+  checkHotMats(t2, '2t-250-single+2t_esd_carbon');
+  t2.dispose();
+
+  const rt = new EngineModel(await load('./assets/models/engines/i4-sport.glb'));
+  const rtPlan = planTuning('i4-sport', { ...i4Stock, turboCharger: 'single_gt30' }, i4Stock, i4Preset);
+  rt.applyTuning(await loadTuning('i4-sport', rtPlan, load));
+  assert.ok(rt.exhaustFlames.length >= 1, 'i4-sport + single_gt30: Flamme am Turbinenauslass erwartet');
+  checkHotMats(rt, 'i4-sport+single_gt30');
+  rt.dispose();
+});

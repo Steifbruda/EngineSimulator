@@ -314,7 +314,8 @@ export class Assembly {
         partId: id,
         label: this.label,
         workshopGroup: this.workshopGroup,
-        group: this.hot && isName && HOT.includes(key) ? 'Abgas' : this.dims,
+        group: this.hot && isName && HOT.includes(key) && !this.dims ? 'Abgas' : this.dims,
+        hot: Boolean(this.hot && isName && HOT.includes(key)),
         explode: this.explode.toArray()
       };
       if (this.opts.housing && isName && !HOT.includes(key)) mesh.userData.housing = 1;
@@ -648,12 +649,34 @@ export function exhaustOutlets(model) {
     if (m) groups.set(`d${m[1] || ''}`, [...(groups.get(`d${m[1] || ''}`) || []), part]);
   }
   let sets = [...groups.values()];
+  if (!sets.length) {
+    const retro = model.parts.filter((p) => /^turbo_feed/.test(p.obj.userData.partId || '') && Array.isArray(p.obj.userData.exhaustOutlets) && p.obj.userData.exhaustOutlets.length);
+    if (retro.length) {
+      return retro.flatMap((p) => p.obj.userData.exhaustOutlets.map((o) => ({
+        p: new THREE.Vector3().fromArray(o.p),
+        dir: new THREE.Vector3().fromArray(o.dir).normalize(),
+        r: THREE.MathUtils.clamp(o.r || 0.025, 0.016, 0.05)
+      }))).sort((a, b) => a.p.y - b.p.y);
+    }
+  }
   if (!sets.length) sets = bySuffix(model.parts, 'turbine_outlet_pipe').map(([, p]) => p);
   if (!sets.length) {
     const t = turbineOutlets(model);
     if (t.length) return t.sort((a, b) => a.p.y - b.p.y);
   }
   if (!sets.length) sets = bySuffix(model.parts, 'exhaust_tailpipe').map(([, p]) => p);
+  if (!sets.length) {
+    const ring = find(model, /^exhaust_collector_ring$/);
+    if (ring.length) {
+      const b = boxOf(ring);
+      const c = centerOf(b);
+      return [{
+        p: new THREE.Vector3(b.max.x, c.y, b.min.z + 0.03 * fr.k),
+        dir: new THREE.Vector3(0.35, 0, -1).normalize(),
+        r: THREE.MathUtils.clamp(0.03 * fr.k, 0.018, 0.045)
+      }];
+    }
+  }
   if (!sets.length) sets = bySuffix(model.parts, 'exhaust_manifold').map(([, p]) => p);
   const out = [];
   for (const parts of sets) {

@@ -4,10 +4,10 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261227i';
-import { buildBoltOn } from './bolt-ons.js?v=20261227i';
-import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227i';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261227i';
+import { disposeObjectTree } from './materials.js?v=20261227j';
+import { buildBoltOn } from './bolt-ons.js?v=20261227j';
+import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227j';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261227j';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -433,7 +433,14 @@ export class EngineModel {
     };
     const d = o.userData;
     d.dims = d.group || '';
-    const isHotExhaust = d.group === 'Abgas' && o.material.name !== 'keramik';
+    const COLD_EXHAUST_PART = /^(muffler|silencer|exhaust_mid|exhaust_valve_flap|stack_rain_flap)/;
+    const COLD_EXHAUST_MAT = /^(keramik|kunststoff|gummi|carbon|chrom|alu|alu_glatt|aluguss|silikon_|filter_|schild|dunkel|schwarz|messing|rot|blau|gelb|gruen|orange|weiss|milchig)/;
+    const isHotExhaust =
+      typeof d.hot === 'boolean'
+        ? d.hot
+        : d.group === 'Abgas' &&
+          !COLD_EXHAUST_PART.test(d.partId || '') &&
+          !COLD_EXHAUST_MAT.test((o.material && o.material.name) || '');
     if (d.housing) o.material = own(this.housing, this.housingMats, o.material);
     else if (isHotExhaust) o.material = own(this.hot, this.hotMats, o.material);
     if (d.housing && isHotExhaust && !this.hotMats.includes(o.material)) {
@@ -877,29 +884,56 @@ export class EngineModel {
     const out = [];
     if (!root || !this.parts.length) return out;
     let outlets = [];
-    // Bevorzugt echte Endschalldämpfer / Auspuff-Endrohre
-    const silencers = bySuffix(this.parts, 'silencer');
-    if (silencers.length) {
-      const from = this.parts.length ? centerOf(boxOf(this.parts)) : new THREE.Vector3();
-      for (const [, parts] of silencers) {
-        const b = boxOf(parts);
-        const c = centerOf(b);
-        const sz = sizeOf(b);
-        const axes = [[sz.x, AXIS_X], [sz.y, AXIS_Y], [sz.z, AXIS_Z]].sort((a, d) => d[0] - a[0]);
-        const dir = axes[0][1].clone();
-        if (c.clone().sub(from).dot(dir) < 0) dir.negate();
-        const half = Math.max(sz.x, sz.y, sz.z) * 0.5;
-        const r = THREE.MathUtils.clamp(Math.min(sz.x, sz.y, sz.z) * 0.35, 0.012, 0.045);
-        outlets.push({ p: c.clone().addScaledVector(dir, half), dir, r });
+    // 1. Höchste Priorität: explizit hinterlegte Endrohr-/Turbinen-Outlets (z. B. exhaustSystem, silencer_tune, exhaust_stubs, retroTurbo)
+    const explicitParts = this.parts.filter((p) => Array.isArray(p.obj.userData.exhaustOutlets) && p.obj.userData.exhaustOutlets.length);
+    if (explicitParts.length) {
+      let maxPrio = -Infinity;
+      for (const p of explicitParts) {
+        for (const o of p.obj.userData.exhaustOutlets) maxPrio = Math.max(maxPrio, o.priority || 0);
       }
-    } else {
+      for (const p of explicitParts) {
+        for (const o of p.obj.userData.exhaustOutlets) {
+          if ((o.priority || 0) !== maxPrio) continue;
+          outlets.push({
+            p: new THREE.Vector3().fromArray(o.p),
+            dir: new THREE.Vector3().fromArray(o.dir).normalize(),
+            r: o.r,
+            explode: p.explode.clone()
+          });
+        }
+      }
+    }
+    // 2. Fallback für Serien-2-Takt-Schalldämpfer: Richtung relativ zur eigenen Resonanzbirne
+    if (!outlets.length) {
+      const silencers = bySuffix(this.parts, 'silencer');
+      if (silencers.length) {
+        const allChambers = this.parts.filter((p) => /^expansion_chamber(_\d+)?$/.test(p.obj.userData.partId || ''));
+        const coreFrom = centerOf(boxOf(this.parts));
+        for (const [suffix, parts] of silencers) {
+          const ownChamber = this.parts.filter((p) => p.obj.userData.partId === `expansion_chamber${suffix}`);
+          const fromParts = ownChamber.length ? ownChamber : allChambers;
+          const from = fromParts.length ? centerOf(boxOf(fromParts)) : coreFrom;
+          const b = boxOf(parts);
+          const c = centerOf(b);
+          const sz = sizeOf(b);
+          const axes = [[sz.x, AXIS_X], [sz.y, AXIS_Y], [sz.z, AXIS_Z]].sort((a, d) => d[0] - a[0]);
+          const dir = axes[0][1].clone();
+          if (c.clone().sub(from).dot(dir) < 0) dir.negate();
+          const half = Math.max(sz.x, sz.y, sz.z) * 0.5;
+          const r = THREE.MathUtils.clamp(Math.min(sz.x, sz.y, sz.z) * 0.35, 0.012, 0.045);
+          outlets.push({ p: c.clone().addScaledVector(dir, half), dir, r, explode: parts[0].explode.clone() });
+        }
+      }
+    }
+    // 3. Allgemeiner Fallback: exhaustOutlets() (inkl. Sammelring für Sternmotoren)
+    if (!outlets.length) {
       try {
         outlets = exhaustOutlets(this);
       } catch (_err) {
         outlets = [];
       }
     }
-    for (const o of outlets.slice(0, 6)) {
+    for (const o of outlets.slice(0, 12)) {
       if (!o || !o.p || !o.dir) continue;
       const r = THREE.MathUtils.clamp(o.r || 0.025, 0.012, 0.05);
       const len = r * 7.5;
@@ -921,7 +955,13 @@ export class EngineModel {
       group.visible = false;
       group.add(outer, inner);
       root.add(group);
-      out.push({ group, outer, inner });
+      out.push({
+        group,
+        outer,
+        inner,
+        basePos: o.p.clone(),
+        explode: o.explode ? o.explode.clone() : new THREE.Vector3()
+      });
     }
     return out;
   }
@@ -1035,6 +1075,9 @@ export class EngineModel {
         }
       }
       if (explode > 0.001) obj.position.addScaledVector(ex, explode);
+    }
+    for (const f of this.exhaustFlames || []) {
+      if (f.basePos && f.explode) f.group.position.copy(f.basePos).addScaledVector(f.explode, explode);
     }
   }
 

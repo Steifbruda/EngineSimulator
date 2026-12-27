@@ -5,13 +5,13 @@
 // aus den Teilen selbst, nicht aus Annahmen.
 import {
   THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
-  Assembly, animatedPart, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
-} from './bolt-on-core.js?v=20261227h';
-import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261227h';
-import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261227h';
-import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261227h';
-import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261227h';
-import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261227h';
+  Assembly, animatedPart, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName, nearestOn
+} from './bolt-on-core.js?v=20261227i';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261227i';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261227i';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261227i';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261227i';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261227i';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 
@@ -42,6 +42,22 @@ function wastegates(model, option) {
   const label = dual ? 'Dual 50mm V-Band Wastegates (ALS)' : 'Externes 44mm Wastegate (Screamer)';
   const meshes = [];
   turbines.forEach(([, parts], i) => {
+    const ownSet = new Set(parts.map((p) => p.obj.userData.partId));
+    const localObstacles = model.parts
+      .filter((p) => !ownSet.has(p.obj.userData.partId) && !/^(vband|wastegate|turbine_outlet)/.test(p.obj.userData.partId))
+      .map((p) => boxOf([p]))
+      .filter((b) => !b.isEmpty());
+    const localOverlap = (b) => {
+      let sum = 0;
+      for (const o of localObstacles) {
+        const ix = b.clone().intersect(o);
+        if (!ix.isEmpty()) {
+          const s = ix.getSize(new THREE.Vector3());
+          sum += s.x * s.y * s.z;
+        }
+      }
+      return sum;
+    };
     const tb = boxOf(parts);
     const tc = tb.getCenter(new THREE.Vector3());
     const inward = horizontal(center.clone().sub(tc));
@@ -78,7 +94,7 @@ function wastegates(model, option) {
         const body = new THREE.Box3().setFromCenterAndSize(base.clone().addScaledVector(UP, 0.045), new THREE.Vector3(0.08, 0.08, 0.09));
         for (const reach of [0.085, 0.13, 0.18, 0.24]) {
           const pts = route(base, reach);
-          const score = overlap(body) * 3 + overlap(pipeBox(pts)) + reach * 1e-5;
+          const score = localOverlap(body) * 3 + localOverlap(pipeBox(pts)) + reach * 1e-5;
           if (!best || score < best.score) best = { score, base, pts };
         }
       }
@@ -93,11 +109,11 @@ function wastegates(model, option) {
         true
       );
       const f = frame(base, UP, outward);
-      // Abzweig zum Ventilgehäuse: Rohr von unten, aus Richtung Krümmer bzw. Turbine
-      const feed = tc.clone().sub(base);
-      feed.z = Math.min(feed.z, -0.02);
-      feed.normalize();
-      asm.add(tube([base.clone().addScaledVector(feed, 0.07), base.clone().addScaledVector(feed, 0.03).addScaledVector(UP, -0.012), base.clone()], 0.017 * scale), 'abgas');
+      // Abzweig zum Ventilgehäuse: Rohr direkt bis zum eigenen Turbinengehäuse
+      const near = nearestOn(parts, base);
+      const feedTarget = near ? near.p : tc.clone();
+      const feedMid = base.clone().lerp(feedTarget, 0.5).addScaledVector(UP, -0.012);
+      asm.add(tube([feedTarget, feedMid, base.clone()], 0.017 * scale), 'abgas');
       // Ventilgehäuse aus Edelstahlguss mit V-Band-Flanschen
       asm.add(lathe([[0, 0], [0.021, 0], [0.023, 0.004], [0.029, 0.01], [0.029, 0.03], [0.034, 0.034], [0.034, 0.042], [0, 0.042]].map(([r, y]) => [r * scale, y * scale])), 'abgas', f);
       asm.add(torus(0.024 * scale, 0.0035), 'stahl', frame(base.clone().addScaledVector(UP, 0.003), UP));
@@ -424,14 +440,21 @@ function oilCooler(model) {
     anFitting(asm, port, AXES[0], k < 0 ? 'rot' : 'blau', 0.0085);
     ports.push(port.clone().add(new THREE.Vector3(0.026, 0, 0)));
   }
-  // Zwei Haltelaschen vom Kühler zur Stirnseite der Ölwanne
+  // Zwei Haltelaschen vom Kühler zur Stirnseite der Ölwanne (bei tiefem Kühler L-Winkel hoch bis Ölwanne)
   if (pan.length) {
-    const panFront = boxOf(pan).min.x;
+    const panBox = boxOf(pan);
+    const panFront = panBox.min.x;
     const back = core.x + size.x / 2;
     const len = Math.max(0.01, panFront - back);
+    const strapZ = Math.max(core.z - size.z / 2 + 0.012, panBox.min.z + 0.010);
     for (const k of [-1, 1]) {
-      const strap = new THREE.Vector3(back + len / 2, core.y + k * size.y * 0.3, core.z - size.z / 2 + 0.012);
+      const y = core.y + k * size.y * 0.3;
+      const strap = new THREE.Vector3(back + len / 2, y, strapZ);
       asm.add(box(len, 0.012, 0.004), 'dunkel', frame(strap, UP, AXES[0]));
+      if (strapZ > core.z + size.z / 2) {
+        const dropH = strapZ - (core.z + size.z / 2);
+        asm.add(box(0.006, 0.012, dropH + 0.01), 'dunkel', frame(new THREE.Vector3(back, y, core.z + size.z / 2 + dropH * 0.5), UP, AXES[0]));
+      }
     }
   }
 
@@ -733,7 +756,10 @@ function oilCoolerFallback(model) {
   const fittings = [-1, 1].map((s) => plate.clone().addScaledVector(out, 0.008).add(new THREE.Vector3(s * 0.016, 0, 0)));
   fittings.forEach((p, i) => anFitting(asm, p, out, i ? 'blau' : 'rot', 0.0085));
   const size = new THREE.Vector3(0.032, 0.2 * fr.k, 0.09 * fr.k);
-  const core = new THREE.Vector3(fr.front - 0.05, fr.crankY, fr.bottom + size.z / 2 + 0.01);
+  const isRad = find(model, /^nose_case$/).length > 0;
+  const core = isRad
+    ? new THREE.Vector3(fr.core.max.x + 0.08, fr.crankY, fr.bottom + size.z / 2 + 0.02)
+    : new THREE.Vector3(fr.front - 0.05, fr.crankY, fr.bottom + size.z / 2 + 0.01);
   asm.add(box(size.x * 0.7, size.z, size.y), 'dunkel', frame(core, UP, AXES[0]));
   for (let i = 0; i < 10; i++) {
     const z = core.z - size.z / 2 + 0.006 + (i * (size.z - 0.012)) / 9;

@@ -95,8 +95,8 @@
 
       if (canWorklet) {
         try {
-          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261227h');
-          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261227h');
+          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261227i');
+          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261227i');
           this.workletNode = new AudioWorkletNode(this.ctx, 'engine-audio-processor', {
             numberOfInputs: 0,
             numberOfOutputs: 1,
@@ -185,9 +185,10 @@
 
       const payload = {
         rpm: physics.rpm,
+        idleRpm: (physics.ecu && physics.ecu.idleRpm) || p.idleRpm || 800,
         timeScale: physics.timeScale || 1.0,
         throttle: physics.effectiveThrottle,
-        ignitionOn: physics.ignitionOn && physics.fuelEnabled,
+        ignitionOn: physics.ignitionOn && physics.fuelEnabled && !physics.engineSeized && !physics._sparkBlowoutInStep,
         starterActive: physics.starterActive,
         limiterCut: physics.limiterCutActive || physics.launchCutActive || physics.shiftCutActive,
         dieselPopcornActive: Boolean(

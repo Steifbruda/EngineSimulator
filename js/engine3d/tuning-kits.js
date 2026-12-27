@@ -112,8 +112,10 @@ const STOCK_ITB = ['bmw-s54b32', 'i6-32-na-itb', 'v10-30-f1', 'v12-35-f1', 'bmw-
 // V-/W-Motoren, bei denen ein Schraubenkompressor (sc-screw / Serie) im V-Tal sitzt und mit itb.glb kollidiert
 const VALLEY_BLOWER = new Set([
   'v8-62-supercharged',
+  'v6-tt', 'v6-32-busso',
   'v8-crossplane', 'v8-flatplane', 'v8-40-biturbo', 'mercedes-m156-62', 'bmw-s65b40',
   'v10-supercar', 'v10-84-viper', 'v10-30-f1',
+  'v12-exotic', 'v12-35-f1', 'ferrari-f140-63-v12',
   'w12-60-tt', 'w16-80-quad',
   'v2-90-ltwin'
 ]);
@@ -526,6 +528,7 @@ export function planCustomTuning(preset, parts, stock) {
     if (!changed(slot)) continue;
     const opt = safeParts[slot];
     if (!options.includes(opt)) continue;
+    if (slot === 'wastegate' && !(safeParts.turboCharger && safeParts.turboCharger !== 'tc_none')) continue;
     if (slot === 'twoStrokeCarb') {
       addBoltOn(slot, opt, { ctx: { stockOption: safeStock.twoStrokeCarb || '2t_carb_24' } });
     } else {
@@ -536,20 +539,23 @@ export function planCustomTuning(preset, parts, stock) {
   if (changed('intercooler') && boosted) {
     addBoltOn('intercooler', safeParts.intercooler);
   }
+  const hasCarbItb = changed('carbSystem') && !isTwoStroke && !isRadial &&
+    (safeParts.carbSystem === 'carb_quad_itb' || safeParts.carbSystem === 'mfi_kugelfischer');
   if (changed('carbSystem') && !isTwoStroke && !isRadial) {
-    if (safeParts.carbSystem === 'carb_quad_itb' || safeParts.carbSystem === 'mfi_kugelfischer') {
+    if (hasCarbItb) {
       addBoltOn('carbSystem', safeParts.carbSystem, { builder: boosted ? 'itbPlenum' : 'itbRetro' });
     } else if (safeParts.carbSystem !== 'efi') {
       addBoltOn('carbSystem', safeParts.carbSystem, { ctx: { boosted } });
     }
   }
-  if (changed('airFilter') && safeParts.airFilter === 'itb' && !isTwoStroke) {
+  if (changed('airFilter') && safeParts.airFilter === 'itb' && !isTwoStroke && !hasCarbItb) {
     addBoltOn('airFilter', 'itb', { builder: boosted ? 'itbPlenum' : 'itbRetro' });
   }
   if (!isTwoStroke && (changed('midpipe') || changed('muffler'))) {
     const midpipe = isRadial ? null : safeParts.midpipe || 'mid_stock';
     const muffler = safeParts.muffler || 'muf_stock';
-    addBoltOn('exhaustSystem', { midpipe, muffler }, { builder: 'exhaustSystem', slots: ['midpipe', 'muffler'] });
+    const moto = ['moto_5', 'moto_6'].includes(safeParts.transmission);
+    addBoltOn('exhaustSystem', { midpipe, muffler }, { builder: 'exhaustSystem', slots: ['midpipe', 'muffler'], ctx: { moto } });
   }
   if (isTwoStroke && (changed('twoStrokePipe') || changed('twoStrokeSilencer'))) {
     addBoltOn('twoStrokeExhaust', {

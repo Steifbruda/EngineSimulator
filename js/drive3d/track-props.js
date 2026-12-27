@@ -1,6 +1,6 @@
 // Katalog und Platzierungslogik für die 3D-Rennstrecken-Assets (InstancedMesh & Einzelbauwerke).
 import * as THREE from '../vendor/three/three.module.min.js';
-import { QUARTER_MILE_M } from './track.js?v=20261227h';
+import { QUARTER_MILE_M } from './track.js?v=20261227i';
 
 export const TRACK_PROPS = [
   { id: 'startbruecke', file: './assets/models/track/startbruecke.glb' },
@@ -81,13 +81,13 @@ export function buildTrackLayout(track, bounds) {
       trackMatrix(at(-26), -25.5, 0, 1.0, 0)
     ],
     boxengarage: [
-      trackMatrix(at(48), -33, -Math.PI / 2, 1.0, 0),
-      trackMatrix(at(108), -33, -Math.PI / 2, 1.0, 0)
+      trackMatrix(at(48), -36.0, -Math.PI / 2, 1.0, -0.06),
+      trackMatrix(at(108), -36.0, -Math.PI / 2, 1.0, -0.06)
     ],
     tribuene: [
-      trackMatrix(at(48), 30, -Math.PI / 2, 1.0, -0.5),
-      trackMatrix(at(135), 30, -Math.PI / 2, 1.0, -0.5),
-      trackMatrix(at(340), 30, -Math.PI / 2, 1.0, -0.5)
+      trackMatrix(at(48), 32.5, -Math.PI / 2, 1.0, -0.56),
+      trackMatrix(at(135), 32.5, -Math.PI / 2, 1.0, -0.56),
+      trackMatrix(at(340), 32.5, -Math.PI / 2, 1.0, -0.56)
     ],
     betonbarriere: [],
     kunststoffbarriere: [],
@@ -104,17 +104,17 @@ export function buildTrackLayout(track, bounds) {
 
   // Boxengassen-Betonmauer & Werbebanner entlang Startgerade / Viertelmeile
   for (let s = -20; s <= 430; s += 4.2) {
-    placements.betonbarriere.push(trackMatrix(at(s), -16.4, 0, 1.0, 0));
+    placements.betonbarriere.push(trackMatrix(at(s), -15.4, 0, 1.0, -0.06));
   }
   for (const s of [30, 100, 210, 290, 380, 520, 720, 960]) {
-    placements.werbebanner.push(trackMatrix(at(s), 18.2, Math.PI / 2, 0.95, 0));
+    placements.werbebanner.push(trackMatrix(at(s), 18.2, Math.PI / 2, 0.95, -0.06));
   }
 
   // Flutlichtmasten & Fahnen im Start/Ziel- und Tribünenbereich
   for (let s = 16; s <= 436; s += 60) {
-    placements.flutlicht.push(trackMatrix(at(s), -19.5, -Math.PI / 2, 1.0, 0));
-    placements.flutlicht.push(trackMatrix(at(s + 30), 19.5, Math.PI / 2, 1.0, 0));
-    placements.fahne.push(trackMatrix(at(s + 10), 17.5, Math.PI / 2, 1.6, 0.6));
+    placements.flutlicht.push(trackMatrix(at(s), -19.5, -Math.PI / 2, 1.0, -0.06));
+    placements.flutlicht.push(trackMatrix(at(s + 30), 21.0, Math.PI / 2, 1.0, -0.06));
+    placements.fahne.push(trackMatrix(at(s + 10), 17.5, Math.PI / 2, 1.6, -0.06));
   }
 
   // Handling-Kurven: Leitkegel innen, Reifenstapel außen, Streckenposten & Kunststoffbarrieren
@@ -124,17 +124,17 @@ export function buildTrackLayout(track, bounds) {
     const inside = Math.sign(p.curvature) * (track.halfWidth + track.curbWidth + 0.5);
     placements.leitkegel.push(trackMatrix(p, inside, 0, 0.72, 0));
     if (Math.abs(p.curvature) > 0.014 && Math.floor(s) % 2 === 0) {
-      const outside = -Math.sign(p.curvature) * (track.barrier + 1.0);
-      placements.reifenstapel.push(trackMatrix(p, outside, 0, 1.05, 0));
+      const outside = -Math.sign(p.curvature) * (track.barrier - 0.9);
+      placements.reifenstapel.push(trackMatrix(p, outside, 0, 1.05, -0.06));
     }
   }
 
   for (let s = 1220; s < track.length - 80; s += 260) {
     const p = at(s);
     const side = Math.abs(p.curvature) > 0.005 ? -Math.sign(p.curvature) : 1;
-    placements.streckenposten.push(trackMatrix(p, side * (track.barrier + 3.8), side > 0 ? Math.PI / 2 : -Math.PI / 2, 1.0, 0));
-    placements.kunststoffbarriere.push(trackMatrix(p, side * (track.barrier + 1.2), 0, 1.0, 0));
-    placements.kunststoffbarriere.push(trackMatrix(at(s + 2.2), side * (track.barrier + 1.2), 0, 1.0, 0));
+    placements.streckenposten.push(trackMatrix(p, side * (track.barrier + 4.8), side > 0 ? Math.PI / 2 : -Math.PI / 2, 1.0, -0.06));
+    placements.kunststoffbarriere.push(trackMatrix(p, side * (track.barrier + 2.1), 0, 1.0, -0.06));
+    placements.kunststoffbarriere.push(trackMatrix(at(s + 2.2), side * (track.barrier + 2.1), 0, 1.0, -0.06));
   }
 
   // Bäume & Büsche rund um die gesamte Anlage (deterministisch verteilt, außerhalb aller Gebäude/Fahrbahn)
@@ -160,12 +160,12 @@ export function buildTrackLayout(track, bounds) {
     const yaw = random() * Math.PI * 2;
     if (treeCount < 190) {
       const sc = 0.65 + random() * 0.55;
-      m.makeRotationY(yaw).scale(new THREE.Vector3(sc, sc, sc)).setPosition(x, 0, z);
+      m.makeRotationY(yaw).scale(new THREE.Vector3(sc, sc, sc)).setPosition(x, -0.06, z);
       placements[treeCount % 2 === 0 ? 'baum_01' : 'baum_02'].push(m.clone());
       treeCount++;
     } else if (bushCount < 95) {
       const sc = 0.8 + random() * 0.7;
-      m.makeRotationY(yaw).scale(new THREE.Vector3(sc, sc, sc)).setPosition(x, 0, z);
+      m.makeRotationY(yaw).scale(new THREE.Vector3(sc, sc, sc)).setPosition(x, -0.06, z);
       placements.busch_01.push(m.clone());
       bushCount++;
     }

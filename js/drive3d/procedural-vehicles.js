@@ -30,7 +30,7 @@ import {
   makeWheelWellArch,
   makeCarWheel,
   makeSpokedWheel
-} from './vehicle-geo.js?v=20261227h';
+} from './vehicle-geo.js?v=20261227i';
 
 // ============================================================================
 // Hilfs-Texturen (geriffelte Streuscheibe, Analog-Tacho, Hupengitter)
@@ -310,7 +310,7 @@ function buildSimsonS51() {
   frontFork.add(fFend);
   addMesh(frontFork, new THREE.BoxGeometry(0.012, 0.088, 0.102), rubberM, 0.313, -0.070, 0, 0, 0, -0.18);
   root.add(frontFork);
-  const rFend = new THREE.Mesh(makeCurvedFender(0.316, 0.116, 0.032, -0.08, 2.24, 30), fenderM);
+  const rFend = new THREE.Mesh(makeCurvedFender(0.335, 0.116, 0.032, -0.08, 2.24, 30), fenderM);
   rFend.position.set(0.605, 0.285, 0);
   body.add(rFend);
   addMesh(body, new THREE.BoxGeometry(0.012, 0.085, 0.110), rubberM, 0.922, 0.258, 0, 0, 0, 0.18);
@@ -838,10 +838,10 @@ function buildTrabant601() {
     addTube(body, [[0.44, 0.28, s * 0.728], [0.44, 0.56, s * 0.764], [0.44, 0.82, s * 0.735]], 0.0038, darkM, 10, 6);
   }
 
-  // Unterboden, offener Motorraum & Spritzwand
-  addMesh(body, new THREE.BoxGeometry(2.54, 0.055, 1.08), darkM, 0.44, 0.265, 0);
-  addMesh(body, new THREE.BoxGeometry(0.92, 0.035, 1.06), darkM, -1.24, 0.265, 0);
-  addMesh(body, new THREE.BoxGeometry(0.06, 0.56, 1.24), darkM, -0.71, 0.56, 0);
+  // Unterboden, offener Motorraum & Spritzwand (vorn verjüngt für volle Lenkfreiheit)
+  addMesh(body, new THREE.BoxGeometry(2.54, 0.055, 0.90), darkM, 0.44, 0.265, 0);
+  addMesh(body, new THREE.BoxGeometry(0.92, 0.035, 0.90), darkM, -1.24, 0.265, 0);
+  addMesh(body, new THREE.BoxGeometry(0.06, 0.56, 0.96), darkM, -0.66, 0.56, 0);
 
   // --- Authentische sanft nach vorn gewölbte Frontmaske + Lamellen-Grill + Sachsenring-„S“ + echte optische 3D-Scheinwerfer! ---
   const frontValanceGeo = makeSculptedShell(6, 16, (u, v) => {
@@ -1084,8 +1084,8 @@ function buildBierkastenMoped() {
   }, { roughness: 0.34, metalness: 0.1 });
 
   // 4 breite Kart-Regenreifen mit weißer „DUNLOP KART“-Flankenschrift auf goldenen Tiefbett-Kartfelgen
-  root.add(makeCarWheel('wheel_fl', -0.53, 0.165, 0.365, 0.165, 0.145, { rimColor: 0xd4a017, hubcap: false, kartRim: true, sidewallText: 'DUNLOP KART' }));
-  root.add(makeCarWheel('wheel_fr', -0.53, 0.165, -0.365, 0.165, 0.145, { rimColor: 0xd4a017, hubcap: false, kartRim: true, sidewallText: 'DUNLOP KART' }));
+  root.add(makeCarWheel('wheel_fl', -0.53, 0.165, 0.42, 0.165, 0.145, { rimColor: 0xd4a017, hubcap: false, kartRim: true, sidewallText: 'DUNLOP KART' }));
+  root.add(makeCarWheel('wheel_fr', -0.53, 0.165, -0.42, 0.165, 0.145, { rimColor: 0xd4a017, hubcap: false, kartRim: true, sidewallText: 'DUNLOP KART' }));
   root.add(makeCarWheel('wheel_rl', 0.53, 0.165, 0.385, 0.165, 0.17, { rimColor: 0xd4a017, hubcap: false, kartRim: true, sidewallText: 'DUNLOP KART' }));
   root.add(makeCarWheel('wheel_rr', 0.53, 0.165, -0.385, 0.165, 0.17, { rimColor: 0xd4a017, hubcap: false, kartRim: true, sidewallText: 'DUNLOP KART' }));
 
@@ -1288,10 +1288,10 @@ function buildMonstertruck() {
   }, { transparent: true, roughness: 0.16, metalness: 0.28, clearcoat: 1.0 });
 
   // 4 kolossale 66"-Terra-Tires mit trapezförmigen Tractor-Stollen, weißer Flankenschrift & 20-Schrauben-Beadlocks
-  root.add(makeCarWheel('wheel_fl', -1.50, 0.66, 1.12, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
-  root.add(makeCarWheel('wheel_fr', -1.50, 0.66, -1.12, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
-  root.add(makeCarWheel('wheel_rl', 1.50, 0.66, 1.12, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
-  root.add(makeCarWheel('wheel_rr', 1.50, 0.66, -1.12, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
+  root.add(makeCarWheel('wheel_fl', -1.50, 0.66, 1.26, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
+  root.add(makeCarWheel('wheel_fr', -1.50, 0.66, -1.26, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
+  root.add(makeCarWheel('wheel_rl', 1.50, 0.66, 1.26, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
+  root.add(makeCarWheel('wheel_rr', 1.50, 0.66, -1.26, 0.66, 0.76, { rimColor: 0xe2e8f0, hubcap: false, chevron: true, beadlock: true, lugs: 10, sidewallText: 'TERRA FORCE 66x43-25' }));
 
   const body = new THREE.Group();
   body.name = 'body';
@@ -1312,19 +1312,19 @@ function buildMonstertruck() {
   addTube(body, [[0.28, 1.02, 0], [1.42, 0.68, 0]], 0.034, chromeM);
 
   for (const ax of [-1.50, 1.50]) {
-    addMesh(body, new THREE.CylinderGeometry(0.092, 0.092, 1.88, 20).rotateX(Math.PI / 2), axleM, ax, 0.66, 0);
+    addMesh(body, new THREE.CylinderGeometry(0.092, 0.092, 2.16, 20).rotateX(Math.PI / 2), axleM, ax, 0.66, 0);
     addMesh(body, new THREE.SphereGeometry(0.23, 18, 14), axleM, ax, 0.66, 0);
     addMesh(body, new THREE.SphereGeometry(0.145, 14, 10), chromeM, ax + (ax < 0 ? -0.145 : 0.145), 0.66, 0);
     addMesh(body, new THREE.CylinderGeometry(0.034, 0.034, 0.98, 12).rotateX(Math.PI / 2), chromeM, ax + (ax < 0 ? -0.185 : 0.185), 0.68, 0);
     for (const s of [-1, 1]) {
-      addTube(body, [[ax, 0.60, s * 0.58], [ax * 0.28, 0.88, s * 0.42]], 0.027, chromeM);
-      addTube(body, [[ax, 0.74, s * 0.46], [ax * 0.28, 1.12, s * 0.42]], 0.023, chromeM);
+      addTube(body, [[ax, 0.60, s * 0.44], [ax * 0.28, 0.88, s * 0.40]], 0.027, chromeM);
+      addTube(body, [[ax, 0.74, s * 0.42], [ax * 0.28, 1.12, s * 0.40]], 0.023, chromeM);
       // 2 Twin-Nitrogen-Coilover + Piggyback-Ausgleichsbehälter pro Rad (= 8 Federbeine!)
       for (const ox of [-0.09, 0.09]) {
-        addTube(body, [[ax + ox, 0.72, s * 0.62], [ax + ox * 0.75, 1.38, s * 0.56]], 0.022, chromeM);
-        addSpring(body, [ax + ox, 0.80, s * 0.61], [ax + ox * 0.8, 1.30, s * 0.57], 0.056, 0.011, 8, coilBlueM);
+        addTube(body, [[ax + ox, 0.72, s * 0.46], [ax + ox * 0.75, 1.38, s * 0.44]], 0.022, chromeM);
+        addSpring(body, [ax + ox, 0.80, s * 0.46], [ax + ox * 0.8, 1.30, s * 0.44], 0.056, 0.011, 8, coilBlueM);
       }
-      addMesh(body, new THREE.CylinderGeometry(0.032, 0.032, 0.24, 12), chromeM, ax, 1.24, s * 0.66);
+      addMesh(body, new THREE.CylinderGeometry(0.032, 0.032, 0.24, 12), chromeM, ax, 1.24, s * 0.48);
     }
   }
 

@@ -176,7 +176,12 @@
         ? (currentPowerKw / naPowerKw - 1) * AMBIENT_BAR
         : 0;
 
-    const fuelDensity = isDiesel ? FUEL_DENSITY_DIESEL : FUEL_DENSITY_GAS;
+    const fuelType = (opts && opts.fuelType) || p.fuelType || 'gasoline';
+    const isE85 = fuelType === 'e85';
+    const isMeth = fuelType === 'methanol';
+    const stoichRef = (opts && opts.stoichAfr) || (isDiesel ? 14.5 : isMeth ? 6.4 : isE85 ? 9.8 : 14.7);
+    const fuelScale = isDiesel ? 1.0 : Math.max(1.0, 14.7 / Math.max(4.0, stoichRef));
+    const fuelDensity = isDiesel ? FUEL_DENSITY_DIESEL : isMeth ? 0.792 : isE85 ? 0.785 : FUEL_DENSITY_GAS;
     let bsfcGPerKwh;
     if (isDiesel) {
       bsfcGPerKwh = 228 - (cr - 16.5) * 4.5 + Math.max(0, boostBar - 1.5) * 8;
@@ -191,10 +196,10 @@
       bsfcGPerKwh = 272 - (cr - 10) * 6.5 + (boostBar > 0.15 ? 26 + boostBar * 14 : 0) + Math.max(0, camOverlap - 0.35) * 45;
       bsfcGPerKwh = Math.max(220, Math.min(410, bsfcGPerKwh));
     }
-    bsfcGPerKwh = Math.round(bsfcGPerKwh);
+    bsfcGPerKwh = Math.round(bsfcGPerKwh * fuelScale);
 
     // Thermal efficiency eta = 360000 / (BSFC [g/kWh] * LHV [MJ/kg])
-    const lhvMjPerKg = isDiesel ? 42.8 : 43.5;
+    const lhvMjPerKg = isDiesel ? 42.8 : isMeth ? 19.9 : isE85 ? 29.2 : 43.5;
     const thermalEffPct = Math.max(12, Math.min(52, 360000 / (bsfcGPerKwh * lhvMjPerKg)));
 
     // Rough road-load consumption estimate (L/100km) with smooth monotonic interpolation across dispL

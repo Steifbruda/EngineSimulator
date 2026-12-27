@@ -1645,7 +1645,7 @@
           Math.max(0, this.iatTempC - 38) * 0.16 -
           Math.max(0, lambda - 0.96) * 24.0;
         const knockExcess = ecuTiming - maxSafeAdvance;
-        if (this.ignitionOn && this.effectiveThrottle > 0.45 && knockExcess > 0 && !this.limiterCutActive) {
+        if (this.ignitionOn && this.fuelEnabled && !this.engineSeized && this.rpm > 140 && !this.launchCutActive && !this.shiftCutActive && this.effectiveThrottle > 0.45 && knockExcess > 0 && !this.limiterCutActive) {
           this.knockLevel = Math.min(1.0, knockExcess / 8.0);
           if (Math.random() < dt * 14 * this.knockLevel) {
             this.knockCount++;
@@ -2269,9 +2269,9 @@
         : 35;
       this.oilTempC += (targetOilTemp - this.oilTempC) * Math.min(1, dt * 0.14);
 
-      // Realistic oil pressure model (viscosity vs oil temp, RPM, dry sump, engine health)
+      // Realistic oil pressure model (2-strokes use premix lubrication without oil pump)
       let targetOilPress = 0;
-      if (this.rpm > 60) {
+      if (!p.isTwoStroke && this.rpm > 60) {
         const visc = Math.max(0.55, Math.min(1.42, 1.0 + (88 - this.oilTempC) * 0.0085));
         const drySumpBonus = this.parts && this.parts.oilSystem === 'oil_drysump' ? 1.18 : 1.0;
         const healthFactor = this.damageEnabled && this.health
@@ -2279,7 +2279,7 @@
           : 1.0;
         targetOilPress = Math.max(0.4, Math.min(6.8, 1.1 + (this.rpm / 1200) * 0.95)) * visc * drySumpBonus * healthFactor;
       }
-      this.oilPressureBar += (targetOilPress - this.oilPressureBar) * Math.min(1, dt * 4.5);
+      this.oilPressureBar = p.isTwoStroke ? 0 : this.oilPressureBar + (targetOilPress - this.oilPressureBar) * Math.min(1, dt * 4.5);
 
       // Progressive Component Wear & Failure Simulation (only when damageEnabled is ON)
       if (this.damageEnabled && this.ignitionOn && !this.engineSeized && this.rpm > 140) {
@@ -2467,10 +2467,11 @@
 
     _recordDynoSample() {
       const redline = (this.ecu && this.ecu.revLimiterRpm) || this.preset.redlineRpm || 6000;
+      const minRecRpm = Math.min(900, Math.max(350, ((this.ecu && this.ecu.idleRpm) || this.preset.idleRpm || 800) + 100));
       if (
         !this.ignitionOn ||
         !this.fuelEnabled ||
-        this.rpm < 900 ||
+        this.rpm < minRecRpm ||
         this.limiterCutActive ||
         this._softLimiterActive ||
         (!this.dynoSweep.active && this.rpm > redline - 50) ||

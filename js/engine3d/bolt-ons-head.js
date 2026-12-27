@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, surface, bySuffix, find, has, engineFrame, basis, frame,
   lathe, cyl, hex, torus, box, roundBox, Assembly, animatedPart, addTag, optName
-} from './bolt-on-core.js?v=20261227h';
+} from './bolt-on-core.js?v=20261227i';
 
 // Bauart -> Aussehen des Deckels
 const STYLE = {
@@ -108,13 +108,19 @@ function segments(lo, hi, blocks) {
   return segs;
 }
 
-// Nockenbuckel als abgerundeter Wulst entlang lokaler X, Querschnitt rh (quer) × rv (hoch)
+// Nockenbuckel als obere Halbschale entlang lokaler X (ragt nicht nach unten in den Zylinderkopf)
 function hump(len, rh, rv) {
   const r = Math.min(rh, len / 2);
   const g = lathe([[0, 0], [r * 0.62, 0], [r * 0.92, r * 0.28], [r, r * 0.62], [r, len - r * 0.62], [r * 0.92, len - r * 0.28], [r * 0.62, len], [0, len]], 28);
   g.rotateZ(-Math.PI / 2);
   g.translate(-len / 2, 0, 0);
   g.scale(1, rv / r, rh / r);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) < 0) pos.setY(i, 0);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
   return g;
 }
 
@@ -189,10 +195,16 @@ function buildCover(model, h, option, style, asm) {
     }
   }
 
-  // Spulenschächte als Ringe
-  for (const c of coils) put(torus(c.r, 0.0025), 'dunkel', T(c.x, topY - 0.001, c.z));
+  // Spulenschächte als Ringe (auf tatsächlicher Deckelhöhe: hb im Tal, topY auf Buckel)
+  const rhLane = style.humps === 2 ? Math.min(W * 0.2, 0.05 * k) : Math.min(W * 0.26, 0.06 * k);
+  const lanesList = style.humps === 2 ? [-W * 0.25, W * 0.25] : style.humps === 1 ? [0] : [];
+  for (const c of coils) {
+    const onHump = !style.humps || lanesList.some((z) => Math.abs(c.z - z) < rhLane * 0.65);
+    const ringY = onHump ? topY - 0.001 : hb + 0.001;
+    put(torus(c.r, 0.0025), 'dunkel', T(c.x, ringY, c.z));
+  }
 
-  // Öleinfülldeckel bzw. Entlüftung in einer Lücke zwischen den Spulen
+  // Öleinfülldeckel bzw. Entlüftung in einer Lücke zwischen den Spulen (bündig auf Buckel bzw. Platte)
   if (!style.actuators) {
     const xs = coils.map((c) => c.x).sort((p, q) => p - q);
     let fx = L * 0.3;
@@ -204,9 +216,10 @@ function buildCover(model, h, option, style, asm) {
         fx = (cand[i] + cand[i - 1]) / 2;
       }
     }
-    const fz = style.humps === 1 ? W * 0.3 : 0;
-    put(cyl(0.017 * k, 0.017 * k, 0.006), 'dunkel', T(fx, topY, fz));
-    put(cyl(0.014 * k, 0.012 * k, 0.012), style.humps === 2 ? 'dunkel' : 'alu', T(fx, topY + 0.006, fz));
+    const fz = style.humps === 2 ? W * 0.25 : style.humps === 1 ? W * 0.3 : 0;
+    const fy = style.humps === 1 ? hb : topY;
+    put(cyl(0.017 * k, 0.017 * k, 0.006), 'dunkel', T(fx, fy, fz));
+    put(cyl(0.014 * k, 0.012 * k, 0.012), style.humps === 2 ? 'dunkel' : 'alu', T(fx, fy + 0.006, fz));
   }
 
   // Freevalve: ein pneumatischer Aktuator je Ventil, Druckleitungen längs auf beiden Seiten

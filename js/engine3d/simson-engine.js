@@ -567,7 +567,7 @@ export function buildSimsonEngineModel(id) {
     workshopGroup: 'drivetrain',
     pos: [-0.051, -0.051, -0.004],
     explode: [-0.125, 0, 0],
-    k: { t: 'rot', r: -0.31 }
+    k: { t: 'rot', r: -0.5 }
   });
 
   // Kettenritzel RECHTS (+X) auf der Abtriebswelle im Limadeckel!
@@ -661,11 +661,11 @@ export function buildSimsonEngineModel(id) {
       fg.translate(0, 0, fz);
       parts.push(fg);
     }
-    const inStub = new THREE.CylinderGeometry(0.0125, 0.0135, 0.016, 16);
-    inStub.translate(0, -(finD * 0.5 - 0.002), cylBaseZ + cylH * 0.38);
+    const inStub = new THREE.CylinderGeometry(0.0125, 0.0135, 0.032, 16);
+    inStub.translate(0, -(finD * 0.5 - 0.010), cylBaseZ + cylH * 0.38);
     parts.push(inStub);
-    const outStub = new THREE.CylinderGeometry(0.015, 0.016, 0.022, 16);
-    outStub.translate(0, finD * 0.5 + 0.003, cylBaseZ + cylH * 0.44);
+    const outStub = new THREE.CylinderGeometry(0.015, 0.016, 0.036, 16);
+    outStub.translate(0, finD * 0.5 - 0.004, cylBaseZ + cylH * 0.44);
     parts.push(outStub);
     return merge(parts);
   };
@@ -889,6 +889,7 @@ export function buildSimsonEngineModel(id) {
     label: isBB130 ? 'PWK 30 mm Flachschieber-Vergaser' : 'BVF 16N1-11 Vergaser',
     group: 'Kraftstoff',
     workshopGroup: 'fuel',
+    housing: true,
     pos: [0, carbY, carbZ],
     explode: [0, -0.11, 0]
   });

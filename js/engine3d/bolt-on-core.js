@@ -653,6 +653,7 @@ export function exhaustOutlets(model) {
     const t = turbineOutlets(model);
     if (t.length) return t.sort((a, b) => a.p.y - b.p.y);
   }
+  if (!sets.length) sets = bySuffix(model.parts, 'exhaust_tailpipe').map(([, p]) => p);
   if (!sets.length) sets = bySuffix(model.parts, 'exhaust_manifold').map(([, p]) => p);
   const out = [];
   for (const parts of sets) {

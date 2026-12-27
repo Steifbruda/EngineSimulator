@@ -707,7 +707,8 @@
 
         // Starter motor cranking
         let starterAudio = 0;
-        if (st.starterActive && rpm < 520) {
+        const starterMaxRpm = Math.max(520, (st.idleRpm || 800) * 0.85);
+        if (st.starterActive && rpm < starterMaxRpm) {
           const starterHz = 305 + rpm * 0.36;
           this.starterPhase = (this.starterPhase + 2 * Math.PI * starterHz * invSr) % (Math.PI * 2);
           const mod = 0.65 + 0.35 * Math.sin((this.crankDeg * cyls * Math.PI) / 180);

@@ -1192,7 +1192,9 @@
       if (opt.lph > 0) add(`${Math.round(opt.lph)} L/h`, 'chip-info');
       if (opt.pressureBar > 0) add(`${opt.pressureBar.toFixed(1)} bar`, 'chip-info');
       if (opt.ratio > 0) add(`i = ${opt.ratio.toFixed(2)}`, 'chip-info');
-      if (Array.isArray(opt.ratios) && opt.ratios.length > 0) add(`${opt.ratios.length} Gänge`, 'chip-info');
+      if (Array.isArray(opt.ratios) && opt.ratios.length > 0) {
+        add(opt.kind === 'cvt' ? 'Stufenlos' : `${Math.max(1, opt.ratios.length - 1)} Gänge`, 'chip-info');
+      }
       if (opt.shiftTimeMs > 0) add(`${Math.round(opt.shiftTimeMs)} ms`, 'chip-pos');
       if (opt.knockMargin > 0) add(`+${opt.knockMargin.toFixed(1)} Klopfsch.`, 'chip-pos');
       if (opt.openness > 0) add(`${Math.round(opt.openness * 100)}% offen`, 'chip-info');

@@ -2,19 +2,19 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227h';
-import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227h';
-import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227h';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261227h';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227h';
-import { CarModel } from './car-model.js?v=20261227h';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261227h';
-import { Effects } from './effects.js?v=20261227h';
-import { RunTimer } from './run-timer.js?v=20261227h';
-import { Track } from './track.js?v=20261227h';
-import { TrackView } from './track-view.js?v=20261227h';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227h';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227h';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227i';
+import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227i';
+import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227i';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227i';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227i';
+import { CarModel } from './car-model.js?v=20261227i';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261227i';
+import { Effects } from './effects.js?v=20261227i';
+import { RunTimer } from './run-timer.js?v=20261227i';
+import { Track } from './track.js?v=20261227i';
+import { TrackView } from './track-view.js?v=20261227i';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227i';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227i';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -283,6 +283,10 @@ export class Drive3DView {
       disposeTuning(tuning);
       const err = engRes.status === 'rejected' ? engRes.reason : tunRes.reason;
       console.warn(`[Testfahrt] Motor ${id} nicht ladbar:`, err);
+      if (token === this.engineLoadToken && this.engineKey === key) {
+        this._dropEngine();
+        this.engineKey = null;
+      }
       return;
     }
 
@@ -425,7 +429,7 @@ export class Drive3DView {
         intercooler: Boolean(physics.hw && (physics.hw.hasTurbo || physics.hw.hasSuper)) && physics.parts.intercooler !== 'none'
       });
       this.car.animate(step);
-      this._animateEngine(physics);
+      this._animateEngine(physics, step);
       this._emit(physics, d, input, simStep, surface);
     }
     this.effects.update(simStep, this.canvas.height);
@@ -459,15 +463,16 @@ export class Drive3DView {
     });
   }
 
-  _animateEngine(physics) {
+  _animateEngine(physics, step = 1 / 60) {
     if (!this.engine || !this.car || !this.car.engine) return;
+    const dtScale = Math.max(0.05, Math.min(4, step * 60));
     // Unter der geschlossenen Haube nicht zeichnen und nicht bewegen (offene Motoren bleiben sichtbar)
     const visible = this.car.hasOpenEngine || this.hood !== 'closed' || Math.abs(this.car.hoodAngle) > 0.02;
     this.car.engine.visible = visible;
     const cycle = physics.getCycleDegrees();
     this.crankDeg += (((physics.crankAngleDeg - this.lastCrankDeg) % cycle) + cycle) % cycle;
     this.lastCrankDeg = physics.crankAngleDeg;
-    const ts = physics.timeScale || 1;
+    const ts = (physics.timeScale || 1) * dtScale;
     const rpm = physics.rpm || 0;
     const redline = (physics.preset && physics.preset.redlineRpm) || 7000;
     const thr = Math.max(0, Math.min(1, physics.effectiveThrottle || 0));

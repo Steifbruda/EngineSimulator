@@ -394,13 +394,13 @@ export function makeFlatBeltGeo(circles, xCenter, beltW = 0.011, beltT = 0.0038)
   return extrudeYZ(outer, beltW, xCenter, 0, 1, 4);
 }
 
-// Echte 3D-Schraubenfeder entlang Z (Ursprung = oberes Ende z=0, reicht bis z=-height)
-export function makeHelicalSpringGeo(radius, height, turns = 4.5, wireR = 0.0018, segs = 36) {
+// Echte 3D-Schraubenfeder entlang Z (dir=+1: z=0 unten am Kopf bis z=+height oben am Teller; dir=-1: hängend)
+export function makeHelicalSpringGeo(radius, height, turns = 4.5, wireR = 0.0018, segs = 36, dir = 1) {
   const pts = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
     const a = t * turns * TAU;
-    pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, -t * height));
+    pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, dir * t * height));
   }
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), segs, wireR, 6, false);
 }
@@ -937,7 +937,7 @@ export function makeTurboUnitParts(root, M, {
   compBell.rotateY(Math.PI / 2);
   compBell.translate(-0.020 * scale, 0, 0);
   const compGeo = merge([compScroll, compBell]);
-  if (mirrored) compGeo.rotateX(Math.PI);
+  if (mirrored) compGeo.scale(1, 1, -1);
   const compPos = toWorld(-0.052, 0, 0);
   addPart(root, compGeo, M.alu_guss, {
     partId: `compressor_housing${suffix}`,
@@ -956,7 +956,7 @@ export function makeTurboUnitParts(root, M, {
   turbOut.rotateY(Math.PI / 2);
   turbOut.translate(0.020 * scale, 0, 0);
   const turbGeo = merge([turbScroll, turbOut]);
-  if (mirrored) turbGeo.rotateX(Math.PI);
+  if (mirrored) turbGeo.scale(1, 1, -1);
   const turbPos = toWorld(0.035, 0, 0);
   addPart(root, turbGeo, M.abgas, {
     partId: `turbine_housing${suffix}`,
@@ -1287,9 +1287,10 @@ export function addFlywheelClutchStarter(root, M, rearX, crankY, crankZ, fwR, k)
     k: { t: 'rot', r: 1 }
   });
 
-  // Anlasser + Magnetschalter + animiertes Ritzel
-  const stY = crankY - fwR * 0.98;
-  const stZ = crankZ - fwR * 0.34;
+  // Anlasser + Magnetschalter + animiertes Ritzel (exakter Teilkreisabstand ohne Zahnkranz-Clipping)
+  const stDist = fwR * 1.03 + 0.017 * k;
+  const stY = crankY - stDist * 0.94;
+  const stZ = crankZ - stDist * 0.34;
   const stBody = new THREE.CylinderGeometry(0.030 * k, 0.030 * k, 0.115 * k, 18).rotateZ(Math.PI / 2);
   const stSol = new THREE.CylinderGeometry(0.016 * k, 0.016 * k, 0.068 * k, 14).rotateZ(Math.PI / 2);
   stSol.translate(0.014 * k, -0.020 * k, 0.030 * k);
@@ -1363,7 +1364,7 @@ export function addSuperchargerParts(root, M, { coreBox, frontX, crankY, crankZ,
   const scCenter = new THREE.Vector3(
     (coreBox.min.x + coreBox.max.x) * 0.5,
     crankY,
-    coreBox.max.z + (isMultiBank ? 0.09 * k : 0.13 * k)
+    coreBox.max.z + (isMultiBank ? 0.068 * k : 0.072 * k)
   );
   // Figur-8-Kontur mit Kühlrippen
   const rLobe = scW * 0.34;
@@ -1616,7 +1617,7 @@ export function addForcedInduction(root, M, {
           innerSpigot.clone().lerp(mergePt, 0.55).add(new THREE.Vector3(0.02 * k, 0, 0.015 * k)),
           mergePt.clone()
         ]), 14, pR * 0.88, 12, false), M.alu_glatt, {
-          partId: `charge_pipe_cold_y${bTag}`,
+          partId: `charge_pipe_cold${bTag}_y`,
           label: 'Ladeluft-Y-Stück (kalt)',
           group: 'Ladeluft',
           workshopGroup: 'intercooling',

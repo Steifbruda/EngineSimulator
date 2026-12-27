@@ -94,7 +94,23 @@ test('Engine3DView.setAutoRotate setzt controls.autoRotate korrekt', () => {
 test('Track liefert gültige Punkte für die Live-Minimap', () => {
   const track = new Track();
   assert.ok(Array.isArray(track.points) && track.points.length > 50);
-  for (const p of track.points.slice(0, 20)) {
+  for (const p of track.points) {
     assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z));
   }
+});
+
+test('Kein Phantom-Klopfen ohne Kraftstoff oder bei 0 U/min & E85/Methanol Düsen-Skalierung', () => {
+  const p = preset('v8-crossplane');
+  const physics = new EngineSim.EnginePhysics(p);
+  physics.ignitionOn = true;
+  physics.fuelEnabled = false;
+  physics.rpm = 0;
+  physics.throttle = 1;
+  physics.effectiveThrottle = 1;
+  physics.step(0.5);
+  assert.equal(physics.knockCount, 0, 'Kein Klopfen bei 0 U/min ohne Kraftstoff');
+
+  const gas = EngineSim.computeEngineAnalysis(preset('i4-sport'), { powerPs: 400, boostBar: 1.5, fuelType: 'gasoline', stoichAfr: 14.7 });
+  const meth = EngineSim.computeEngineAnalysis(preset('i4-sport'), { powerPs: 400, boostBar: 1.5, fuelType: 'methanol', stoichAfr: 6.4 });
+  assert.ok(meth.perInjCcMin > gas.perInjCcMin * 1.8, `Methanol braucht deutlich größere Düsen (gas=${gas.perInjCcMin}, meth=${meth.perInjCcMin})`);
 });

@@ -400,6 +400,18 @@ export function makeCurvedFender(radius, width, depth, startAng, endAng, segs = 
       indices.push(a, b, d, b, c, d);
       indices.push(tot + a, tot + d, tot + b, tot + b, tot + d, tot + c);
     }
+    // Seitenkanten (j=0 und j=cols-1) schließen
+    const aL = i * cols, bL = (i + 1) * cols;
+    indices.push(aL, tot + aL, tot + bL, aL, tot + bL, bL);
+    const aR = i * cols + (cols - 1), bR = (i + 1) * cols + (cols - 1);
+    indices.push(aR, bR, tot + bR, aR, tot + bR, tot + aR);
+  }
+  // Stirnkanten (i=0 und i=segs) schließen
+  for (let j = 0; j < cols - 1; j++) {
+    const a0 = j, d0 = j + 1;
+    indices.push(a0, d0, tot + d0, a0, tot + d0, tot + a0);
+    const a1 = segs * cols + j, d1 = segs * cols + j + 1;
+    indices.push(a1, tot + d1, d1, a1, tot + a1, tot + d1);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -813,13 +825,14 @@ export function makeWheelWellArch(cx, cy, r, depth, mat, zCenter = 0) {
   }
   for (let i = 0; i < segs; i++) {
     const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-    indices.push(a, c, b, b, c, d, a, b, c, b, d, c);
+    indices.push(a, c, b, b, c, d);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  g.add(new THREE.Mesh(geo, mat));
+  const wellMat = mat && mat.clone ? Object.assign(mat.clone(), { side: THREE.DoubleSide }) : mat;
+  g.add(new THREE.Mesh(geo, wellMat));
   return g;
 }
 
@@ -912,8 +925,8 @@ export function makeCarWheel(name, x, y, z, radius, width, {
       drawArcText(sidewallText, Math.PI / 2, 178);
       ctx.restore();
     }, { transparent: true, roughness: 0.75, metalness: 0.05, side: THREE.DoubleSide });
-    const swRing = new THREE.Mesh(new THREE.RingGeometry(rIn * 1.05, rBase * 0.94, 40), swMat);
-    swRing.position.z = outSign * (hw * 0.985);
+    const swRing = new THREE.Mesh(new THREE.RingGeometry(rIn * 1.05, rBase * 0.90, 40), swMat);
+    swRing.position.z = outSign * (hw * 1.006);
     if (outSign < 0) swRing.rotation.y = Math.PI;
     g.add(swRing);
   }

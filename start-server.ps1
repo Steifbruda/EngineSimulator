@@ -26,19 +26,22 @@ $MimeTypes = @{
   ".webp" = "image/webp"
   ".ico"  = "image/x-icon"
   ".glb"  = "model/gltf-binary"
+  ".md"   = "text/markdown; charset=utf-8"
 }
 
 try {
   while ($Listener.IsListening) {
     $ar = $Listener.BeginGetContext($null, $null)
-    while (-not $ar.AsyncWaitHandle.WaitOne(200)) {
-      if (-not $Listener.IsListening) { break }
-    }
-    if (-not $Listener.IsListening) { break }
     try {
+      while (-not $ar.AsyncWaitHandle.WaitOne(200)) {
+        if (-not $Listener.IsListening) { break }
+      }
+      if (-not $Listener.IsListening) { break }
       $Context = $Listener.EndGetContext($ar)
     } catch [System.Net.HttpListenerException], [System.ObjectDisposedException] {
       break
+    } finally {
+      if ($ar -and $ar.AsyncWaitHandle) { $ar.AsyncWaitHandle.Close() }
     }
 
     try {

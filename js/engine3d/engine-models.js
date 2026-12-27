@@ -4,10 +4,10 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261227g';
-import { buildBoltOn } from './bolt-ons.js?v=20261227g';
-import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227g';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261227g';
+import { disposeObjectTree } from './materials.js?v=20261227h';
+import { buildBoltOn } from './bolt-ons.js?v=20261227h';
+import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227h';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261227h';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {

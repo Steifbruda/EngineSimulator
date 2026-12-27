@@ -455,3 +455,70 @@ test('Workshop water_air Ladeluftkühler sitzt eng vor dem Block (kein schwebend
   i4Model.dispose();
   assert.equal(i4Res.open.size, 0, '0 Leaks i4-sport water_air');
 });
+
+test('360°-Kapselung: keine freiliegenden Pleuel, Kolben oder schwebenden Zylinder in allen Bauarten (inkl. 2-Takt Langpleuel, Boxer & Stern)', () => {
+  const cases = [
+    { name: 'I4 4T std',          p: { id: 'seal-i4',   type: 'inline', cylinders: 4,  boreMm: 86,  strokeMm: 86,   rodLengthMm: 144, aspiration: 'turbo' } },
+    { name: 'I4 4T longstroke',   p: { id: 'seal-i4l',  type: 'inline', cylinders: 4,  boreMm: 76,  strokeMm: 108,  rodLengthMm: 160, aspiration: 'turbo' } },
+    { name: 'I6 4T bigdiesel',    p: { id: 'seal-i6d',  type: 'inline', cylinders: 6,  boreMm: 102, strokeMm: 120,  rodLengthMm: 192, fuelType: 'diesel', aspiration: 'turbo' } },
+    { name: 'V8 4T',              p: { id: 'seal-v8',   type: 'v',      cylinders: 8,  bankAngleDeg: 90, boreMm: 86, strokeMm: 86, rodLengthMm: 144, aspiration: 'turbo' } },
+    { name: 'W12 4T',             p: { id: 'seal-w12',  type: 'v',      isWEngine: true, cylinders: 12, bankAngleDeg: 72, boreMm: 84, strokeMm: 90, rodLengthMm: 150, aspiration: 'turbo' } },
+    { name: 'Boxer-6 4T',         p: { id: 'seal-b6',   type: 'boxer',  cylinders: 6,  bankAngleDeg: 180, boreMm: 99, strokeMm: 77.5, rodLengthMm: 130, aspiration: 'turbo' } },
+    { name: 'I6 2T std',          p: { id: 'seal-2t6',  type: 'inline', cylinders: 6,  isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, aspiration: 'turbo' } },
+    { name: 'I6 2T longrod',      p: { id: 'seal-2t6l', type: 'inline', cylinders: 6,  isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 140, aspiration: 'turbo' } },
+    { name: 'V4 2T',              p: { id: 'seal-2tv4', type: 'v',      cylinders: 4,  bankAngleDeg: 60, isTwoStroke: true, boreMm: 56, strokeMm: 50.6, rodLengthMm: 102, aspiration: 'turbo' } },
+    { name: 'Boxer-4 2T',         p: { id: 'seal-2tb4', type: 'boxer',  cylinders: 4,  bankAngleDeg: 180, isTwoStroke: true, boreMm: 76, strokeMm: 70, rodLengthMm: 126, aspiration: 'turbo' } },
+    { name: 'Radial-7',           p: { id: 'seal-r7',   type: 'radial', cylinders: 7,  boreMm: 125, strokeMm: 138, rodLengthMm: 245, aspiration: 'na' } }
+  ];
+  const shellRe = /^(engine_block|crankcase|crankcase_left|crankcase_right|oil_pan|cylinder_\d+|cylinder_head(_\d+)?)$/;
+
+  for (const { name, p } of cases) {
+    const m = new EngineModel(buildCustomEngineModel(p));
+    const shellBoxes = [];
+    for (const pt of m.parts) {
+      if (!shellRe.test(pt.obj.userData.partId)) continue;
+      pt.obj.geometry.computeBoundingBox();
+      shellBoxes.push(pt.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(pt.pos, pt.quat, pt.scale)));
+    }
+    if (p.isTwoStroke) {
+      const caseBox = new THREE.Box3();
+      for (const pt of m.parts) {
+        if (!/^crankcase_(left|right)$/.test(pt.obj.userData.partId)) continue;
+        pt.obj.geometry.computeBoundingBox();
+        caseBox.union(pt.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(pt.pos, pt.quat, pt.scale)));
+      }
+      const c1 = m.parts.find((pt) => pt.obj.userData.partId === 'cylinder_1');
+      c1.obj.geometry.computeBoundingBox();
+      const cylBox = c1.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(c1.pos, c1.quat, c1.scale));
+      assert.ok(cylBox.intersectsBox(caseBox), `${name}: cylinder_1 schwebt über dem Kurbelgehäuse`);
+    }
+
+    let worstExposed = 0;
+    let worstInfo = '';
+    const v = new THREE.Vector3();
+    const clamped = new THREE.Vector3();
+    for (let deg = 0; deg < 360; deg += 30) {
+      m.pose(deg);
+      for (const pt of m.parts) {
+        if (!/^(conrod_1|conrod_cap_1|piston_1)$/.test(pt.obj.userData.partId)) continue;
+        const pos = pt.obj.geometry.attributes.position;
+        const mat = new THREE.Matrix4().compose(pt.obj.position, pt.obj.quaternion, pt.obj.scale);
+        for (let i = 0; i < pos.count; i += 4) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(mat);
+          let minDist = Infinity;
+          for (const sb of shellBoxes) {
+            clamped.copy(v).clamp(sb.min, sb.max);
+            const d = v.distanceTo(clamped);
+            if (d < minDist) minDist = d;
+          }
+          if (minDist > worstExposed) {
+            worstExposed = minDist;
+            worstInfo = `${pt.obj.userData.partId}@${deg}°`;
+          }
+        }
+      }
+    }
+    assert.ok(worstExposed < 0.002, `${name}: ${worstInfo} ragt ${(worstExposed * 1000).toFixed(1)}mm aus dem Gehäuse heraus`);
+    m.dispose();
+  }
+});

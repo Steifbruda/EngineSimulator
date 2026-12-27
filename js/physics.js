@@ -1866,7 +1866,7 @@
         tireMu = 1.12;
         downforceK = 0.05;
         drivetrain = 'rwd';
-      } else if (bmepDispL <= 1.25 && p.redlineRpm >= 10000) {
+      } else if (bmepDispL <= 1.25 && (p.redlineRpm >= 10000 || (p.isTwoStroke && p.redlineRpm >= 9000))) {
         // 1.0L Superbike / L-Twin + Rider
         wheelRadius = 0.31;
         vehicleMass = 275;
@@ -2033,6 +2033,13 @@
         tireMu = Math.max(1.02, Math.min(1.40, 1.02 + Math.max(0, p.peakTorqueNm - 280) / 1400));
         downforceK = Math.min(0.85, 0.16 + Math.max(0, p.peakTorqueNm - 300) / 2000);
         drivetrain = p.peakTorqueNm >= 700 ? 'awd' : 'rwd';
+        if (p.isCustom && p.isTwoStroke) {
+          const tqFrac = Math.max(0, Math.min(1, (p.peakTorqueNm - 40) / 380));
+          vehicleMass = Math.round(320 + tqFrac * 1060);
+          aeroCdA = 0.28 + tqFrac * 0.16;
+          rollingResN = Math.round(58 + tqFrac * 90);
+          wheelRadius = 0.30 + tqFrac * 0.02;
+        }
       }
       if (this.driveMode && this.vehicleMassOverrideKg > 0) {
         vehicleMass = this.vehicleMassOverrideKg;
@@ -2147,13 +2154,30 @@
             const stallMargin = (this.rpm - p.idleRpm * 0.75) / Math.max(200, p.idleRpm * 0.5);
             effClutch = Math.min(effClutch, Math.max(0.02, Math.min(1.0, stallMargin)));
           }
+          const baseClutchMargin = bmepDispL <= 0.35 ? 25 : Math.min(140, Math.max(20, p.peakTorqueNm * 0.45));
           const maxTorqueCap =
-            (bmepDispL <= 0.35 ? 25 + p.peakTorqueNm * 1.65 : 140 + p.peakTorqueNm * 1.25) *
+            (baseClutchMargin + p.peakTorqueNm * (bmepDispL <= 0.35 ? 1.65 : 1.25)) *
             hw.clutchBiteSpeed *
             effClutch *
             clutchHealthMult;
           const kClutch = 0.36 * effClutch * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-maxTorqueCap, Math.min(maxTorqueCap, deltaOmega * kClutch));
+
+          // 2-stroke launch clutch slip so high-RPM 2-strokes climb into their powerband instead of stalling below idle
+          if (p.isTwoStroke && deltaOmega > 0 && this.effectiveThrottle > 0.2 && steadyShaftTorque > 0) {
+            const launchSlipRpm = Math.min(
+              redline * 0.45,
+              Math.max(p.idleRpm * 1.55, (p.torquePeakRpm || redline * 0.7) * 0.44)
+            );
+            if (this.rpm < launchSlipRpm) {
+              const slipProgress = Math.max(
+                0,
+                Math.min(1, (this.rpm - p.idleRpm * 0.85) / Math.max(300, launchSlipRpm - p.idleRpm * 0.85))
+              );
+              const slipCap = steadyShaftTorque * (0.76 + 0.22 * slipProgress);
+              if (clutchTorque > slipCap) clutchTorque = slipCap;
+            }
+          }
 
           // Avoid fake wheelspin spikes from post-shift flywheel rev-drop synchronization (never choke standing launch)
           let wheelTorque = clutchTorque;

@@ -77,11 +77,13 @@
         get: () => this.draft.cylinders,
         unitFn: () => (this.draft.type === 'rotary' ? 'Rot.' : 'Zyl.'),
         apply: (v) => {
+          const prevCyls = this.draft.cylinders;
           let c = Math.round(v);
           if (this.draft.type === 'rotary') c = Math.max(1, Math.min(6, c));
           if ((this.draft.type === 'v' || this.draft.type === 'boxer') && c < 2) c = 2;
           if (this.draft.type === 'radial' && c < 3) c = 3;
           this.draft.cylinders = c;
+          this._scaleWithCylinders(prevCyls, this.draft.cylinders);
           this.draft.customRotaryLiters = null;
           this._enforceDraftConstraints();
           this._regenerateFiringOrder(this.selCrankPattern.value === 'custom' ? 'even' : this.selCrankPattern.value);
@@ -405,6 +407,7 @@
       });
 
       this.selType.addEventListener('change', () => {
+        const prevCyls = this.draft.cylinders;
         const val = this.selType.value;
         this.draft._uiArch = val;
         this.draft.isWEngine = val === 'w';
@@ -427,6 +430,7 @@
           this.draft.isTwoStroke = false;
           if (this.draft.fuelType === 'diesel') this.draft.fuelType = 'gasoline';
         }
+        this._scaleWithCylinders(prevCyls, this.draft.cylinders);
         if (val === 'boxer') {
           this.draft.bankAngleDeg = 180;
         } else if (val === 'v' || val === 'w') {
@@ -455,9 +459,15 @@
       });
 
       this.selCycle.addEventListener('change', () => {
+        const prev2T = Boolean(this.draft.isTwoStroke);
         this.draft.isTwoStroke = this.selCycle.value === '2' && this.draft.type !== 'rotary';
         if (this.draft.isTwoStroke && this.draft.fuelType === 'diesel') {
           this.draft.fuelType = 'gasoline';
+        }
+        if (this.draft.isTwoStroke !== prev2T && Number.isFinite(this.draft.peakTorqueNm) && this.draft.peakTorqueNm > 0) {
+          const raw = this.draft.peakTorqueNm * (this.draft.isTwoStroke ? 1.48 : (1 / 1.48));
+          const rounded = raw < 20 ? Number(raw.toFixed(1)) : Math.round(raw);
+          this.draft.peakTorqueNm = Math.max(1, Math.min(25000, rounded));
         }
         this._enforceDraftConstraints();
         this._regenerateFiringOrder('even');
@@ -465,11 +475,13 @@
       });
 
       this.rngCylinders.addEventListener('input', () => {
+        const prevCyls = this.draft.cylinders;
         let c = Number(this.rngCylinders.value);
         if (this.draft.type === 'rotary') c = Math.max(1, Math.min(6, c));
         if ((this.draft.type === 'v' || this.draft.type === 'boxer') && c < 2) c = 2;
         if (this.draft.type === 'radial' && c < 3) c = 3;
         this.draft.cylinders = c;
+        this._scaleWithCylinders(prevCyls, this.draft.cylinders);
         this.draft.customRotaryLiters = null;
         this._enforceDraftConstraints();
         this._regenerateFiringOrder(this.selCrankPattern.value === 'custom' ? 'even' : this.selCrankPattern.value);
@@ -739,6 +751,21 @@
         }
       }
       d.bankIndices = banks;
+    }
+
+    _scaleWithCylinders(oldCyls, newCyls) {
+      const d = this.draft;
+      if (!d || !oldCyls || !newCyls || oldCyls === newCyls) return;
+      const ratio = newCyls / oldCyls;
+      if (Number.isFinite(d.peakTorqueNm) && d.peakTorqueNm > 0) {
+        const raw = d.peakTorqueNm * ratio;
+        const rounded = raw < 20 ? Number(raw.toFixed(1)) : Math.round(raw);
+        d.peakTorqueNm = Math.max(1, Math.min(25000, rounded));
+      }
+      if (Number.isFinite(d.flywheelInertia) && d.flywheelInertia > 0) {
+        const rawIn = d.flywheelInertia * Math.pow(ratio, 0.55);
+        d.flywheelInertia = Number(Math.max(0.005, Math.min(15.0, rawIn)).toFixed(3));
+      }
     }
 
     _autoEstimateTorque() {

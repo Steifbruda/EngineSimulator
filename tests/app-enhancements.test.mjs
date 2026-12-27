@@ -114,3 +114,130 @@ test('Kein Phantom-Klopfen ohne Kraftstoff oder bei 0 U/min & E85/Methanol Düse
   const meth = EngineSim.computeEngineAnalysis(preset('i4-sport'), { powerPs: 400, boostBar: 1.5, fuelType: 'methanol', stoichAfr: 6.4 });
   assert.ok(meth.perInjCcMin > gas.perInjCcMin * 1.8, `Methanol braucht deutlich größere Düsen (gas=${gas.perInjCcMin}, meth=${meth.perInjCcMin})`);
 });
+
+test('2-Takt Motoren mit >4 Zylindern drehen in Gang 1–3 sauber hoch (Cockpit & Drive3D)', () => {
+  const cases = [
+    ['2t-250-single', [5, 6, 8, 10, 12]],
+    ['2t-750-triple', [5, 6, 8, 10, 12]],
+    ['2t-500-v4-gp', [5, 6, 8, 10, 12]]
+  ];
+
+  for (const [baseId, cylList] of cases) {
+    const base = preset(baseId);
+    for (const cyls of cylList) {
+      for (const scaled of [true, false]) {
+        const p = JSON.parse(JSON.stringify(base));
+        p.id = `custom-${baseId}-${cyls}-${scaled ? 'scaled' : 'legacy'}`;
+        p.isCustom = true;
+        p.isTwoStroke = true;
+        p.cylinders = cyls;
+        if (scaled) {
+          p.peakTorqueNm = Math.round(base.peakTorqueNm * (cyls / base.cylinders));
+          p.flywheelInertia = Number((base.flywheelInertia * Math.pow(cyls / base.cylinders, 0.55)).toFixed(3));
+        }
+
+        // Cockpit-Modus
+        const phys = new EngineSim.EnginePhysics(p);
+        phys.setIgnition(true);
+        phys.rpm = p.idleRpm;
+        phys.omega = (p.idleRpm * Math.PI) / 30;
+        phys.throttleInput = 1.0;
+        for (const gear of [1, 2, 3]) {
+          phys.vehicleSpeedMs = 0;
+          phys.vehicleSpeedKmh = 0;
+          phys.rpm = p.idleRpm;
+          phys.omega = (p.idleRpm * Math.PI) / 30;
+          phys.gear = gear;
+          phys.clutchEngagement = 1.0;
+          for (let i = 0; i < 300; i++) phys.step(1 / 60);
+          const minRpm = p.idleRpm * 1.8;
+          assert.ok(
+            phys.rpm > minRpm,
+            `${p.id} Gang ${gear} Cockpit dreht nicht hoch: ${Math.round(phys.rpm)} <= ${Math.round(minRpm)}`
+          );
+          if (gear === 1 && scaled) {
+            assert.ok(
+              phys.vehicleSpeedKmh > 45,
+              `${p.id} Gang 1 Cockpit zu langsam: ${phys.vehicleSpeedKmh.toFixed(1)} km/h`
+            );
+          }
+        }
+
+        // Drive3D-Modus (schweres PKW-Chassis)
+        if (scaled) {
+          const d3 = new EngineSim.EnginePhysics(p);
+          d3.driveMode = true;
+          d3.vehicleMassOverrideKg = 1480;
+          d3.setIgnition(true);
+          d3.rpm = p.idleRpm;
+          d3.omega = (p.idleRpm * Math.PI) / 30;
+          d3.throttleInput = 1.0;
+          for (const gear of [1, 2, 3]) {
+            d3.vehicleSpeedMs = 0;
+            d3.vehicleSpeedKmh = 0;
+            d3.rpm = p.idleRpm;
+            d3.omega = (p.idleRpm * Math.PI) / 30;
+            d3.gear = gear;
+            d3.clutchEngagement = 1.0;
+            for (let i = 0; i < 300; i++) d3.step(1 / 60);
+            const minRpm = p.idleRpm * 1.8;
+            assert.ok(
+              d3.rpm > minRpm,
+              `${p.id} Gang ${gear} Drive3D (1480 kg) dreht nicht hoch: ${Math.round(d3.rpm)} <= ${Math.round(minRpm)}`
+            );
+          }
+        }
+      }
+    }
+  }
+});
+
+test('2-Takt Getriebe- und Turbo-Vergaser-Defaults sowie twostroke_triple Angebote', () => {
+  // Serien-2T behalten ihre Seriengetriebe
+  assert.equal(EngineSim.getDefaultPartsForPreset(preset('2t-750-triple')).transmission, 'moto_6');
+  assert.equal(EngineSim.getDefaultPartsForPreset(preset('2t-250-single')).transmission, 'moto_5');
+  assert.equal(EngineSim.getDefaultPartsForPreset(preset('2t-500-v4-gp')).transmission, 'moto_6');
+
+  // Großvolumige Custom-2T (>1.25 L) erhalten manual_6
+  const big2T = { ...preset('2t-250-single'), id: 'custom-big-2t', isCustom: true, cylinders: 6 };
+  const bigParts = EngineSim.getDefaultPartsForPreset(big2T);
+  assert.equal(bigParts.transmission, 'manual_6');
+
+  // Turbo-2T startet mit druckfestem Blow-Through-Vergaser
+  const turbo2T = { ...big2T, aspiration: 'turbo', maxBoostBar: 1.2 };
+  const turboParts = EngineSim.getDefaultPartsForPreset(turbo2T);
+  assert.equal(turboParts.twoStrokeCarb, '2t_carb_blowthrough');
+
+  // twostroke_triple darf PKW-Getriebe (manual_6, dct_7) wählen
+  const transSlot = EngineSim.PART_CATEGORIES.flatMap((c) => c.slots).find((s) => s.slotId === 'transmission');
+  const offeredIds = transSlot.options
+    .filter((o) => EngineSim.isOptionCompatible('transmission', o, big2T, bigParts))
+    .map((o) => o.id);
+  assert.ok(offeredIds.includes('manual_6'), 'manual_6 muss für twostroke_triple angeboten werden');
+  assert.ok(offeredIds.includes('dct_7'), 'dct_7 muss für twostroke_triple angeboten werden');
+  assert.ok(offeredIds.includes('moto_6'), 'moto_6 muss für twostroke_triple erhalten bleiben');
+});
+
+test('CustomEngineBuilder._scaleWithCylinders skaliert Drehmoment und Schwungradmasse', () => {
+  const src = readFileSync(new URL('../js/builder.js', import.meta.url), 'utf8');
+  const win = { console, Math, localStorage: { getItem: () => null, setItem: () => {} }, document: { getElementById: () => null } };
+  win.window = win;
+  const ctx = vm.createContext(win);
+  vm.runInContext(src, ctx, { filename: 'js/builder.js' });
+
+  const b = Object.create(win.EngineSim.CustomEngineBuilder.prototype);
+  b.draft = { peakTorqueNm: 40, flywheelInertia: 0.045 };
+  b._scaleWithCylinders(1, 6);
+  assert.equal(b.draft.peakTorqueNm, 240);
+  assert.ok(
+    Math.abs(b.draft.flywheelInertia - Number((0.045 * Math.pow(6, 0.55)).toFixed(3))) < 1e-6,
+    `Unerwartete Trägheit: ${b.draft.flywheelInertia}`
+  );
+
+  // Zurück auf 1 Zylinder skaliert symmetrisch herunter
+  b._scaleWithCylinders(6, 1);
+  assert.equal(b.draft.peakTorqueNm, 40);
+  // Keine Änderung bei gleicher Zylinderzahl
+  b._scaleWithCylinders(1, 1);
+  assert.equal(b.draft.peakTorqueNm, 40);
+});

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261225a" />
+  <link rel="stylesheet" href="styles.css?v=20261227a" />
 </head>
 <body>
   <div class="app-shell">
@@ -13,7 +13,25 @@
       <div class="brand">
         <div class="brand-badge">RES</div>
         <div>
-          <h1>REAL ENGINE SIMULATOR</h1>
+          <div class="brand-title-row">
+            <h1>REAL ENGINE SIMULATOR</h1>
+            <button
+              type="button"
+              id="btnVersionBadge"
+              class="version-badge"
+              aria-haspopup="dialog"
+              aria-controls="patchnotesDialog"
+              title="Version v0.2.1-beta – Patchnotes anzeigen"
+            >v0.2.1-beta</button>
+            <button
+              type="button"
+              id="btnPatchnotes"
+              class="btn btn-ghost btn-sm patchnotes-trigger"
+              aria-haspopup="dialog"
+              aria-controls="patchnotesDialog"
+              title="Patchnotes / Changelog öffnen"
+            >📋 Patchnotes</button>
+          </div>
           <p class="subtitle">Echtzeit-Verbrennungsphysik, Teile-Werkstatt &amp; Freiprogrammierbares Steuergerät</p>
         </div>
       </div>
@@ -1090,6 +1108,23 @@
     </footer>
   </div>
 
+  <dialog id="patchnotesDialog" class="patchnotes-dialog" aria-labelledby="patchnotesTitle">
+    <div class="patchnotes-header">
+      <div class="patchnotes-header-title">
+        <h2 id="patchnotesTitle">Patchnotes &amp; Changelog</h2>
+        <span class="version-badge version-badge-static">v0.2.1-beta</span>
+      </div>
+      <button type="button" id="btnClosePatchnotes" class="btn btn-ghost btn-sm" aria-label="Patchnotes schließen" title="Schließen [Esc]">✕</button>
+    </div>
+    <div id="patchnotesBody" class="patchnotes-body" aria-live="polite">
+      <p class="patchnotes-status">Lade Patchnotes …</p>
+    </div>
+    <div class="patchnotes-footer">
+      <a href="CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">CHANGELOG.md öffnen</a>
+      <button type="button" id="btnClosePatchnotesFooter" class="btn btn-secondary btn-sm">Schließen</button>
+    </div>
+  </dialog>
+
   <script defer src="js/presets.js?v=20261225a"></script>
   <script defer src="js/engine-calc.js?v=20261225a"></script>
   <script defer src="js/parts.js?v=20261225a"></script>
@@ -1100,6 +1135,6 @@
   <script defer src="js/renderer.js?v=20261225a"></script>
   <script defer src="js/workshop-ecu.js?v=20261225a"></script>
   <script defer src="js/builder.js?v=20261225a"></script>
-  <script defer src="js/app.js?v=20261225a"></script>
+  <script defer src="js/app.js?v=20261227a"></script>
 </body>
 </html>

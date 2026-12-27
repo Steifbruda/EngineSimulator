@@ -2,19 +2,19 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227b';
-import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227b';
-import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227b';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261227b';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227b';
-import { CarModel } from './car-model.js?v=20261227b';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261227b';
-import { Effects } from './effects.js?v=20261227b';
-import { RunTimer } from './run-timer.js?v=20261227b';
-import { Track } from './track.js?v=20261227b';
-import { TrackView } from './track-view.js?v=20261227b';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227b';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227b';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227h';
+import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227h';
+import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227h';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227h';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227h';
+import { CarModel } from './car-model.js?v=20261227h';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261227h';
+import { Effects } from './effects.js?v=20261227h';
+import { RunTimer } from './run-timer.js?v=20261227h';
+import { Track } from './track.js?v=20261227h';
+import { TrackView } from './track-view.js?v=20261227h';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227h';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227h';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -219,7 +219,11 @@ export class Drive3DView {
       return;
     }
     const p = physics.preset;
-    const key = JSON.stringify([p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, p.rodLengthMm, p.bankAngleDeg, physics.parts]);
+    const key = JSON.stringify([
+      p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, p.rodLengthMm, p.bankAngleDeg,
+      Boolean(p.isTwoStroke), Boolean(p.isWEngine), p.fuelType || '', p.aspiration || '',
+      physics.parts
+    ]);
     if (key === this.engineKey) return;
     this.engineKey = key;
     const token = ++this.engineLoadToken;
@@ -433,15 +437,23 @@ export class Drive3DView {
 
     const { result, best } = this.timer;
     const latSlipHud = Math.max(0, Math.min(1, (Math.abs(d.slipAngle) - 0.11) / 0.35));
+    const audioSlip = Math.max(d.slip, latSlipHud, surface === 'grass' && speed > 4 ? 0.35 : 0) * Math.min(1, speed / 3.5);
+    physics.tireSlipAudio = audioSlip;
+    physics.driveSurface = surface;
     this.onTelemetry({
       speedKmh: d.reversing ? REVERSE_MS * 3.6 : physics.vehicleSpeedKmh,
       distanceM: this.timer.distance,
       gear: d.reversing ? 'R' : physics.gear === 0 ? 'N' : String(physics.gear),
       rpm: physics.rpm,
+      redlineRpm: (physics.ecu && physics.ecu.revLimiterRpm) || (physics.preset && physics.preset.redlineRpm) || 7000,
       boostBar: physics.boostBar,
       slip: Math.max(d.slip, latSlipHud, surface === 'grass' && speed > 4 ? 0.28 : 0),
       tcActive: Boolean(physics.tcActive),
       surface,
+      x: d.x,
+      z: d.z,
+      heading: d.heading,
+      trackPoints: this.track ? this.track.points : null,
       result,
       best
     });
@@ -607,6 +619,8 @@ export class Drive3DView {
       physics.tcLateralScale = 1.0;
       physics.driveGripScale = 1.0;
       physics.extraDragN = 0;
+      physics.tireSlipAudio = 0;
+      physics.driveSurface = 'asphalt';
       physics.vehicleMassOverrideKg = 0;
       physics.brakePedal = 0;
       physics.clutchPedal = 0;

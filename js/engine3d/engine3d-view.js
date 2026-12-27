@@ -1,9 +1,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227b';
-import { buildCustomEngineModel } from './custom-engine.js?v=20261227b';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227b';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261227b';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227h';
+import { buildCustomEngineModel } from './custom-engine.js?v=20261227h';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227h';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261227h';
 import {
   createPiston,
   createConrod,
@@ -12,7 +12,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261227b';
+} from './parts-core.js?v=20261227h';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
@@ -188,6 +188,14 @@ export class Engine3DView {
 
   setExplode(val) {
     this.explode = Math.max(0, Math.min(1, Number(val) || 0));
+  }
+
+  setAutoRotate(enabled) {
+    this.autoRotate = Boolean(enabled);
+    if (this.controls) {
+      this.controls.autoRotate = this.autoRotate;
+      this.controls.autoRotateSpeed = 1.6;
+    }
   }
 
   setTransparent(flag) {
@@ -424,6 +432,47 @@ export class Engine3DView {
 
     if (modelMatches(p.id, physics) && window.location.protocol !== 'file:') {
       this._loadModel(p.id, this.engineSignature);
+    } else if (
+      window.location.protocol !== 'file:' &&
+      model.root &&
+      model.root.userData &&
+      Array.isArray(model.root.userData.customUnitMounts) &&
+      model.root.userData.customUnitMounts.length > 0
+    ) {
+      this._upgradeCustomUnits(model, physics, this.engineSignature);
+    }
+  }
+
+  // Lädt echte Blender-Einheiten (units/turbo*.glb) asynchron in Custom-Motoren nach
+  async _upgradeCustomUnits(model, physics, signature) {
+    const mounts = (model.root && model.root.userData && model.root.userData.customUnitMounts) || [];
+    const names = [...new Set(mounts.map((m) => m.unit).filter(Boolean))];
+    if (!names.length) return;
+    const glbLoader = this._loadGlb || loadGlb;
+    const loadedScenes = [];
+    const loadedUnits = {};
+    try {
+      await Promise.all(
+        names.map(async (name) => {
+          const gltf = await glbLoader(`./assets/models/parts/units/${encodeURIComponent(name)}.glb`);
+          loadedScenes.push(gltf.scene);
+          loadedUnits[name] = gltf.scene;
+        })
+      );
+      if (this.disposed || this.model !== model || this.engineSignature !== signature) return;
+      if (model.stock) model._removeTuning();
+      if (model.replaceBaseMounts(loadedUnits)) {
+        this.tuningKey = '';
+        if (physics.parts && window.EngineSim) {
+          this._updateTuning(physics);
+        }
+        model.pose(this.crankDeg);
+        this._frameModel();
+      }
+    } catch (err) {
+      console.warn('[3D] GLB-Turbolader-Einheit für Custom-Motor nicht ladbar, prozeduraler Fallback bleibt aktiv:', err);
+    } finally {
+      for (const sc of loadedScenes) disposeObjectTree(sc);
     }
   }
 

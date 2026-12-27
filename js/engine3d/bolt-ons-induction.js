@@ -5,7 +5,7 @@ import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
   lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, animatedPart, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261227b';
+} from './bolt-on-core.js?v=20261227h';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
@@ -249,13 +249,20 @@ function retroTurbo(model, option, ctx) {
 
 const IC_SIZE = { fmic_oem: [0.85, 1.0, 0.9], fmic_street: [1, 1, 1], fmic_race: [1.35, 1.0, 1.18] };
 
+// Vorderkante des eigentlichen Motorrumpfs ohne Ladeluftkühler und Ladeluftrohre
+function bodyFrontX(model, fr) {
+  const parts = model.parts.filter((p) => !/^(intercooler_|charge_pipe_)/.test(p.obj.userData.partId || ''));
+  return parts.length ? boxOf(parts).min.x : fr.front;
+}
+
 function frontCooler(model, option, asm, hotP, coldP) {
   const fr = engineFrame(model);
   const k = fr.k;
+  const frontX = bodyFrontX(model, fr);
   const t = (option === 'fmic_race' ? 0.075 : option === 'fmic_oem' ? 0.05 : 0.06) * Math.min(1.2, k);
   const w = THREE.MathUtils.clamp(sizeOf(fr.all).y * 0.85, 0.3, 0.72);
   const h = (option === 'fmic_race' ? 0.22 : 0.17) * Math.min(1.2, k);
-  const c = V(fr.front - 0.07 - t / 2, fr.crankY, fr.bottom + h / 2 + 0.02);
+  const c = V(frontX - 0.07 - t / 2, fr.crankY, fr.bottom + h / 2 + 0.02);
   radiatorCore(asm, c, X.clone().negate(), V(0, 1, 0), w, h, t);
   const tanks = [];
   for (const s of [-1, 1]) {
@@ -269,20 +276,38 @@ function frontCooler(model, option, asm, hotP, coldP) {
   return { hotPort: tanks[hotSide], coldPort: tanks[1 - hotSide], c, w, h, t };
 }
 
-// Kleiner Wärmetauscher vorne unten mit Pumpe (Wasser/Luft-Kreislauf)
+// Kompakter Wärmetauscher dicht vor dem Motorblock mit Pumpe und außen geführten Schläuchen (niemals durch den Riementrieb!)
 function heatExchanger(model, asm, from) {
   const fr = engineFrame(model);
-  const w = THREE.MathUtils.clamp(sizeOf(fr.all).y * 0.6, 0.22, 0.45);
-  const h = 0.12 * Math.min(1.2, fr.k);
-  const c = V(fr.front - 0.05, fr.crankY, fr.bottom + h / 2 + 0.02);
-  radiatorCore(asm, c, X.clone().negate(), V(0, 1, 0), w, h, 0.03);
-  const pump = c.clone().add(V(0.05, w / 2 + 0.03, 0));
-  asm.add(cyl(0.022, 0.022, 0.06, 20), 'dunkel', frame(pump.clone().add(V(-0.03, 0, 0)), X));
-  asm.add(cyl(0.026, 0.026, 0.02, 20), 'aluguss', frame(pump.clone().add(V(0.03, 0, 0)), X));
+  const k = Math.min(1.2, fr.k);
+  const frontX = bodyFrontX(model, fr);
+  const coreY = sizeOf(fr.core).y;
+  const w = THREE.MathUtils.clamp(coreY * 1.15, 0.22, 0.42);
+  const h = 0.115 * k;
+  const c = V(frontX - 0.055 * k, fr.crankY, fr.bottom + h / 2 + 0.018);
+  radiatorCore(asm, c, X.clone().negate(), V(0, 1, 0), w, h, 0.032);
+  const sideSign = Math.abs(from.y - fr.crankY) > 0.02 ? Math.sign(from.y - fr.crankY) : -1;
+  const pump = c.clone().add(V(0.045 * k, sideSign * (w / 2 + 0.028 * k), 0));
+  asm.add(cyl(0.020 * k, 0.020 * k, 0.055 * k, 20), 'dunkel', frame(pump.clone().add(V(-0.028 * k, 0, 0)), X));
+  asm.add(cyl(0.024 * k, 0.024 * k, 0.018 * k, 20), 'aluguss', frame(pump.clone().add(V(0.028 * k, 0, 0)), X));
+
+  // Schläuche seitlich AM Riementrieb und der Lichtmaschine vorbei verlegen
+  const beltParts = find(model, /(pulley|accessory_belt|supercharger_belt|alternator_housing)/);
+  const beltBox = beltParts.length ? boxOf(beltParts) : fr.core;
+  const outerClearY = sideSign < 0
+    ? Math.min(beltBox.min.y, fr.core.min.y, from.y) - 0.035 * k
+    : Math.max(beltBox.max.y, fr.core.max.y, from.y) + 0.035 * k;
+  const routeY = sideSign < 0 ? Math.min(outerClearY, pump.y) : Math.max(outerClearY, pump.y);
+  const routeX = Math.min(from.x, frontX - 0.015 * k);
   for (const dz of [-0.012, 0.012]) {
-    asm.tube([from.clone().add(V(0, 0, dz)), from.clone().lerp(pump, 0.5).add(V(0, 0, 0.04 + dz)), pump.clone().add(V(0.05, 0, dz))], 0.0075, 'gummi');
+    asm.tube([
+      from.clone().add(V(0, 0, dz)),
+      V(routeX, routeY, from.z + dz),
+      V(pump.x + 0.045 * k, routeY, pump.z + dz + 0.02),
+      pump.clone().add(V(0.045 * k, 0, dz))
+    ], 0.007, 'gummi');
   }
-  asm.tube([pump.clone().add(V(-0.03, 0, 0)), c.clone().add(V(0.02, w / 2, 0))], 0.0075, 'gummi');
+  asm.tube([pump.clone().add(V(-0.028 * k, 0, 0)), c.clone().add(V(0.018, sideSign * (w / 2), 0))], 0.007, 'gummi');
 }
 
 function intercooler(model, option, ctx) {
@@ -328,46 +353,84 @@ function intercooler(model, option, ctx) {
 
   if (option === 'water_air' || option === 'wmi_meth') {
     if (coolers.length) hide.push(/^intercooler_[a-z_]+(_\d+)?$/);
+    const ks = Math.min(1.2, k);
     const asm = new Assembly(model, 'intercooler_w2a', label, 'intercooling', 'Ladeluft', V(0, 0, 0.16), false, { housing: true });
     const start = hotCentroid || (coldP ? coldP.clone().addScaledVector(ti.a, -0.25) : fr.center.clone().add(V(-0.2, 0, 0.1)));
     const end = coldP || fr.center;
-    // Kern nahe an der Drosselklappe, Durchströmung in Rohrrichtung
-    const flow = end.clone().sub(start);
-    const dist = flow.length();
-    if (dist < 1e-6) flow.set(1, 0, 0);
-    else flow.divideScalar(dist);
-    const core = end.clone().addScaledVector(flow, -Math.min(0.16, dist * 0.45)).add(V(0, 0, 0.04));
-    const cw = 0.16 * Math.min(1.2, k);
-    const ch = 0.1 * Math.min(1.2, k);
+    const flow = ti ? ti.a.clone().normalize() : end.clone().sub(start).normalize();
+    if (flow.lengthSq() < 1e-6) flow.set(1, 0, 0);
+    const intakeSideY = Math.abs(end.y - fr.crankY) > 0.02 ? Math.sign(end.y - fr.crankY) : -1;
+    const cw = 0.145 * ks;
+    const ch = 0.082 * ks;
+    const cd = 0.072 * ks;
+    const obs = obstacles(model, /^(intercooler_|charge_pipe_)/);
+
+    // 4 saubere Kandidaten entlang der Ansaugseite/über der Drosselklappe testen (nie vor der Steuerkette!)
+    const candidates = [
+      end.clone().addScaledVector(flow, -0.14 * ks).add(V(0, intakeSideY * 0.075 * ks, 0.025 * ks)),
+      end.clone().addScaledVector(flow, -0.16 * ks).add(V(0, intakeSideY * 0.115 * ks, 0.0)),
+      end.clone().addScaledVector(flow, -0.12 * ks).add(V(0, intakeSideY * 0.06 * ks, 0.085 * ks)),
+      end.clone().addScaledVector(flow, -0.18 * ks).add(V(0, intakeSideY * 0.04 * ks, 0.05 * ks))
+    ];
+    let core = candidates[0];
+    let bestScore = Infinity;
+    const testBox = new THREE.Box3();
+    for (let ci = 0; ci < candidates.length; ci++) {
+      const cand = candidates[ci];
+      testBox.setFromCenterAndSize(cand, V(cw + 0.02, ch + 0.02, cd + 0.02));
+      const score = overlapVolume(testBox, obs) + ci * 1e-5;
+      if (score < bestScore) {
+        bestScore = score;
+        core = cand;
+      }
+    }
+
     const refAxis = Math.abs(flow.dot(UP)) > 0.95 ? X : UP;
     const side = new THREE.Vector3().crossVectors(refAxis, flow).normalize();
-    const m = basis(core, flow, side);
-    asm.add(box(cw, ch, 0.09 * Math.min(1.2, k)), 'aluguss', m);
-    for (let i = 0; i < 9; i++) asm.add(box(cw * 0.86, 0.002, 0.095 * Math.min(1.2, k)), 'kern', basis(core.clone().addScaledVector(side, -ch / 2 + 0.008 + (i * (ch - 0.016)) / 8), flow, side));
-    const inP = core.clone().addScaledVector(flow, -cw / 2);
-    const outP = core.clone().addScaledVector(flow, cw / 2);
+    const outSide = side.dot(V(0, intakeSideY, 0)) >= 0 ? side.clone() : side.clone().negate();
+    const m = basis(core, flow, outSide);
+
+    // Skulptierter Wasser/Luft-Chargecooler mit gerundetem Gussgehäuse, Kühlrippen & konischen Stutzen
+    asm.add(roundBox(cw, ch, cd, 0.012), 'aluguss', m);
+    for (let i = 0; i < 6; i++) {
+      const off = -ch * 0.36 + (i * ch * 0.72) / 5;
+      asm.add(box(cw * 0.80, 0.0022, cd * 1.04), 'kern', basis(core.clone().addScaledVector(outSide, off), flow, outSide));
+    }
+    const r = 0.021 * ks;
+    const inConeP = core.clone().addScaledVector(flow, -cw / 2);
+    const outConeP = core.clone().addScaledVector(flow, cw / 2);
+    asm.add(lathe([[r * 1.45, 0], [r * 1.05, 0.026 * ks]], 20), 'alu', frame(inConeP, flow.clone().negate()));
+    asm.add(lathe([[r * 1.45, 0], [r * 1.05, 0.026 * ks]], 20), 'alu', frame(outConeP, flow));
+    const inP = inConeP.clone().addScaledVector(flow, -0.026 * ks);
+    const outP = outConeP.clone().addScaledVector(flow, 0.026 * ks);
+
+    // Messing-/Blau-AN-Wasseranschlüsse auf der Außenseite des Chargecoolers
+    const waterA = core.clone().addScaledVector(outSide, ch / 2).addScaledVector(flow, -cw * 0.22);
+    const waterB = core.clone().addScaledVector(outSide, ch / 2).addScaledVector(flow, cw * 0.22);
+    asm.add(hex(0.009 * ks, 0.014 * ks), 'blau', frame(waterA, outSide));
+    asm.add(hex(0.009 * ks, 0.014 * ks), 'messing', frame(waterB, outSide));
+
     if (coolers.length || hotPipes.length || coldPipes.length) hidePipes();
     const hotPipe = new Assembly(model, 'charge_pipe_hot', `Ladeluftrohr heiß (${label})`, 'intercooling', 'Ladeluft', V(0, 0, 0.14), false, { exactId: true });
     const coldPipe = new Assembly(model, 'charge_pipe_cold', `Ladeluftrohr kalt (${label})`, 'intercooling', 'Ladeluft', V(0, 0, 0.14), false, { exactId: true });
-    const r = 0.022 * Math.min(1.2, k);
     if (hotPs.length > 1) {
       const col = inP.clone().addScaledVector(flow, -0.05);
       const rBranch = r * 0.78;
-      for (const p of hotPs) chargePipe(hotPipe, arch(p, col, 0.04), rBranch);
-      hotPipe.add(sphere(r * 1.18, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
-      chargePipe(hotPipe, [col, col.clone().lerp(inP, 0.5), inP], r);
+      for (const p of hotPs) chargePipe(hotPipe, arch(p, col, 0.045), rBranch, 'alu', 'gummi');
+      hotPipe.add(sphere(r * 1.16, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
+      chargePipe(hotPipe, [col, col.clone().lerp(inP, 0.5), inP], r, 'alu', 'gummi');
     } else {
-      chargePipe(hotPipe, arch(start, inP, 0.04), r);
+      chargePipe(hotPipe, arch(start, inP, 0.045), r, 'alu', 'gummi');
     }
-    chargePipe(coldPipe, [outP, outP.clone().addScaledVector(flow, 0.03), end.clone().addScaledVector(flow, -0.03), end], r);
-    // Kühlwasser zum Wärmetauscher
-    const water = core.clone().addScaledVector(side, ch / 2).add(V(0, 0, -0.02));
-    heatExchanger(model, asm, water);
+    chargePipe(coldPipe, [outP, outP.clone().addScaledVector(flow, 0.025), end.clone().addScaledVector(flow, -0.025), end], r, 'alu', 'gummi');
+
+    // Kühlwasser außen um den Block/Riementrieb zum kompakten Front-Wärmetauscher
+    heatExchanger(model, asm, waterA.clone().lerp(waterB, 0.5));
     if (option === 'wmi_meth') {
       const nozzle = end.clone().addScaledVector(flow, -0.05).add(V(0, 0, 0.022));
       asm.add(cyl(0.004, 0.004, 0.018), 'messing', frame(nozzle, UP));
       asm.add(hex(0.006, 0.006), 'messing', frame(nozzle.clone().add(V(0, 0, 0.018)), UP));
-      const tank = V(fr.front + 0.03, fr.all.min.y - 0.06, fr.crankZ + 0.06);
+      const tank = V(bodyFrontX(model, fr) + 0.03, fr.core.min.y - 0.09, fr.crankZ + 0.06);
       asm.add(roundBox(0.12, 0.08, 0.16, 0.012), 'milchig', basis(tank, X, V(0, 1, 0)));
       asm.add(cyl(0.016, 0.016, 0.012), 'blau', frame(tank.clone().add(V(0, 0, 0.08)), UP));
       asm.add(cyl(0.014, 0.014, 0.05), 'dunkel', frame(tank.clone().add(V(0.08, 0, -0.06)), X));
@@ -407,9 +470,31 @@ function intercooler(model, option, ctx) {
     hotPipe.add(sphere(r * 1.18, 16), 'alu', new THREE.Matrix4().makeTranslation(col.x, col.y, col.z));
     chargePipe(hotPipe, [col, col.clone().lerp(fc.hotPort, 0.5), fc.hotPort], r);
   } else if (hotP) {
-    chargePipe(hotPipe, [hotP, hotP.clone().add(V(0, 0, 0.04)), V(Math.min(hotP.x, fc.hotPort.x + 0.12), hotP.y, Math.max(fc.hotPort.z, hotP.z - 0.05)), fc.hotPort.clone().add(V(0.06, 0, 0)), fc.hotPort], r);
+    const overBelt = Math.abs(hotP.y - fr.crankY) < 0.09 && hotP.z > fr.crankZ + 0.15;
+    const hotRoute = overBelt
+      ? [
+          hotP,
+          V(hotP.x - 0.04, fc.hotPort.y * 0.75, hotP.z + 0.03),
+          V(fc.hotPort.x + 0.09, fc.hotPort.y, Math.max(fc.hotPort.z + 0.06, hotP.z * 0.65)),
+          fc.hotPort.clone().add(V(0.05, 0, 0)),
+          fc.hotPort
+        ]
+      : [hotP, hotP.clone().add(V(0, 0, 0.04)), V(Math.min(hotP.x, fc.hotPort.x + 0.12), hotP.y, Math.max(fc.hotPort.z, hotP.z - 0.05)), fc.hotPort.clone().add(V(0.06, 0, 0)), fc.hotPort];
+    chargePipe(hotPipe, hotRoute, r);
   }
-  if (coldP) chargePipe(coldPipe, [fc.coldPort, fc.coldPort.clone().add(V(0.06, 0, 0)), V(Math.min(coldP.x, fc.coldPort.x + 0.15), (fc.coldPort.y + coldP.y) / 2, Math.max(coldP.z, fc.coldPort.z) + 0.04), coldP.clone().addScaledVector(ti.a, -0.05), coldP], r);
+  if (coldP) {
+    const coldOverBelt = Math.abs(coldP.y - fr.crankY) < 0.09 && coldP.z > fr.crankZ + 0.15;
+    const coldRoute = coldOverBelt
+      ? [
+          fc.coldPort,
+          fc.coldPort.clone().add(V(0.05, 0, 0)),
+          V(fc.coldPort.x + 0.09, fc.coldPort.y, Math.max(coldP.z, fc.coldPort.z) + 0.03),
+          V(coldP.x - 0.04, fc.coldPort.y * 0.7, coldP.z + 0.02),
+          coldP
+        ]
+      : [fc.coldPort, fc.coldPort.clone().add(V(0.06, 0, 0)), V(Math.min(coldP.x, fc.coldPort.x + 0.15), (fc.coldPort.y + coldP.y) / 2, Math.max(coldP.z, fc.coldPort.z) + 0.04), coldP.clone().addScaledVector(ti.a, -0.05), coldP];
+    chargePipe(coldPipe, coldRoute, r);
+  }
   if (hotP && coldP && (hotPipes.length || coldPipes.length)) hidePipes();
   meshes.push(...asm.meshes(), ...hotPipe.meshes(), ...coldPipe.meshes());
   return { meshes, hide: hide.length ? (id) => hide.some((re) => re.test(id)) : null };

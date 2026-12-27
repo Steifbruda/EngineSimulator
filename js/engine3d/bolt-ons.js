@@ -6,12 +6,12 @@
 import {
   THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
   Assembly, animatedPart, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName
-} from './bolt-on-core.js?v=20261227b';
-import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261227b';
-import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261227b';
-import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261227b';
-import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261227b';
-import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261227b';
+} from './bolt-on-core.js?v=20261227h';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261227h';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261227h';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261227h';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261227h';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261227h';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 
@@ -159,59 +159,60 @@ function blowOff(model, option) {
     forged_diverter: 'Billet Kolben-Schubumluftventil',
     internal_recirc: 'Serien-Schubumluftventil mit Rückführschlauch'
   };
-  const asm = new Assembly(model, 'bov', labels[option], 'turbo', 'Ladeluft', n.clone().multiplyScalar(0.11));
+  const s = THREE.MathUtils.clamp(engineFrame(model).k, 0.55, 1.15);
+  const asm = new Assembly(model, 'bov', labels[option], 'turbo', 'Ladeluft', n.clone().multiplyScalar(0.11 * s));
   // Aufgeschweißter Stutzen
-  asm.add(cyl(0.017, 0.017, 0.012), 'alu', frame(at, n));
-  const top = at.clone().addScaledVector(n, 0.012);
+  asm.add(cyl(0.017 * s, 0.017 * s, 0.012 * s), 'alu', frame(at, n));
+  const top = at.clone().addScaledVector(n, 0.012 * s);
   const extraMeshes = [];
   if (option === 'turbo_flutter') {
-    asm.add(cyl(0.0165, 0.0155, 0.01), 'alu', frame(top, n));
-    asm.add(hex(0.0075, 0.005), 'stahl', frame(top.clone().addScaledVector(n, 0.01), n));
+    asm.add(cyl(0.0165 * s, 0.0155 * s, 0.01 * s), 'alu', frame(top, n));
+    asm.add(hex(0.0075 * s, 0.005 * s), 'stahl', frame(top.clone().addScaledVector(n, 0.01 * s), n));
   } else if (option === 'open_bov') {
-    asm.add(lathe([[0, 0], [0.019, 0], [0.023, 0.006], [0.023, 0.036], [0.02, 0.04], [0, 0.04]]), 'blau', frame(top, n, side));
-    asm.add(cyl(0.017, 0.015, 0.012), 'dunkel', frame(top.clone().addScaledVector(n, 0.04), n));
+    asm.add(lathe([[0, 0], [0.019, 0], [0.023, 0.006], [0.023, 0.036], [0.02, 0.04], [0, 0.04]].map(([r, y]) => [r * s, y * s])), 'blau', frame(top, n, side));
+    asm.add(cyl(0.017 * s, 0.015 * s, 0.012 * s), 'dunkel', frame(top.clone().addScaledVector(n, 0.04 * s), n));
     // offener Trompetenauslass zur Seite
-    asm.add(lathe([[0.009, 0], [0.0105, 0.016], [0.0155, 0.028], [0.0145, 0.03], [0.0088, 0.016], [0.0075, 0]]), 'alu', frame(top.clone().addScaledVector(n, 0.016).addScaledVector(side, 0.018), side));
+    asm.add(lathe([[0.009, 0], [0.0105, 0.016], [0.0155, 0.028], [0.0145, 0.03], [0.0088, 0.016], [0.0075, 0]].map(([r, y]) => [r * s, y * s])), 'alu', frame(top.clone().addScaledVector(n, 0.016 * s).addScaledVector(side, 0.018 * s), side));
     const bovQuat = new THREE.Quaternion().setFromUnitVectors(UP, n);
     extraMeshes.push(...animatedPart(model, {
       partId: 'bov_piston',
       label: 'Blow-Off Ventilkolben (animiert)',
       workshopGroup: 'turbo',
       dims: 'Ladedruck',
-      explode: n.clone().multiplyScalar(0.11),
-      pos: top.clone().addScaledVector(n, 0.048),
+      explode: n.clone().multiplyScalar(0.11 * s),
+      pos: top.clone().addScaledVector(n, 0.048 * s),
       quat: bovQuat,
-      k: { t: 'bov', l: 0.008 }
+      k: { t: 'bov', l: 0.008 * s }
     }, (bAsm) => {
-      bAsm.add(cyl(0.011, 0.011, 0.01, 20), 'rot', frame(new THREE.Vector3(0, 0, -0.004), UP));
+      bAsm.add(cyl(0.011 * s, 0.011 * s, 0.01 * s, 20), 'rot', frame(new THREE.Vector3(0, 0, -0.004 * s), UP));
     }));
   } else if (option === 'internal_recirc') {
     // Kunststoff-Membranventil wie ab Werk, Rückführung in den Ansaugschlauch
-    asm.add(lathe([[0, 0], [0.017, 0], [0.018, 0.004], [0.018, 0.026], [0.014, 0.03], [0, 0.03]]), 'kunststoff', frame(top, n, side));
-    asm.add(box(0.012, 0.014, 0.01), 'kunststoff', frame(top.clone().addScaledVector(n, 0.03).addScaledVector(side, 0.012), n, side));
-    const barb = top.clone().addScaledVector(n, 0.012).addScaledVector(side, 0.017);
-    asm.add(cyl(0.0065, 0.0065, 0.02), 'kunststoff', frame(barb, side));
-    const hoseStart = barb.clone().addScaledVector(side, 0.018);
-    asm.add(tube([hoseStart, hoseStart.clone().addScaledVector(side, 0.03).addScaledVector(n, -0.015), hoseStart.clone().addScaledVector(side, 0.055).addScaledVector(n, -0.05), hoseStart.clone().addScaledVector(side, 0.06).addScaledVector(n, -0.09)], 0.0095), 'gummi');
+    asm.add(lathe([[0, 0], [0.017, 0], [0.018, 0.004], [0.018, 0.026], [0.014, 0.03], [0, 0.03]].map(([r, y]) => [r * s, y * s])), 'kunststoff', frame(top, n, side));
+    asm.add(box(0.012 * s, 0.014 * s, 0.01 * s), 'kunststoff', frame(top.clone().addScaledVector(n, 0.03 * s).addScaledVector(side, 0.012 * s), n, side));
+    const barb = top.clone().addScaledVector(n, 0.012 * s).addScaledVector(side, 0.017 * s);
+    asm.add(cyl(0.0065 * s, 0.0065 * s, 0.02 * s), 'kunststoff', frame(barb, side));
+    const hoseStart = barb.clone().addScaledVector(side, 0.018 * s);
+    asm.add(tube([hoseStart, hoseStart.clone().addScaledVector(side, 0.03 * s).addScaledVector(n, -0.015 * s), hoseStart.clone().addScaledVector(side, 0.055 * s).addScaledVector(n, -0.05 * s), hoseStart.clone().addScaledVector(side, 0.06 * s).addScaledVector(n, -0.09 * s)], 0.0095 * s), 'gummi');
   } else {
-    asm.add(lathe([[0, 0], [0.018, 0], [0.019, 0.004], [0.019, 0.034], [0, 0.034]]), 'alu', frame(top, n, side));
-    asm.add(cyl(0.0195, 0.018, 0.01), 'dunkel', frame(top.clone().addScaledVector(n, 0.034), n));
-    const barb = top.clone().addScaledVector(n, 0.014).addScaledVector(side, 0.018);
-    asm.add(cyl(0.006, 0.006, 0.022), 'messing', frame(barb, side));
-    const hoseStart = barb.clone().addScaledVector(side, 0.02);
-    asm.add(tube([hoseStart, hoseStart.clone().addScaledVector(side, 0.03).addScaledVector(n, -0.02), hoseStart.clone().addScaledVector(side, 0.05).addScaledVector(n, -0.06)], 0.009), 'gummi');
+    asm.add(lathe([[0, 0], [0.018, 0], [0.019, 0.004], [0.019, 0.034], [0, 0.034]].map(([r, y]) => [r * s, y * s])), 'alu', frame(top, n, side));
+    asm.add(cyl(0.0195 * s, 0.018 * s, 0.01 * s), 'dunkel', frame(top.clone().addScaledVector(n, 0.034 * s), n));
+    const barb = top.clone().addScaledVector(n, 0.014 * s).addScaledVector(side, 0.018 * s);
+    asm.add(cyl(0.006 * s, 0.006 * s, 0.022 * s), 'messing', frame(barb, side));
+    const hoseStart = barb.clone().addScaledVector(side, 0.02 * s);
+    asm.add(tube([hoseStart, hoseStart.clone().addScaledVector(side, 0.03 * s).addScaledVector(n, -0.02 * s), hoseStart.clone().addScaledVector(side, 0.05 * s).addScaledVector(n, -0.06 * s)], 0.009 * s), 'gummi');
     const bovQuat = new THREE.Quaternion().setFromUnitVectors(UP, n);
     extraMeshes.push(...animatedPart(model, {
       partId: 'bov_piston',
       label: 'Schubumluft-Kolben (animiert)',
       workshopGroup: 'turbo',
       dims: 'Ladedruck',
-      explode: n.clone().multiplyScalar(0.11),
-      pos: top.clone().addScaledVector(n, 0.042),
+      explode: n.clone().multiplyScalar(0.11 * s),
+      pos: top.clone().addScaledVector(n, 0.042 * s),
       quat: bovQuat,
-      k: { t: 'bov', l: 0.007 }
+      k: { t: 'bov', l: 0.007 * s }
     }, (bAsm) => {
-      bAsm.add(cyl(0.01, 0.01, 0.008, 20), 'blau', frame(new THREE.Vector3(0, 0, -0.003), UP));
+      bAsm.add(cyl(0.01 * s, 0.01 * s, 0.008 * s, 20), 'blau', frame(new THREE.Vector3(0, 0, -0.003 * s), UP));
     }));
   }
   return { meshes: [...asm.meshes(), ...extraMeshes] };

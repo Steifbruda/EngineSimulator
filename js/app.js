@@ -43,7 +43,9 @@
     const chkTrans3D = document.getElementById('chkTrans3D');
     const chkClip3D = document.getElementById('chkClip3D');
     const btnShowAll3D = document.getElementById('btnShowAll3D');
+    const btnAutoRotate3D = document.getElementById('btnAutoRotate3D');
     const btnResetCam3D = document.getElementById('btnResetCam3D');
+    let autoRotate3D = false;
     const glbLoadStatusEl = document.getElementById('glbLoadStatus');
     const btnAnimPause = document.getElementById('btnAnimPause');
     const part3dToast = document.getElementById('part3dToast');
@@ -164,8 +166,9 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261227b');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261227h');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
+          if (engine3DView.setAutoRotate) engine3DView.setAutoRotate(autoRotate3D);
           needsStaticRender = true;
         } catch (err) {
           console.error('3D load error:', err);
@@ -176,8 +179,14 @@
         }
       }
     };
-    if (btnView2D) btnView2D.addEventListener('click', () => setCutawayMode(false));
-    if (btnView3D) btnView3D.addEventListener('click', () => setCutawayMode(true));
+    if (btnView2D) btnView2D.addEventListener('click', () => {
+      storageSet('res_view_mode', '2d');
+      setCutawayMode(false);
+    });
+    if (btnView3D) btnView3D.addEventListener('click', () => {
+      storageSet('res_view_mode', '3d');
+      setCutawayMode(true);
+    });
     if (sliderExplode3D) sliderExplode3D.addEventListener('input', () => {
       if (engine3DView) engine3DView.setExplode(Number(sliderExplode3D.value) / 100);
       needsStaticRender = true;
@@ -192,6 +201,12 @@
     });
     if (btnShowAll3D) btnShowAll3D.addEventListener('click', () => {
       if (engine3DView) engine3DView.showAllParts();
+      needsStaticRender = true;
+    });
+    if (btnAutoRotate3D) btnAutoRotate3D.addEventListener('click', () => {
+      autoRotate3D = !autoRotate3D;
+      btnAutoRotate3D.classList.toggle('active-toggle', autoRotate3D);
+      if (engine3DView && engine3DView.setAutoRotate) engine3DView.setAutoRotate(autoRotate3D);
       needsStaticRender = true;
     });
     if (btnResetCam3D) btnResetCam3D.addEventListener('click', () => {
@@ -281,22 +296,106 @@
     let drive3DEspEnabled = storageGet('res_d3_esp', 'on') !== 'off';
     let vehicleSelectPopulated = false;
 
+    let _minimapBounds = null;
+    const drawDrive3DMinimap = (tel) => {
+      const mm = d3('d3MinimapCanvas');
+      if (!mm || !Array.isArray(tel.trackPoints) || tel.trackPoints.length < 4) return;
+      const ctx = mm.getContext('2d');
+      if (!ctx) return;
+      const pts = tel.trackPoints;
+      if (!_minimapBounds || _minimapBounds.ref !== pts) {
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let i = 0; i < pts.length; i += 4) {
+          const p = pts[i];
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.z < minZ) minZ = p.z;
+          if (p.z > maxZ) maxZ = p.z;
+        }
+        const pad = 12;
+        const sx = (mm.width - pad * 2) / Math.max(1, maxX - minX);
+        const sy = (mm.height - pad * 2) / Math.max(1, maxZ - minZ);
+        const scale = Math.min(sx, sy);
+        const ox = (mm.width - (maxX - minX) * scale) * 0.5;
+        const oy = (mm.height - (maxZ - minZ) * scale) * 0.5;
+        _minimapBounds = { ref: pts, minX, minZ, scale, ox, oy };
+      }
+      const { minX, minZ, scale, ox, oy } = _minimapBounds;
+      const tx = (x) => ox + (x - minX) * scale;
+      const ty = (z) => oy + (z - minZ) * scale;
+      ctx.clearRect(0, 0, mm.width, mm.height);
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.58)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 5) {
+        const px = tx(pts[i].x);
+        const py = ty(pts[i].z);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // Startlinie
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(tx(pts[0].x), ty(pts[0].z), 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fahrzeug-Richtungspfeil
+      if (typeof tel.x === 'number' && typeof tel.z === 'number') {
+        const cx = tx(tel.x);
+        const cy = ty(tel.z);
+        const ang = Math.atan2(Math.sin(tel.heading || 0), -Math.cos(tel.heading || 0));
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(-4, -4);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
     const renderDrive3DTelemetry = (tel) => {
       const time = (t) => (t === null ? '—' : `${t.toFixed(2)} s`);
-      const best = (t) => (t === null ? '' : `Bestzeit ${t.toFixed(2)} s`);
+      const bestTxt = (t) => (t === null ? '' : `PB ${t.toFixed(2)} s`);
       d3('d3SpeedVal').textContent = Math.round(tel.speedKmh);
       d3('d3GearVal').textContent = tel.gear;
       d3('d3RpmVal').textContent = Math.round(tel.rpm);
       d3('d3BoostVal').textContent = `${tel.boostBar >= 0 ? '+' : ''}${tel.boostBar.toFixed(2)} bar`;
       d3('d3DistVal').textContent = `${Math.round(tel.distanceM)} m`;
       d3('d3SlipBar').style.width = `${Math.round(tel.slip * 100)}%`;
+
+      const rpmFill = d3('d3RpmFill');
+      if (rpmFill) {
+        const red = Math.max(1000, tel.redlineRpm || 7000);
+        const frac = Math.max(0, Math.min(1, (tel.rpm || 0) / red));
+        rpmFill.style.width = `${(frac * 100).toFixed(1)}%`;
+        rpmFill.classList.toggle('redline', frac >= 0.92);
+      }
+      const tcBadge = d3('d3TcBadge');
+      if (tcBadge) tcBadge.style.display = tel.tcActive ? '' : 'none';
+      const surfBadge = d3('d3SurfBadge');
+      if (surfBadge) {
+        const showSurf = tel.surface && tel.surface !== 'asphalt';
+        surfBadge.style.display = showSurf ? '' : 'none';
+        if (showSurf) surfBadge.textContent = tel.surface === 'grass' ? 'Wiese' : 'Curb';
+      }
+
       d3('d3T0100').textContent = time(tel.result.t100);
-      d3('d3T0100').title = best(tel.best.t100);
+      if (d3('d3Best0100')) d3('d3Best0100').textContent = bestTxt(tel.best.t100);
       d3('d3T100200').textContent = time(tel.result.t100to200);
-      d3('d3T100200').title = best(tel.best.t100to200);
+      if (d3('d3Best100200')) d3('d3Best100200').textContent = bestTxt(tel.best.t100to200);
       d3('d3TQuarter').textContent = time(tel.result.quarter);
-      d3('d3TQuarter').title = best(tel.best.quarter);
+      if (d3('d3BestQuarter')) d3('d3BestQuarter').textContent = bestTxt(tel.best.quarter);
       d3('d3Trap').textContent = tel.result.quarterKmh === null ? '—' : `${Math.round(tel.result.quarterKmh)} km/h`;
+      drawDrive3DMinimap(tel);
     };
     const setDrive3DStatus = (msg) => {
       d3('d3Status').textContent = msg;
@@ -370,7 +469,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227b');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227h');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -546,7 +645,7 @@
       }
       if (patchnotesLoaded || !patchnotesBody) return;
       try {
-        const res = await fetch('CHANGELOG.md?v=20261227b', { cache: 'no-cache' });
+        const res = await fetch('CHANGELOG.md?v=20261227h', { cache: 'no-cache' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const mdText = await res.text();
         renderPatchnotesMarkdown(mdText);
@@ -775,6 +874,15 @@
     const valThrottlePct = document.getElementById('valThrottlePct');
     const btnDynoSweep = document.getElementById('btnDynoSweep');
     const btnDynoSave = document.getElementById('btnDynoSave');
+    const btnDynoPng = document.getElementById('btnDynoPng');
+    const valWaterTemp = document.getElementById('valWaterTemp');
+    const valOilTemp = document.getElementById('valOilTemp');
+    const valOilPress = document.getElementById('valOilPress');
+    const valEgtTemp = document.getElementById('valEgtTemp');
+    const vitalWaterCell = document.getElementById('vitalWaterCell');
+    const vitalOilCell = document.getElementById('vitalOilCell');
+    const vitalOilPressCell = document.getElementById('vitalOilPressCell');
+    const vitalEgtCell = document.getElementById('vitalEgtCell');
     const btnDynoClear = document.getElementById('btnDynoClear');
     const sliderSlowMo = document.getElementById('sliderSlowMo');
     const valSlowMo = document.getElementById('valSlowMo');
@@ -1235,12 +1343,28 @@
     const escOption = (s) =>
       String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+    const loadFavorites = () => {
+      try {
+        const raw = storageGet('res_favorites', '[]');
+        const arr = JSON.parse(raw);
+        return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []);
+      } catch (_err) {
+        return new Set();
+      }
+    };
+    const favoritePresets = loadFavorites();
+    const saveFavorites = () => storageSet('res_favorites', JSON.stringify([...favoritePresets]));
+
     let categoryFilterBound = false;
     function populateCategoryFilter() {
       if (!presetCatFilter) return;
       const prevVal = presetCatFilter.value || 'all';
       const order = EngineSim.CATEGORY_ORDER || [];
+      const favCount = presets.filter((p) => favoritePresets.has(p.id)).length;
       let html = '<option value="all">Alle Kategorien (nach Hubraum)</option>';
+      if (favCount > 0 || prevVal === 'favorites') {
+        html += `<option value="favorites">★ Favoriten (${favCount})</option>`;
+      }
       for (const cat of order) {
         const count = presets.filter((p) => p.category === cat).length;
         if (count > 0) {
@@ -1420,12 +1544,16 @@
       const filterCat = presetCatFilter ? presetCatFilter.value : 'all';
       const searchQuery = presetSearchInput ? presetSearchInput.value : '';
       const order = EngineSim.CATEGORY_ORDER || [];
-      const categories = filterCat === 'all' ? order : [filterCat];
+      const categories = filterCat === 'all' || filterCat === 'favorites' ? order : [filterCat];
 
       let shownCount = 0;
       for (const cat of categories) {
         const items = presets
-          .filter((p) => p.category === cat && matchesSmartQuery(p, searchQuery))
+          .filter((p) =>
+            p.category === cat &&
+            (filterCat !== 'favorites' || favoritePresets.has(p.id)) &&
+            matchesSmartQuery(p, searchQuery)
+          )
           .slice()
           .sort((a, b) => EngineSim.getPresetDisplacementLiters(a) - EngineSim.getPresetDisplacementLiters(b));
 
@@ -1450,10 +1578,13 @@
           const strokeTag = p.isTwoStroke ? '2-Takt' : p.fuelType === 'diesel' ? 'Diesel' : '4-Takt';
           const aspText = p.aspiration === 'turbo' ? 'Turbo' : p.aspiration === 'supercharger' ? 'Kompressor' : 'Sauger';
           const delHtml = p.isCustom ? '<span class="preset-del" title="Eigenen Motor löschen">✕</span>' : '';
+          const isFav = favoritePresets.has(p.id);
+          const favHtml = `<span class="preset-fav${isFav ? ' active' : ''}" role="button" tabindex="0" aria-label="Als Favorit merken" title="${isFav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}">${isFav ? '★' : '☆'}</span>`;
           btn.innerHTML = `
             <div class="preset-top">
               <span class="preset-name">${esc(p.name)}</span>
               <span style="display:flex;align-items:center;gap:4px;">
+                ${favHtml}
                 <span class="preset-cat">${esc(formatDispBadge(dispL))}</span>
                 ${delHtml}
               </span>
@@ -1461,6 +1592,15 @@
             <div class="preset-meta">${esc(cylText)} ${esc(strokeTag)} • ${esc(aspText)} • Max ${Number(p.redlineRpm) || 0} U/min</div>
           `;
           btn.addEventListener('click', (e) => {
+            if (e.target.closest('.preset-fav')) {
+              e.stopPropagation();
+              if (favoritePresets.has(p.id)) favoritePresets.delete(p.id);
+              else favoritePresets.add(p.id);
+              saveFavorites();
+              populateCategoryFilter();
+              renderPresetList();
+              return;
+            }
             if (e.target.closest('.preset-del')) {
               e.stopPropagation();
               if (!confirm(`Eigenen Motor "${p.name}" wirklich dauerhaft löschen?`)) return;
@@ -1504,9 +1644,20 @@
           ? scOpt.badge
           : 'Serie NA';
 
+      const formatArch = (pr) => {
+        const twoT = pr.isTwoStroke ? ', 2-Takt' : '';
+        const isW = Boolean(pr.isWEngine || pr._uiArch === 'w' || (!pr._uiArch && pr.category === 'W-Motor'));
+        if (pr.type === 'rotary') return `Wankel (${pr.cylinders} Scheiben)`;
+        if (pr.type === 'radial') return `Sternmotor (${pr.cylinders} Zyl.)`;
+        if (pr.type === 'boxer') return `Boxermotor (${pr.cylinders} Zyl.${twoT})`;
+        if (isW) return `W-Motor ${pr.bankAngleDeg || 72}° (${pr.cylinders} Zyl.${twoT})`;
+        if (pr.type === 'v') return `V-Motor ${pr.bankAngleDeg || 90}° (${pr.cylinders} Zyl.${twoT})`;
+        if (pr.cylinders === 1) return `Einzylinder (${pr.isTwoStroke ? '2-Takt' : '4-Takt'})`;
+        return `Reihenmotor (${pr.cylinders} Zyl.${twoT})`;
+      };
       const rows = [
         ['Hubraum', `${physics.getDisplacementLiters()} Liter`],
-        ['Bauart', `${p.category} (${p.type === 'rotary' ? p.cylinders + ' Scheiben' : p.cylinders + ' Zyl.'})`],
+        ['Bauart', formatArch(p)],
         ['Bohrung × Hub', `${p.boreMm} × ${p.strokeMm} mm`],
         ['Verdichtung', `${hw.compressionRatio.toFixed(1)}:1`],
         ['Aufladung', boostLabel],
@@ -1658,6 +1809,7 @@
       clearUndoState();
       const wasRunning = physics.ignitionOn && physics.rpm > 350;
       physics.loadPreset(preset);
+      if (preset && preset.id) storageSet('res_last_preset', preset.id);
       topSpeedKmh = 0;
       sessionPeakTorqueNm = 0;
       if (wasRunning) {
@@ -1747,9 +1899,16 @@
       updateAudioBadge();
     });
 
+    const savedVol = Number(storageGet('res_volume', ''));
+    if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 100 && storageGet('res_volume', '') !== '') {
+      sliderVolume.value = String(Math.round(savedVol));
+      audio.setVolume(Math.round(savedVol) / 100);
+    }
     sliderVolume.addEventListener('input', () => {
       ensureAudioStarted();
-      audio.setVolume(Number(sliderVolume.value) / 100);
+      const vol = Number(sliderVolume.value);
+      storageSet('res_volume', String(Math.round(vol)));
+      audio.setVolume(vol / 100);
     });
 
     sliderThrottle.addEventListener('input', () => {
@@ -1935,6 +2094,34 @@
           needsStaticRender = true;
           btnDynoSave.textContent = '✓ Gespeichert';
           setTimeout(() => { btnDynoSave.textContent = '💾 Merken'; }, 1000);
+        }
+      });
+    }
+
+    if (btnDynoPng) {
+      btnDynoPng.addEventListener('click', () => {
+        if (!dynoCanvasEl) return;
+        try {
+          const isLight = document.body.classList.contains('light-mode');
+          const exp = document.createElement('canvas');
+          exp.width = Math.max(640, dynoCanvasEl.width);
+          exp.height = Math.max(360, dynoCanvasEl.height + 44);
+          const ctx = exp.getContext('2d');
+          ctx.fillStyle = isLight ? '#f8fafc' : '#0b1220';
+          ctx.fillRect(0, 0, exp.width, exp.height);
+          ctx.fillStyle = isLight ? '#0f172a' : '#f1f5f9';
+          ctx.font = 'bold 18px Inter, system-ui, sans-serif';
+          ctx.fillText(`Real Engine Simulator – ${physics.preset ? physics.preset.name : 'Dyno'}`, 16, 28);
+          ctx.drawImage(dynoCanvasEl, 0, 44, exp.width, exp.height - 44);
+          const a = document.createElement('a');
+          const safeName = String((physics.preset && physics.preset.id) || 'engine').replace(/[^a-z0-9_-]/gi, '_');
+          a.download = `dyno-${safeName}.png`;
+          a.href = exp.toDataURL('image/png');
+          a.click();
+          btnDynoPng.textContent = '✓ PNG';
+          setTimeout(() => { btnDynoPng.textContent = '📷 PNG'; }, 1000);
+        } catch (_err) {
+          // Canvas export failed silently
         }
       });
     }
@@ -2193,7 +2380,15 @@
       });
     }
 
-    // Initial render
+    // Initial render + restore last preset & 2D/3D preference
+    const lastPresetId = storageGet('res_last_preset', '');
+    if (lastPresetId) {
+      const found = presets.find((p) => p.id === lastPresetId);
+      if (found && found.id !== physics.preset.id) {
+        physics.loadPreset(found);
+        if (builder) builder.loadFromPreset(physics.preset);
+      }
+    }
     populateQuickTransSelect();
     populateCategoryFilter();
     renderPresetList();
@@ -2204,6 +2399,9 @@
     syncTransmissionUI();
     updateGearUI();
     updateIgnitionUI();
+    if (storageGet('res_view_mode', '2d') === '3d') {
+      setCutawayMode(true);
+    }
 
     let lastTime = performance.now();
     let uiTick = 0;
@@ -2432,6 +2630,40 @@
             ? `${Math.round(physics.coolantTempC)}°C H₂O`
             : `${Math.round(physics.oilTempC)}°C Öl`;
           bCool.className = 'installed-badge' + (physics.coolantTempC > 105 || physics.oilTempC > 125 ? ' warn' : '');
+        }
+        // Cockpit Thermal- & Öldruck-Leiste
+        if (valWaterTemp) {
+          const wt = Math.round(physics.coolantTempC || 0);
+          valWaterTemp.textContent = `${wt} °C`;
+          if (vitalWaterCell) {
+            vitalWaterCell.classList.toggle('vital-warn', wt > 103 && wt <= 112);
+            vitalWaterCell.classList.toggle('vital-crit', wt > 112);
+          }
+        }
+        if (valOilTemp) {
+          const ot = Math.round(physics.oilTempC || 0);
+          valOilTemp.textContent = `${ot} °C`;
+          if (vitalOilCell) {
+            vitalOilCell.classList.toggle('vital-warn', ot > 118 && ot <= 132);
+            vitalOilCell.classList.toggle('vital-crit', ot > 132);
+          }
+        }
+        if (valOilPress) {
+          const op = Number(physics.oilPressureBar || 0);
+          valOilPress.textContent = `${op.toFixed(1)} bar`;
+          if (vitalOilPressCell) {
+            const running = physics.rpm > 350;
+            vitalOilPressCell.classList.toggle('vital-crit', running && op < 0.8);
+            vitalOilPressCell.classList.toggle('vital-warn', running && op >= 0.8 && op < 1.25);
+          }
+        }
+        if (valEgtTemp) {
+          const egt = Math.round(physics.exhaustTempC || 0);
+          valEgtTemp.textContent = `${egt} °C`;
+          if (vitalEgtCell) {
+            vitalEgtCell.classList.toggle('vital-warn', egt > 900 && egt <= 980);
+            vitalEgtCell.classList.toggle('vital-crit', egt > 980);
+          }
         }
 
         if (activeView === 'ecu') {

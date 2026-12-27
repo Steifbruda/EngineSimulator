@@ -4,10 +4,10 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
-import { disposeObjectTree } from './materials.js?v=20261227b';
-import { buildBoltOn } from './bolt-ons.js?v=20261227b';
-import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227b';
-import { buildSimsonEngineModel } from './simson-engine.js?v=20261227b';
+import { disposeObjectTree } from './materials.js?v=20261227h';
+import { buildBoltOn } from './bolt-ons.js?v=20261227h';
+import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227h';
+import { buildSimsonEngineModel } from './simson-engine.js?v=20261227h';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -671,6 +671,89 @@ export class EngineModel {
     if (only > plan.carbCount) return;
     const suffix = only && plan.carbCount === 1 ? '' : sf;
     this._place(units[/carb$/.test(unit) ? plan.carb : unit], node, suffix, suffix ? lb : '', explode);
+  }
+
+  // Ersetzt prozedurale Basis-Turbolader eines Custom-Motors durch die echten Blender-GLB-Einheiten (units/turbo*.glb).
+  // Muss auf dem Basismodell laufen (vor Umbauten); räumt ersetzte Geometrien und ungenutzte Materialien vollständig ab.
+  replaceBaseMounts(loadedUnits) {
+    if (this.stock || !this.root || !loadedUnits) return false;
+    const mounts = this.root.userData && this.root.userData.customUnitMounts;
+    if (!Array.isArray(mounts) || !mounts.length) return false;
+
+    let upgraded = false;
+    const newParts = [];
+    for (const mount of mounts) {
+      const unit = loadedUnits[mount.unit];
+      if (!unit) continue;
+      const replaceSet = new Set(mount.replaceIds || []);
+      const removed = [];
+      this.parts = this.parts.filter((p) => {
+        if (!replaceSet.has(p.obj.userData.partId)) return true;
+        this.root.remove(p.obj);
+        removed.push(p);
+        return false;
+      });
+      const remainingGeos = new Set(this.parts.map((p) => p.obj.geometry));
+      const remainingMats = new Set(this.parts.map((p) => p.obj.material));
+      for (const p of removed) {
+        const geo = p.obj.geometry;
+        if (geo && !remainingGeos.has(geo)) geo.dispose();
+        const mat = p.obj.material;
+        if (mat && !remainingMats.has(mat)) {
+          let inMap = false;
+          for (const [map, list] of [[this.housing, this.housingMats], [this.hot, this.hotMats]]) {
+            const li = list.indexOf(mat);
+            if (li >= 0) list.splice(li, 1);
+            for (const [origKey, clonedVal] of [...map.entries()]) {
+              if (clonedVal === mat) {
+                map.delete(origKey);
+                if (origKey && origKey !== mat) origKey.dispose();
+                mat.dispose();
+                inMap = true;
+              }
+            }
+          }
+          if (!inMap) mat.dispose();
+        }
+      }
+
+      const pos = new THREE.Vector3().fromArray(mount.pos || [0, 0, 0]);
+      const quat = new THREE.Quaternion().fromArray(mount.quat || [0, 0, 0, 1]);
+      const scale = mount.scale || 1;
+      const sf = mount.sf || '';
+      const lb = mount.lb || '';
+      const explode = mount.explode || [0, 0, 0];
+      const turn = new THREE.Matrix4().makeRotationFromQuaternion(quat);
+      unit.traverse((src) => {
+        if (!src.isMesh) return;
+        const o = src.clone();
+        o.geometry = src.geometry.clone();
+        o.material = Array.isArray(src.material) ? src.material.map((m) => m.clone()) : src.material.clone();
+        o.userData = {
+          ...src.userData,
+          partId: (src.userData.partId || src.name) + sf,
+          label: (src.userData.label || src.name) + lb
+        };
+        o.position.multiplyScalar(scale).applyQuaternion(quat).add(pos);
+        o.quaternion.premultiply(quat);
+        o.scale.multiplyScalar(scale);
+        v.fromArray(src.userData.explode || [0, 0, 0]).applyMatrix4(turn);
+        o.userData.explode = [v.x + explode[0], v.y + explode[1], v.z + explode[2]];
+        if (src.userData.k && src.userData.k.t === 'sl') o.userData.k = { ...src.userData.k, l: src.userData.k.l * scale };
+        this.root.add(o);
+        const part = this._part(o);
+        this.parts.push(part);
+        newParts.push(part);
+      });
+      upgraded = true;
+    }
+
+    if (upgraded) {
+      this._applyAutoKinematics(newParts);
+      this.setTransparent(this.transparent);
+      this.root.userData.customUnitMounts = [];
+    }
+    return upgraded;
   }
 
   // Jeden Luftfilter gegen den gewählten tauschen: Achse und Größe ergeben sich aus dem vorhandenen Filter

@@ -523,8 +523,7 @@ export function planCustomTuning(preset, parts, stock) {
   }
 
   for (const [slot, options] of Object.entries(BOLT_ON_OPTIONS)) {
-    const forceBoostValve = slot === 'wastegate' && boosted && safeParts.wastegate && options.includes(safeParts.wastegate);
-    if (!changed(slot) && !forceBoostValve) continue;
+    if (!changed(slot)) continue;
     const opt = safeParts[slot];
     if (!options.includes(opt)) continue;
     if (slot === 'twoStrokeCarb') {

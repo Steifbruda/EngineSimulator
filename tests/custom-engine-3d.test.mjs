@@ -40,12 +40,17 @@ function watch(model) {
 const CUSTOM_ARCHES = [
   { name: 'Inline-1 4T', preset: { id: 'c-i1', type: 'inline', cylinders: 1, boreMm: 90, strokeMm: 62, rodLengthMm: 108, fuelType: 'gasoline', aspiration: 'na' } },
   { name: 'Inline-4 4T Turbo', preset: { id: 'c-i4t', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.4 } },
+  { name: 'Inline-6 4T Turbo', preset: { id: 'c-i6t', type: 'inline', cylinders: 6, boreMm: 86, strokeMm: 86, rodLengthMm: 142, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.5 } },
   { name: 'Inline-6 Diesel Turbo', preset: { id: 'c-i6d', type: 'inline', cylinders: 6, boreMm: 102, strokeMm: 120, rodLengthMm: 192, fuelType: 'diesel', aspiration: 'turbo', maxBoostBar: 2.0 } },
   { name: 'Inline-2 2-Takt', preset: { id: 'c-2t2', type: 'inline', cylinders: 2, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'Inline-6 2-Takt Turbo', preset: { id: 'c-2t6t', type: 'inline', cylinders: 6, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.2 } },
+  { name: 'V4 2-Takt', preset: { id: 'c-v4-2t', type: 'v', cylinders: 4, bankAngleDeg: 60, isTwoStroke: true, boreMm: 56, strokeMm: 50.6, rodLengthMm: 102, fuelType: 'gasoline', aspiration: 'na' } },
   { name: 'V6 Turbo', preset: { id: 'c-v6t', type: 'v', cylinders: 6, bankAngleDeg: 60, boreMm: 88, strokeMm: 84, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo' } },
+  { name: 'V8 Biturbo', preset: { id: 'c-v8tt', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo' } },
   { name: 'V8 Crossplane Supercharged', preset: { id: 'c-v8sc', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 103, strokeMm: 92, rodLengthMm: 155, fuelType: 'gasoline', aspiration: 'supercharger' } },
   { name: 'W12 Twin-Turbo', preset: { id: 'c-w12', type: 'v', isWEngine: true, cylinders: 12, bankAngleDeg: 72, boreMm: 84, strokeMm: 90, rodLengthMm: 150, fuelType: 'gasoline', aspiration: 'turbo' } },
   { name: 'Boxer-6', preset: { id: 'c-b6', type: 'boxer', cylinders: 6, bankAngleDeg: 180, boreMm: 102, strokeMm: 81.5, rodLengthMm: 132, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'Boxer-6 Turbo', preset: { id: 'c-b6t', type: 'boxer', cylinders: 6, bankAngleDeg: 180, boreMm: 99, strokeMm: 77.5, rodLengthMm: 130, fuelType: 'gasoline', aspiration: 'turbo' } },
   { name: 'Radial-7', preset: { id: 'c-r7', type: 'radial', cylinders: 7, boreMm: 125, strokeMm: 138, rodLengthMm: 245, fuelType: 'gasoline', aspiration: 'na' } },
   { name: 'Wankel-3-Rotor Turbo', preset: { id: 'c-w3t', type: 'rotary', cylinders: 3, boreMm: 80, strokeMm: 80, rodLengthMm: 100, fuelType: 'gasoline', aspiration: 'turbo' } }
 ];
@@ -113,7 +118,7 @@ test('planCustomTuning baut alle prozeduralen Anbauteile ein, animiert sie und r
   const tunedParts = {
     ...stock,
     turboCharger: 'single_k04',
-    wastegate: 'open_bov',
+    wastegate: 'forged_diverter',
     coolingSystem: 'cool_alu',
     transmission: 'manual_6',
     finalDrive: 'fd_short',
@@ -211,4 +216,309 @@ test('Diesel-Stacks Regenklappe, Wastegate-Ventil und Drehschieber-Scheibe sind 
   assert.ok(Math.abs(flap.obj.quaternion.dot(fq0)) < 0.99, 'Regenklappe öffnet mit Abgasstrom');
   assert.ok(wg.obj.position.distanceTo(wp0) > 0.004, 'Wastegate-Ventil öffnet');
   m.dispose();
+});
+
+test('2-Takt Turbo (6-Zyl.) besitzt geschlossenes Plenum, Bar-and-Plate-LLK, keine 6 offenen Filter & überlappungsfreie Zylinder', () => {
+  const preset = { id: 'c-2t6t-check', type: 'inline', cylinders: 6, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.2 };
+  const model = new EngineModel(buildCustomEngineModel(preset));
+  const ids = new Set(collectIds(model));
+
+  for (const required of ['intake_manifold', 'throttle_body', 'intercooler_tubes', 'intercooler_fins', 'turbine_housing_1', 'compressor_housing_1', 'charge_pipe_hot_1', 'charge_pipe_cold', 'air_filter_1', 'air_filter_cap_1', 'downpipe_1', 'lambda_sensor_1']) {
+    assert.ok(ids.has(required), `fehlendes Bauteil beim 6-Zyl. 2-Takt Turbo: ${required}`);
+  }
+  for (let i = 2; i <= 6; i++) {
+    assert.ok(!ids.has(`air_filter_${i}`), `unerwarteter offener Einzelfilter air_filter_${i} beim aufgeladenen 2-Takter`);
+  }
+
+  // Überlappungsfreiheit der 6 Kühlrippen-Zylinder entlang X
+  const cylBoxes = [];
+  for (let i = 1; i <= 6; i++) {
+    const p = model.parts.find((x) => x.obj.userData.partId === `cylinder_${i}`);
+    assert.ok(p, `cylinder_${i} fehlt`);
+    p.obj.updateWorldMatrix(true, false);
+    const b = new THREE.Box3().setFromObject(p.obj);
+    cylBoxes.push(b);
+  }
+  cylBoxes.sort((a, b) => a.min.x - b.min.x);
+  for (let i = 0; i < cylBoxes.length - 1; i++) {
+    assert.ok(cylBoxes[i].max.x <= cylBoxes[i + 1].min.x + 0.002, `Zylinder ${i + 1} und ${i + 2} überlappen sich in X`);
+  }
+
+  model.dispose();
+});
+
+test('V4 2-Takt Turbo, COP-Zündspulen-Höhe, Diesel-Leitungen & timing_cover/valve_cover_bolts', () => {
+  // V4 2-Takt Turbo: geschlossenes Plenum + 2 Abgaskrümmer + 2 Turbos
+  const v4t = new EngineModel(buildCustomEngineModel({
+    id: 'c-v4-2tt', type: 'v', cylinders: 4, bankAngleDeg: 90, isTwoStroke: true,
+    boreMm: 56, strokeMm: 50.6, rodLengthMm: 102, fuelType: 'gasoline', aspiration: 'turbo'
+  }));
+  const v4Ids = new Set(collectIds(v4t));
+  for (const id of ['intake_manifold', 'exhaust_manifold_1', 'exhaust_manifold_2', 'turbine_housing_1', 'turbine_housing_2']) {
+    assert.ok(v4Ids.has(id), `V4 2T Turbo fehlt: ${id}`);
+  }
+  v4t.dispose();
+
+  // Inline-6 4T Turbo: COP-Zündspulen bündig auf Ventildeckel + valve_cover_bolts + timing_cover
+  const i6 = new EngineModel(buildCustomEngineModel({
+    id: 'c-i6-cop', type: 'inline', cylinders: 6,
+    boreMm: 86, strokeMm: 86, rodLengthMm: 142, fuelType: 'gasoline', aspiration: 'turbo'
+  }));
+  const i6Ids = new Set(collectIds(i6));
+  assert.ok(i6Ids.has('valve_cover_bolts'), 'valve_cover_bolts fehlt');
+  assert.ok(i6Ids.has('timing_cover'), 'timing_cover fehlt');
+  const vc = i6.parts.find((p) => p.obj.userData.partId === 'valve_cover');
+  const coil = i6.parts.find((p) => p.obj.userData.partId === 'ignition_coil_1');
+  assert.ok(vc && coil);
+  i6.object.updateMatrixWorld(true);
+  const vcBox = new THREE.Box3().setFromObject(vc.obj);
+  const coilBox = new THREE.Box3().setFromObject(coil.obj);
+  assert.ok(Math.abs(coilBox.max.y - vcBox.max.y) < 0.035, `COP-Zündspule schwebt (${coilBox.max.y.toFixed(3)} vs VC ${vcBox.max.y.toFixed(3)})`);
+  i6.dispose();
+
+  // Diesel Common-Rail: fuel_line_1..6 vorhanden
+  const d6 = new EngineModel(buildCustomEngineModel({
+    id: 'c-i6-diesel', type: 'inline', cylinders: 6,
+    boreMm: 102, strokeMm: 120, rodLengthMm: 192, fuelType: 'diesel', aspiration: 'turbo'
+  }));
+  const d6Ids = new Set(collectIds(d6));
+  for (let i = 1; i <= 6; i++) {
+    assert.ok(d6Ids.has(`fuel_line_${i}`), `Diesel Hochdruckleitung fuel_line_${i} fehlt`);
+  }
+  d6.dispose();
+});
+
+test('Sauger-Abgasanlage: echter Fächerkrümmer, koaxiale vertikale Downpipe & Katalysator (R6, V8, Wankel)', () => {
+  const cases = [
+    { name: 'R6 Sauger', preset: { id: 'c-i6-na', type: 'inline', cylinders: 6, boreMm: 86, strokeMm: 86, rodLengthMm: 142, fuelType: 'gasoline', aspiration: 'na' }, sf: '' },
+    { name: 'V8 Sauger', preset: { id: 'c-v8-na', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 92, strokeMm: 86, rodLengthMm: 148, fuelType: 'gasoline', aspiration: 'na' }, sf: '_1' },
+    { name: 'Wankel 3-Rotor Sauger', preset: { id: 'c-w3-na', type: 'rotary', cylinders: 3, boreMm: 80, strokeMm: 80, rodLengthMm: 100, fuelType: 'gasoline', aspiration: 'na' }, sf: '' }
+  ];
+  for (const { name, preset, sf } of cases) {
+    const model = new EngineModel(buildCustomEngineModel(preset));
+    model.object.updateMatrixWorld(true);
+    const em = model.parts.find((p) => p.obj.userData.partId === `exhaust_manifold${sf}`);
+    const dp = model.parts.find((p) => p.obj.userData.partId === `downpipe${sf}`);
+    const cat = model.parts.find((p) => p.obj.userData.partId === `catalyst${sf}`);
+    const lam = model.parts.find((p) => p.obj.userData.partId === `lambda_sensor${sf}`);
+    assert.ok(em && dp && cat && lam, `${name}: Abgas-Bauteile fehlen`);
+
+    const emBox = new THREE.Box3().setFromObject(em.obj);
+    const dpBox = new THREE.Box3().setFromObject(dp.obj);
+    const catBox = new THREE.Box3().setFromObject(cat.obj);
+    const dpC = dpBox.getCenter(new THREE.Vector3());
+    const catC = catBox.getCenter(new THREE.Vector3());
+    const catSz = catBox.getSize(new THREE.Vector3());
+    const dpSz = dpBox.getSize(new THREE.Vector3());
+
+    // Katalysator & Downpipe stehen vertikal und sind koaxial (im Welt-/Y-up-Raum ist Z-up => Y-Achse!)
+    assert.ok(dpSz.y > dpSz.x && dpSz.y > dpSz.z, `${name}: Downpipe steht nicht vertikal`);
+    assert.ok(Math.abs(catC.x - dpC.x) < 0.025 && Math.abs(catC.z - dpC.z) < 0.025, `${name}: Katalysator nicht koaxial zu Downpipe`);
+    assert.ok(catSz.y >= catSz.x * 0.8, `${name}: Katalysator liegt quer (${catSz.x.toFixed(3)} vs ${catSz.y.toFixed(3)})`);
+    assert.ok(emBox.intersectsBox(dpBox.clone().expandByScalar(0.03)), `${name}: Downpipe hat Spalt zum Krümmer`);
+    model.dispose();
+  }
+});
+
+test('replaceBaseMounts tauscht prozedurale Lader gegen echte Blender-GLB-Einheiten (turbo, turbo-m, turbo-vtg) ohne Leaks', async () => {
+  const turboGltf = await loadGlb('assets/models/parts/units/turbo.glb');
+  const turboMGltf = await loadGlb('assets/models/parts/units/turbo-m.glb');
+  const turboVtgGltf = await loadGlb('assets/models/parts/units/turbo-vtg.glb');
+  const loadedUnits = {
+    turbo: turboGltf.scene,
+    'turbo-m': turboMGltf.scene,
+    'turbo-vtg': turboVtgGltf.scene
+  };
+
+  // Custom V8 Biturbo nutzt turbo + turbo-m
+  const v8Preset = { id: 'c-v8-glb-swap', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo' };
+  const v8Stock = EngineSim.getDefaultPartsForPreset(v8Preset);
+  const v8Model = new EngineModel(buildCustomEngineModel(v8Preset, v8Stock));
+  const res = watch(v8Model);
+  res.scan();
+  assert.ok(v8Model.root.userData.customUnitMounts.length === 2, 'V8 Biturbo meldet 2 Mounts');
+  const ok = v8Model.replaceBaseMounts(loadedUnits);
+  assert.equal(ok, true);
+  res.scan();
+  const ids = collectIds(v8Model);
+  assert.equal(new Set(ids).size, ids.length, 'keine doppelten partIds nach GLB-Swap');
+  assert.ok(ids.includes('turbine_housing_1') && ids.includes('turbine_housing_2'));
+
+  // Spin-Animation an GLB-Turborädern prüfen
+  const cw = v8Model.parts.find((p) => p.obj.userData.partId === 'compressor_wheel_1');
+  v8Model.pose(0, { spin: 0 });
+  const q0 = cw.obj.quaternion.clone();
+  v8Model.pose(0, { spin: 1.5 });
+  assert.ok(Math.abs(cw.obj.quaternion.dot(q0)) < 0.99, 'GLB Verdichterrad dreht sich');
+
+  // Tuning anwenden + rückbauen: GLB-Turbo bleibt erhalten
+  const plan = planCustomTuning(v8Preset, { ...v8Stock, camshaft: 'cam_race' }, v8Stock);
+  v8Model.applyTuning({ plan, kits: [], units: {}, filter: null });
+  v8Model.applyTuning({ plan: planCustomTuning(v8Preset, v8Stock, v8Stock), kits: [], units: {}, filter: null });
+  assert.ok(collectIds(v8Model).includes('compressor_housing_1'), 'GLB-Turbo bleibt nach Tuning-Rückbau erhalten');
+
+  res.scan();
+  v8Model.dispose();
+  assert.equal(res.open.size, 0, '0 Leaks nach replaceBaseMounts + applyTuning + dispose');
+
+  // Diesel I4 nutzt turbo-vtg mit beweglichen Leitschaufeln
+  const dPreset = { id: 'c-d4-vtg', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'diesel', aspiration: 'turbo' };
+  const dModel = new EngineModel(buildCustomEngineModel(dPreset));
+  const dRes = watch(dModel);
+  dRes.scan();
+  assert.equal(dModel.replaceBaseMounts(loadedUnits), true);
+  const vtg = dModel.parts.find((p) => p.obj.userData.partId === 'vtg_vanes_1');
+  assert.ok(vtg && vtg.k && vtg.k.t === 'vtg', 'GLB VTG-Leitschaufeln sind animiert');
+  dRes.scan();
+  dModel.dispose();
+  assert.equal(dRes.open.size, 0, '0 Leaks nach Diesel VTG GLB-Swap');
+});
+
+test('Custom I4 Turbo trifft i4-sport.glb Proportionen (breiter DOHC-Kopf, zentrierter Turbo, kompakter Krümmer)', () => {
+  const model = new EngineModel(buildCustomEngineModel({
+    id: 'c-i4-parity', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo'
+  }));
+  const byId = (id) => model.parts.find((p) => p.obj.userData.partId === id);
+  const localBox = (id) => {
+    const p = byId(id);
+    assert.ok(p, `${id} fehlt`);
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale));
+  };
+
+  const head = localBox('cylinder_head');
+  const headSz = head.getSize(new THREE.Vector3());
+  assert.ok(headSz.y >= 0.155 && headSz.y <= 0.185, `DOHC-Kopfbreite i4-sport-nah: ${headSz.y.toFixed(3)}`);
+  assert.ok(headSz.z >= 0.110 && headSz.z <= 0.138, `DOHC-Kopfhöhe i4-sport-nah: ${headSz.z.toFixed(3)}`);
+
+  const vc = localBox('valve_cover');
+  const vcC = vc.getCenter(new THREE.Vector3());
+  assert.ok(vc.getSize(new THREE.Vector3()).y >= headSz.y * 0.96, 'Ventildeckel nutzt volle Kopfbreite');
+
+  const turbo = localBox('turbo_center_housing_1');
+  const turboC = turbo.getCenter(new THREE.Vector3());
+  assert.ok(Math.abs(turboC.x) < 0.035, `Turbo X nahe Mitte: ${turboC.x.toFixed(3)}`);
+  assert.ok(turboC.y > 0.18 && turboC.y < 0.26, `Turbo Y frei neben Kopf: ${turboC.y.toFixed(3)}`);
+
+  const p1 = localBox('piston_1').getCenter(new THREE.Vector3());
+  const p4 = localBox('piston_4').getCenter(new THREE.Vector3());
+  const mani = localBox('exhaust_manifold');
+  assert.ok(mani.min.x >= p1.x - 0.045 && mani.max.x <= p4.x + 0.045, `Abgaskrümmer steht nicht über Zyl 1/4 hinaus (${mani.min.x.toFixed(3)}..${mani.max.x.toFixed(3)})`);
+
+  const im = localBox('intake_manifold');
+  assert.ok(im.min.z > 0.22 && im.max.z >= vcC.z, `Ansaugplenum hoch & geschwungen (${im.min.z.toFixed(3)}..${im.max.z.toFixed(3)})`);
+  model.dispose();
+});
+
+test('Workshop water_air Ladeluftkühler sitzt eng vor dem Block (kein schwebender Kühler) auf Custom I4 Turbo & i4-sport', async () => {
+  // 1. Custom I4 Turbo + water_air
+  const preset = { id: 'c-i4-w2a', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.4 };
+  const stock = EngineSim.getDefaultPartsForPreset(preset);
+  const parts = { ...stock, turboCharger: 'single_k04', intercooler: 'water_air' };
+  const cModel = new EngineModel(buildCustomEngineModel(preset, parts));
+  const cRes = watch(cModel);
+  cRes.scan();
+  cModel.applyTuning({ plan: planCustomTuning(preset, parts, stock), kits: [], units: {}, filter: null });
+  cRes.scan();
+  const cBodyFront = Math.min(...cModel.parts.filter((p) => !/^(intercooler_|charge_pipe_)/.test(p.obj.userData.partId)).map((p) => {
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale)).min.x;
+  }));
+  const cW2a = cModel.parts.find((p) => p.obj.userData.partId.startsWith('intercooler_w2a'));
+  assert.ok(cW2a, 'Custom intercooler_w2a fehlt');
+  cW2a.obj.geometry.computeBoundingBox();
+  const cW2aBox = cW2a.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(cW2a.pos, cW2a.quat, cW2a.scale));
+  assert.ok(cBodyFront - cW2aBox.min.x < 0.25, `Custom W2A/Wärmetauscher nicht zu weit vor dem Motor (${(cBodyFront - cW2aBox.min.x).toFixed(3)}m)`);
+  cModel.dispose();
+  assert.equal(cRes.open.size, 0, '0 Leaks Custom water_air');
+
+  // 2. i4-sport + single_gt30 + water_air
+  const i4Stock = stockParts('i4-sport');
+  const i4Parts = { ...i4Stock, turboCharger: 'single_gt30', intercooler: 'water_air' };
+  const i4Model = new EngineModel(await loadGlb('assets/models/engines/i4-sport.glb'));
+  const i4Res = watch(i4Model);
+  i4Res.scan();
+  const i4Plan = planTuning('i4-sport', i4Parts, i4Stock);
+  i4Model.applyTuning(await loadTuning('i4-sport', i4Plan, load));
+  i4Res.scan();
+  const i4BodyFront = Math.min(...i4Model.parts.filter((p) => !/^(intercooler_|charge_pipe_)/.test(p.obj.userData.partId)).map((p) => {
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale)).min.x;
+  }));
+  const i4W2aParts = i4Model.parts.filter((p) => p.obj.userData.partId.startsWith('intercooler_w2a'));
+  assert.ok(i4W2aParts.length > 0, 'i4-sport intercooler_w2a fehlt');
+  const i4W2aMinX = Math.min(...i4W2aParts.map((p) => {
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale)).min.x;
+  }));
+  assert.ok(i4BodyFront - i4W2aMinX < 0.25, `i4-sport W2A/Wärmetauscher zu weit vor dem Block (${(i4BodyFront - i4W2aMinX).toFixed(3)}m)`);
+  i4Model.dispose();
+  assert.equal(i4Res.open.size, 0, '0 Leaks i4-sport water_air');
+});
+
+test('360°-Kapselung: keine freiliegenden Pleuel, Kolben oder schwebenden Zylinder in allen Bauarten (inkl. 2-Takt Langpleuel, Boxer & Stern)', () => {
+  const cases = [
+    { name: 'I4 4T std',          p: { id: 'seal-i4',   type: 'inline', cylinders: 4,  boreMm: 86,  strokeMm: 86,   rodLengthMm: 144, aspiration: 'turbo' } },
+    { name: 'I4 4T longstroke',   p: { id: 'seal-i4l',  type: 'inline', cylinders: 4,  boreMm: 76,  strokeMm: 108,  rodLengthMm: 160, aspiration: 'turbo' } },
+    { name: 'I6 4T bigdiesel',    p: { id: 'seal-i6d',  type: 'inline', cylinders: 6,  boreMm: 102, strokeMm: 120,  rodLengthMm: 192, fuelType: 'diesel', aspiration: 'turbo' } },
+    { name: 'V8 4T',              p: { id: 'seal-v8',   type: 'v',      cylinders: 8,  bankAngleDeg: 90, boreMm: 86, strokeMm: 86, rodLengthMm: 144, aspiration: 'turbo' } },
+    { name: 'W12 4T',             p: { id: 'seal-w12',  type: 'v',      isWEngine: true, cylinders: 12, bankAngleDeg: 72, boreMm: 84, strokeMm: 90, rodLengthMm: 150, aspiration: 'turbo' } },
+    { name: 'Boxer-6 4T',         p: { id: 'seal-b6',   type: 'boxer',  cylinders: 6,  bankAngleDeg: 180, boreMm: 99, strokeMm: 77.5, rodLengthMm: 130, aspiration: 'turbo' } },
+    { name: 'I6 2T std',          p: { id: 'seal-2t6',  type: 'inline', cylinders: 6,  isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, aspiration: 'turbo' } },
+    { name: 'I6 2T longrod',      p: { id: 'seal-2t6l', type: 'inline', cylinders: 6,  isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 140, aspiration: 'turbo' } },
+    { name: 'V4 2T',              p: { id: 'seal-2tv4', type: 'v',      cylinders: 4,  bankAngleDeg: 60, isTwoStroke: true, boreMm: 56, strokeMm: 50.6, rodLengthMm: 102, aspiration: 'turbo' } },
+    { name: 'Boxer-4 2T',         p: { id: 'seal-2tb4', type: 'boxer',  cylinders: 4,  bankAngleDeg: 180, isTwoStroke: true, boreMm: 76, strokeMm: 70, rodLengthMm: 126, aspiration: 'turbo' } },
+    { name: 'Radial-7',           p: { id: 'seal-r7',   type: 'radial', cylinders: 7,  boreMm: 125, strokeMm: 138, rodLengthMm: 245, aspiration: 'na' } }
+  ];
+  const shellRe = /^(engine_block|crankcase|crankcase_left|crankcase_right|oil_pan|cylinder_\d+|cylinder_head(_\d+)?)$/;
+
+  for (const { name, p } of cases) {
+    const m = new EngineModel(buildCustomEngineModel(p));
+    const shellBoxes = [];
+    for (const pt of m.parts) {
+      if (!shellRe.test(pt.obj.userData.partId)) continue;
+      pt.obj.geometry.computeBoundingBox();
+      shellBoxes.push(pt.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(pt.pos, pt.quat, pt.scale)));
+    }
+    if (p.isTwoStroke) {
+      const caseBox = new THREE.Box3();
+      for (const pt of m.parts) {
+        if (!/^crankcase_(left|right)$/.test(pt.obj.userData.partId)) continue;
+        pt.obj.geometry.computeBoundingBox();
+        caseBox.union(pt.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(pt.pos, pt.quat, pt.scale)));
+      }
+      const c1 = m.parts.find((pt) => pt.obj.userData.partId === 'cylinder_1');
+      c1.obj.geometry.computeBoundingBox();
+      const cylBox = c1.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(c1.pos, c1.quat, c1.scale));
+      assert.ok(cylBox.intersectsBox(caseBox), `${name}: cylinder_1 schwebt über dem Kurbelgehäuse`);
+    }
+
+    let worstExposed = 0;
+    let worstInfo = '';
+    const v = new THREE.Vector3();
+    const clamped = new THREE.Vector3();
+    for (let deg = 0; deg < 360; deg += 30) {
+      m.pose(deg);
+      for (const pt of m.parts) {
+        if (!/^(conrod_1|conrod_cap_1|piston_1)$/.test(pt.obj.userData.partId)) continue;
+        const pos = pt.obj.geometry.attributes.position;
+        const mat = new THREE.Matrix4().compose(pt.obj.position, pt.obj.quaternion, pt.obj.scale);
+        for (let i = 0; i < pos.count; i += 4) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(mat);
+          let minDist = Infinity;
+          for (const sb of shellBoxes) {
+            clamped.copy(v).clamp(sb.min, sb.max);
+            const d = v.distanceTo(clamped);
+            if (d < minDist) minDist = d;
+          }
+          if (minDist > worstExposed) {
+            worstExposed = minDist;
+            worstInfo = `${pt.obj.userData.partId}@${deg}°`;
+          }
+        }
+      }
+    }
+    assert.ok(worstExposed < 0.002, `${name}: ${worstInfo} ragt ${(worstExposed * 1000).toFixed(1)}mm aus dem Gehäuse heraus`);
+    m.dispose();
+  }
 });

@@ -40,12 +40,17 @@ function watch(model) {
 const CUSTOM_ARCHES = [
   { name: 'Inline-1 4T', preset: { id: 'c-i1', type: 'inline', cylinders: 1, boreMm: 90, strokeMm: 62, rodLengthMm: 108, fuelType: 'gasoline', aspiration: 'na' } },
   { name: 'Inline-4 4T Turbo', preset: { id: 'c-i4t', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.4 } },
+  { name: 'Inline-6 4T Turbo', preset: { id: 'c-i6t', type: 'inline', cylinders: 6, boreMm: 86, strokeMm: 86, rodLengthMm: 142, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.5 } },
   { name: 'Inline-6 Diesel Turbo', preset: { id: 'c-i6d', type: 'inline', cylinders: 6, boreMm: 102, strokeMm: 120, rodLengthMm: 192, fuelType: 'diesel', aspiration: 'turbo', maxBoostBar: 2.0 } },
   { name: 'Inline-2 2-Takt', preset: { id: 'c-2t2', type: 'inline', cylinders: 2, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'Inline-6 2-Takt Turbo', preset: { id: 'c-2t6t', type: 'inline', cylinders: 6, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.2 } },
+  { name: 'V4 2-Takt', preset: { id: 'c-v4-2t', type: 'v', cylinders: 4, bankAngleDeg: 60, isTwoStroke: true, boreMm: 56, strokeMm: 50.6, rodLengthMm: 102, fuelType: 'gasoline', aspiration: 'na' } },
   { name: 'V6 Turbo', preset: { id: 'c-v6t', type: 'v', cylinders: 6, bankAngleDeg: 60, boreMm: 88, strokeMm: 84, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo' } },
+  { name: 'V8 Biturbo', preset: { id: 'c-v8tt', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo' } },
   { name: 'V8 Crossplane Supercharged', preset: { id: 'c-v8sc', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 103, strokeMm: 92, rodLengthMm: 155, fuelType: 'gasoline', aspiration: 'supercharger' } },
   { name: 'W12 Twin-Turbo', preset: { id: 'c-w12', type: 'v', isWEngine: true, cylinders: 12, bankAngleDeg: 72, boreMm: 84, strokeMm: 90, rodLengthMm: 150, fuelType: 'gasoline', aspiration: 'turbo' } },
   { name: 'Boxer-6', preset: { id: 'c-b6', type: 'boxer', cylinders: 6, bankAngleDeg: 180, boreMm: 102, strokeMm: 81.5, rodLengthMm: 132, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'Boxer-6 Turbo', preset: { id: 'c-b6t', type: 'boxer', cylinders: 6, bankAngleDeg: 180, boreMm: 99, strokeMm: 77.5, rodLengthMm: 130, fuelType: 'gasoline', aspiration: 'turbo' } },
   { name: 'Radial-7', preset: { id: 'c-r7', type: 'radial', cylinders: 7, boreMm: 125, strokeMm: 138, rodLengthMm: 245, fuelType: 'gasoline', aspiration: 'na' } },
   { name: 'Wankel-3-Rotor Turbo', preset: { id: 'c-w3t', type: 'rotary', cylinders: 3, boreMm: 80, strokeMm: 80, rodLengthMm: 100, fuelType: 'gasoline', aspiration: 'turbo' } }
 ];
@@ -113,7 +118,7 @@ test('planCustomTuning baut alle prozeduralen Anbauteile ein, animiert sie und r
   const tunedParts = {
     ...stock,
     turboCharger: 'single_k04',
-    wastegate: 'open_bov',
+    wastegate: 'forged_diverter',
     coolingSystem: 'cool_alu',
     transmission: 'manual_6',
     finalDrive: 'fd_short',
@@ -211,4 +216,33 @@ test('Diesel-Stacks Regenklappe, Wastegate-Ventil und Drehschieber-Scheibe sind 
   assert.ok(Math.abs(flap.obj.quaternion.dot(fq0)) < 0.99, 'Regenklappe öffnet mit Abgasstrom');
   assert.ok(wg.obj.position.distanceTo(wp0) > 0.004, 'Wastegate-Ventil öffnet');
   m.dispose();
+});
+
+test('2-Takt Turbo (6-Zyl.) besitzt geschlossenes Plenum, Bar-and-Plate-LLK, keine 6 offenen Filter & überlappungsfreie Zylinder', () => {
+  const preset = { id: 'c-2t6t-check', type: 'inline', cylinders: 6, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.2 };
+  const model = new EngineModel(buildCustomEngineModel(preset));
+  const ids = new Set(collectIds(model));
+
+  for (const required of ['intake_manifold', 'throttle_body', 'intercooler_tubes', 'intercooler_fins', 'turbine_housing_1', 'compressor_housing_1', 'charge_pipe_hot_1', 'charge_pipe_cold', 'air_filter_1', 'air_filter_cap_1', 'downpipe_1', 'lambda_sensor_1']) {
+    assert.ok(ids.has(required), `fehlendes Bauteil beim 6-Zyl. 2-Takt Turbo: ${required}`);
+  }
+  for (let i = 2; i <= 6; i++) {
+    assert.ok(!ids.has(`air_filter_${i}`), `unerwarteter offener Einzelfilter air_filter_${i} beim aufgeladenen 2-Takter`);
+  }
+
+  // Überlappungsfreiheit der 6 Kühlrippen-Zylinder entlang X
+  const cylBoxes = [];
+  for (let i = 1; i <= 6; i++) {
+    const p = model.parts.find((x) => x.obj.userData.partId === `cylinder_${i}`);
+    assert.ok(p, `cylinder_${i} fehlt`);
+    p.obj.updateWorldMatrix(true, false);
+    const b = new THREE.Box3().setFromObject(p.obj);
+    cylBoxes.push(b);
+  }
+  cylBoxes.sort((a, b) => a.min.x - b.min.x);
+  for (let i = 0; i < cylBoxes.length - 1; i++) {
+    assert.ok(cylBoxes[i].max.x <= cylBoxes[i + 1].min.x + 0.002, `Zylinder ${i + 1} und ${i + 2} überlappen sich in X`);
+  }
+
+  model.dispose();
 });

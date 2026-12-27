@@ -166,7 +166,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261227c');
+          const mod = await import('./engine3d/engine3d-view.js?v=20261227d');
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
           if (engine3DView.setAutoRotate) engine3DView.setAutoRotate(autoRotate3D);
           needsStaticRender = true;
@@ -469,7 +469,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227c');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227d');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -645,7 +645,7 @@
       }
       if (patchnotesLoaded || !patchnotesBody) return;
       try {
-        const res = await fetch('CHANGELOG.md?v=20261227c', { cache: 'no-cache' });
+        const res = await fetch('CHANGELOG.md?v=20261227d', { cache: 'no-cache' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const mdText = await res.text();
         renderPatchnotesMarkdown(mdText);

@@ -149,6 +149,7 @@
       this.turboSpool = 0.0;
       this.turboRpm = 0;
       this.bovPulse = 0.0;
+      this.bovBoostBar = 0.0;
       this.peakBoostForBov = 0;
       this.bovLatched = false;
       this.wastegateOpen = 0.0;
@@ -516,6 +517,11 @@
         screamerPipe: wg.screamer,
         bovGain: wg.bovGain,
         compressorFlutter: wg.flutter,
+        wastegateId: wg ? wg.id : 'internal_recirc',
+        midpipeId: hasMid && mid ? mid.id : 'mid_stock',
+        mufflerId: hasMuf && muf ? muf.id : 'muf_stock',
+        headerId: hasHdr && hdr ? hdr.id : 'hdr_cast',
+        turboMaxBoostBar: hasTurbo && tc ? (tc.maxBoostBar || 0) : 0,
         itbInstalled: air.id === 'itb' || (isCarbureted && carb && (carb.perCylinder || carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer')),
         itbRasp: air.itbRasp + (isCarbureted && carb && (carb.perCylinder || carb.id === 'carb_quad_itb' || carb.id === 'mfi_kugelfischer') ? 0.35 : 0),
         intakeGain: air.intakeGain * (isCarbureted ? 1.15 : 1.0),
@@ -794,11 +800,22 @@
           this.exhaustFlame = Math.min(1.0, this.exhaustFlame + 0.75);
         }
       }
-      // Manual non-FFS upshift with boost releases BOV / Turbo Flutter scaled directly by boost pressure (turbo only)
-      if (isUpshift && trans.kind === 'manual' && !this.ecu.flatFootShift && this.hw.hasTurbo && this.boostBar > 0.10 && this.ignitionOn) {
+      // Upshift with boost releases BOV / Turbo Flutter scaled directly by boost pressure (turbo only)
+      const shiftBovAllowed =
+        isUpshift &&
+        this.hw.hasTurbo &&
+        this.boostBar > 0.12 &&
+        this.ignitionOn &&
+        ((trans.kind === 'manual' && !this.ecu.flatFootShift) ||
+          trans.kind === 'auto' ||
+          trans.kind === 'dct' ||
+          trans.kind === 'sequential');
+      if (shiftBovAllowed) {
         const boostNorm = Math.min(1.0, Math.pow(this.boostBar / 1.8, 0.85));
+        const shiftScale = trans.kind === 'dct' || trans.kind === 'sequential' ? 0.78 : 1.0;
         const effGain = this.hw.compressorFlutter >= 0.30 ? Math.max(0.85, this.hw.bovGain) : Math.max(0.45, this.hw.bovGain);
-        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, boostNorm * effGain));
+        this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, boostNorm * effGain * shiftScale));
+        this.bovBoostBar = this.boostBar;
         this.bovLatched = true;
         this.peakBoostForBov = 0;
       }
@@ -1268,26 +1285,30 @@
 
       if (requestedThrottle > 0.38) {
         this.bovLatched = false;
-        if (this.boostBar > 0.14) {
+        if (this.boostBar > 0.08) {
           this.peakBoostForBov = Math.max(this.peakBoostForBov, this.boostBar);
         }
       }
 
-      const fastLift = this.prevThrottleInput - requestedThrottle > 0.18 && this.boostBar > 0.10;
-      const smoothLift = !this.bovLatched && requestedThrottle < 0.30 && this.peakBoostForBov > 0.10;
+      const fastLift = this.prevThrottleInput - requestedThrottle > 0.18 && this.boostBar > 0.08;
+      const smoothLift = !this.bovLatched && requestedThrottle < 0.30 && this.peakBoostForBov > 0.08;
 
       if ((fastLift || smoothLift) && hw.hasTurbo) {
         const relBoost = Math.max(this.boostBar, this.peakBoostForBov);
-        // Scale strictly with actual boost pressure (0.1 bar = whisper, 1.8+ bar = full blast)
+        // Scale strictly with actual boost pressure (0.08 bar = subtle whisper/chirp, 1.8+ bar = full blast)
         const boostNorm = Math.min(1.0, Math.pow(Math.max(0, relBoost) / 1.8, 0.85));
         const effGain = hw.compressorFlutter >= 0.30 ? Math.max(0.85, hw.bovGain) : Math.max(0.45, hw.bovGain);
         this.bovPulse = Math.min(1.0, Math.max(this.bovPulse, boostNorm * effGain));
+        this.bovBoostBar = relBoost;
         this.turboSpool *= 0.86;
         this.bovLatched = true;
         this.peakBoostForBov = 0;
       }
       this.prevThrottleInput = requestedThrottle;
       this.bovPulse = Math.max(0, this.bovPulse - dt * 2.2);
+      if (this.bovPulse <= 0.001) {
+        this.bovBoostBar = Math.max(0, (this.bovBoostBar || 0) - dt * 1.5);
+      }
 
       // ECU Boost Target from 8x8 map + Boost-by-Gear
       const mapTargetBoost = sampleTable2D(

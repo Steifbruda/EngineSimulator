@@ -1,9 +1,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227b';
-import { buildCustomEngineModel } from './custom-engine.js?v=20261227b';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227b';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261227b';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227c';
+import { buildCustomEngineModel } from './custom-engine.js?v=20261227c';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227c';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261227c';
 import {
   createPiston,
   createConrod,
@@ -12,7 +12,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261227b';
+} from './parts-core.js?v=20261227c';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
@@ -188,6 +188,14 @@ export class Engine3DView {
 
   setExplode(val) {
     this.explode = Math.max(0, Math.min(1, Number(val) || 0));
+  }
+
+  setAutoRotate(enabled) {
+    this.autoRotate = Boolean(enabled);
+    if (this.controls) {
+      this.controls.autoRotate = this.autoRotate;
+      this.controls.autoRotateSpeed = 1.6;
+    }
   }
 
   setTransparent(flag) {

@@ -1104,6 +1104,7 @@
 
             for (const opt of filteredOpts) {
               const tierClass = opt.tier ? `tier-${opt.tier}` : 'tier-stock';
+              const chipsHtml = this._formatOptionChipsHtml(opt);
               const card = document.createElement('button');
               card.className = 'part-card' + (opt.id === equippedId ? ' equipped' : '');
               card.innerHTML = `
@@ -1112,6 +1113,7 @@
                   <span class="part-badge ${tierClass}">${opt.badge}</span>
                 </div>
                 <p class="part-desc">${opt.desc}</p>
+                ${chipsHtml}
               `;
               card.addEventListener('click', () => {
                 if (slot.slotId === 'fuelType') {
@@ -1157,6 +1159,45 @@
       }
 
       this.renderBuildHealth();
+    }
+
+    _formatOptionChipsHtml(opt) {
+      if (!opt) return '';
+      const chips = [];
+      const add = (text, cls = 'chip-info') => {
+        if (chips.length < 4) chips.push(`<span class="part-chip ${cls}">${text}</span>`);
+      };
+      if (opt.maxBoostBar > 0) add(`+${opt.maxBoostBar.toFixed(2)} bar`, 'chip-pos');
+      if (opt.nosPs > 0) add(`+${Math.round(opt.nosPs)} PS NOS`, 'chip-pos');
+      if (opt.flowBonus && opt.flowBonus !== 1) {
+        const pct = Math.round((opt.flowBonus - 1) * 100);
+        if (pct !== 0) add(`${pct > 0 ? '+' : ''}${pct}% Flow`, pct > 0 ? 'chip-pos' : 'chip-warn');
+      }
+      if (opt.veBonus) {
+        const pct = Math.round(opt.veBonus * 100);
+        if (pct !== 0) add(`${pct > 0 ? '+' : ''}${pct}% VE`, pct > 0 ? 'chip-pos' : 'chip-warn');
+      }
+      if (opt.safeRpmBonus) {
+        add(`${opt.safeRpmBonus > 0 ? '+' : ''}${Math.round(opt.safeRpmBonus)} U/min`, opt.safeRpmBonus > 0 ? 'chip-pos' : 'chip-warn');
+      }
+      if (opt.maxSafeBoostAdd > 0) add(`+${opt.maxSafeBoostAdd.toFixed(2)} bar fest`, 'chip-pos');
+      if (opt.crDelta) add(`${opt.crDelta > 0 ? '+' : ''}${opt.crDelta.toFixed(1)}:1 CR`, 'chip-info');
+      if (opt.inertiaScale && opt.inertiaScale !== 1) {
+        const pct = Math.round((opt.inertiaScale - 1) * 100);
+        if (pct !== 0) add(`${pct > 0 ? '+' : ''}${pct}% Masse`, pct < 0 ? 'chip-pos' : 'chip-info');
+      }
+      if (opt.coolMarginC > 0) add(`+${Math.round(opt.coolMarginC)} °C Kühl`, 'chip-pos');
+      if (opt.oilCoolMarginC > 0) add(`+${Math.round(opt.oilCoolMarginC)} °C Öl`, 'chip-pos');
+      if (opt.ccPerMin > 0) add(`${Math.round(opt.ccPerMin)} cc/min`, 'chip-info');
+      if (opt.lph > 0) add(`${Math.round(opt.lph)} L/h`, 'chip-info');
+      if (opt.pressureBar > 0) add(`${opt.pressureBar.toFixed(1)} bar`, 'chip-info');
+      if (opt.ratio > 0) add(`i = ${opt.ratio.toFixed(2)}`, 'chip-info');
+      if (Array.isArray(opt.ratios) && opt.ratios.length > 0) add(`${opt.ratios.length} Gänge`, 'chip-info');
+      if (opt.shiftTimeMs > 0) add(`${Math.round(opt.shiftTimeMs)} ms`, 'chip-pos');
+      if (opt.knockMargin > 0) add(`+${opt.knockMargin.toFixed(1)} Klopfsch.`, 'chip-pos');
+      if (opt.openness > 0) add(`${Math.round(opt.openness * 100)}% offen`, 'chip-info');
+      if (opt.venturiMm > 0) add(`Ø ${opt.venturiMm} mm`, 'chip-info');
+      return chips.length ? `<div class="part-chips">${chips.join('')}</div>` : '';
     }
 
     renderBuildHealth() {

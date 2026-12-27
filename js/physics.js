@@ -161,8 +161,11 @@
       this.injectorDutyPct = 0;
       this.iatTempC = 28;
       this.oilTempC = 86;
+      this.oilPressureBar = 0;
       this.coolantTempC = 88;
       this.exhaustTempC = 320;
+      this.tireSlipAudio = 0;
+      this.driveSurface = 'asphalt';
       this.headerGlow = 0; // 0..1 visual manifold glow
       this.exhaustFlame = 0; // 0..1 tailpipe flame pulse
       this.smokeLevel = 0; // 0..1 exhaust soot/smoke intensity
@@ -2265,6 +2268,18 @@
           : Math.max(75, 92 - hw.oilCoolMarginC) + rpmFracHeat * 16 + this.effectiveThrottle * 4 + oilAbuseC
         : 35;
       this.oilTempC += (targetOilTemp - this.oilTempC) * Math.min(1, dt * 0.14);
+
+      // Realistic oil pressure model (viscosity vs oil temp, RPM, dry sump, engine health)
+      let targetOilPress = 0;
+      if (this.rpm > 60) {
+        const visc = Math.max(0.55, Math.min(1.42, 1.0 + (88 - this.oilTempC) * 0.0085));
+        const drySumpBonus = this.parts && this.parts.oilSystem === 'oil_drysump' ? 1.18 : 1.0;
+        const healthFactor = this.damageEnabled && this.health
+          ? Math.max(0.35, Math.min(1.0, (Math.min(this.health.block, this.health.cooling) / 100) * 0.65 + 0.35))
+          : 1.0;
+        targetOilPress = Math.max(0.4, Math.min(6.8, 1.1 + (this.rpm / 1200) * 0.95)) * visc * drySumpBonus * healthFactor;
+      }
+      this.oilPressureBar += (targetOilPress - this.oilPressureBar) * Math.min(1, dt * 4.5);
 
       // Progressive Component Wear & Failure Simulation (only when damageEnabled is ON)
       if (this.damageEnabled && this.ignitionOn && !this.engineSeized && this.rpm > 140) {

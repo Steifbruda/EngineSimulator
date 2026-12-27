@@ -3386,8 +3386,220 @@ body:not(.drive3d-active) .drive3d-only,
   .d3-speed { font-size: 24px; }
   .d3-row { flex-wrap: wrap; gap: 2px 8px; }
   .d3-timer-grid { grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+  .d3-minimap { display: none; }
   .d3-pad { flex-wrap: wrap; justify-content: center; }
   .d3-pad .btn { min-height: 44px; padding: 6px 10px; }
   .drive3d-controls { left: 6px; right: 6px; bottom: 6px; }
   .d3-pad:nth-child(2) { order: -1; width: 100%; }
+}
+
+/* Cockpit Thermal- & Öldruck-Leiste */
+.tele-vitals-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: -2px;
+}
+
+.vital-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 4px;
+  border-radius: 7px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  font-size: 10px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.vital-cell span {
+  color: var(--text-muted);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+}
+
+.vital-cell strong {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.vital-cell.vital-warn {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.vital-cell.vital-warn strong {
+  color: #fbbf24;
+}
+
+.vital-cell.vital-crit {
+  border-color: rgba(239, 68, 68, 0.85);
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.vital-cell.vital-crit strong {
+  color: #f87171;
+}
+
+body.light-mode .vital-cell.vital-warn strong { color: #b45309; }
+body.light-mode .vital-cell.vital-crit strong { color: #b91c1c; }
+
+.btn-ghost.active-toggle {
+  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+body.light-mode .btn-ghost.active-toggle {
+  border-color: #0284c7;
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+/* Drive3D Profi-HUD: Drehzahlband, Flags, Bestzeiten & Minimap */
+.d3-speed-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.d3-flags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.d3-flag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+
+.d3-flag-tc {
+  background: rgba(245, 158, 11, 0.9);
+  color: #0f172a;
+}
+
+.d3-flag-surf {
+  background: rgba(34, 197, 94, 0.25);
+  border: 1px solid rgba(74, 222, 128, 0.65);
+  color: #bbf7d0;
+}
+
+.d3-rpm-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+  margin: 2px 0 4px;
+}
+
+.d3-rpm-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #22c55e 0%, #38bdf8 65%, #f59e0b 86%, #ef4444 100%);
+  transition: width 0.05s linear;
+}
+
+.d3-rpm-fill.redline {
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.95);
+}
+
+.d3-pb {
+  display: block;
+  font-size: 9px;
+  color: #7dd3fc;
+  min-height: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.d3-minimap {
+  display: block;
+  width: 160px;
+  height: 104px;
+  margin-top: 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(2, 6, 23, 0.55);
+}
+
+/* Werkstatt Stat-Delta-Chips */
+.part-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.part-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.part-chip.chip-pos {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #86efac;
+}
+
+.part-chip.chip-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+}
+
+.part-chip.chip-info {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+}
+
+body.light-mode .part-chip.chip-pos { color: #166534; background: #dcfce7; border-color: #86efac; }
+body.light-mode .part-chip.chip-warn { color: #92400e; background: #fef3c7; border-color: #fcd34d; }
+body.light-mode .part-chip.chip-info { color: #075985; background: #e0f2fe; border-color: #7dd3fc; }
+
+/* Motoren-Auswahl Favoriten-Stern */
+.preset-fav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+}
+
+.preset-fav:hover {
+  color: #facc15;
+  background: rgba(250, 204, 21, 0.14);
+  transform: scale(1.1);
+}
+
+.preset-fav.active {
+  color: #facc15;
+}
+
+body.light-mode .preset-fav.active {
+  color: #d97706;
 }

@@ -95,8 +95,8 @@
 
       if (canWorklet) {
         try {
-          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261227b');
-          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261227b');
+          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261227c');
+          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261227c');
           this.workletNode = new AudioWorkletNode(this.ctx, 'engine-audio-processor', {
             numberOfInputs: 0,
             numberOfOutputs: 1,
@@ -208,6 +208,9 @@
         gearWhine: hw.transmission ? hw.transmission.gearWhine : 0,
         vehicleSpeedKmh: physics.vehicleSpeedKmh || 0,
         inGear: physics.gear > 0 && !physics.shiftState.active,
+        driveMode: Boolean(physics.driveMode),
+        tireSlip: Math.max(0, Math.min(1, physics.tireSlipAudio || 0)),
+        driveSurface: physics.driveSurface || 'asphalt',
         redlineRpm: physics.ecu.revLimiterRpm,
         exhaustOpenness: hw.exhaustOpenness,
         crackleIntensity: physics.ecu.overrun && physics.ecu.overrun.enabled ? physics.ecu.overrun.crackleIntensity : 0,

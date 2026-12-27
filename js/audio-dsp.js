@@ -63,6 +63,9 @@
         gearWhine: 0,
         vehicleSpeedKmh: 0,
         inGear: false,
+        driveMode: false,
+        tireSlip: 0,
+        driveSurface: 'asphalt',
         redlineRpm: 8000,
         exhaustOpenness: 0.7,
         crackleIntensity: 0.5,
@@ -106,6 +109,8 @@
       this.popSubLpAlpha = alphaFromRef(0.045);
       this.spoolSmoothAlpha = alphaFromRef(0.0028);
       this.rpmSmoothAlpha = alphaFromRef(0.015);
+      this.tireSlipAlpha = alphaFromRef(0.008);
+      this.windAlpha = alphaFromRef(0.004);
       this.mechHpCoeff = Math.pow(0.78, srRatio);
       this.dcBlockCoeff = Math.pow(0.995, srRatio);
 
@@ -118,6 +123,12 @@
       this.flutBodySvf = new SVF(this.sampleRate);// Hollow intake duct thump
       this.exhFormant = new SVF(this.sampleRate);// Metallic exhaust pipe bark
       this.intakeFormant = new SVF(this.sampleRate);
+      this.tireSvf1 = new SVF(this.sampleRate);
+      this.tireSvf2 = new SVF(this.sampleRate);
+      this.windSvf = new SVF(this.sampleRate);
+      this.tireChatterPhase = 0;
+      this.tireSlipSmooth = 0;
+      this.windSmooth = 0;
       this.screamerSvf = new SVF(this.sampleRate);
       this.dieselOwlSvf = new SVF(this.sampleRate);// Signature TDI VTG straight-pipe "Eule" owl hoot
 
@@ -704,6 +715,35 @@
             (Math.sin(this.starterPhase) * 0.68 + Math.sin(this.starterPhase * 2) * 0.26 + white * 0.08) * 0.25 * mod;
         }
 
+        // Drive3D tire squeal / gravel scrub & wind rush
+        let tireAudio = 0;
+        let windAudio = 0;
+        const targetSlip = st.driveMode ? Math.max(0, Math.min(1, st.tireSlip || 0)) : 0;
+        this.tireSlipSmooth += this.tireSlipAlpha * (targetSlip - this.tireSlipSmooth);
+        const speedKmh = st.vehicleSpeedKmh || 0;
+        const targetWind = st.driveMode && speedKmh > 22
+          ? Math.pow(Math.min(1.3, (speedKmh - 22) / 240), 1.65) * 0.14
+          : 0;
+        this.windSmooth += this.windAlpha * (targetWind - this.windSmooth);
+
+        if (this.tireSlipSmooth > 0.04) {
+          if (st.driveSurface === 'grass') {
+            const gravel = this.tireSvf1.process(white, 260 + this.tireSlipSmooth * 180, 1.8);
+            tireAudio = gravel * this.tireSlipSmooth * 0.18;
+          } else {
+            this.tireChatterPhase = (this.tireChatterPhase + 2 * Math.PI * 26 * invSr) % (Math.PI * 2);
+            const chatter = 0.78 + 0.22 * Math.sin(this.tireChatterPhase);
+            const s1 = this.tireSvf1.process(white, 780 + this.tireSlipSmooth * 280, 7.5);
+            const s2 = this.tireSvf2.process(white, 1560 + this.tireSlipSmooth * 380, 6.0);
+            tireAudio = (s1 * 0.65 + s2 * 0.45) * chatter * this.tireSlipSmooth * 0.22;
+          }
+        }
+        if (this.windSmooth > 0.002) {
+          const speedNorm = Math.min(1.3, speedKmh / 240);
+          const windBand = this.windSvf.process(white, 220 + speedNorm * 680, 0.75);
+          windAudio = windBand * this.windSmooth;
+        }
+
         const rawMix =
           exhaustAudio +
           intakeAudio +
@@ -715,7 +755,9 @@
           knockAudio +
           gearAudio +
           popAudio +
-          starterAudio;
+          starterAudio +
+          tireAudio +
+          windAudio;
 
         const dcBlocked = rawMix - this.dcPrevX + this.dcBlockCoeff * this.dcPrevY;
         this.dcPrevX = rawMix;

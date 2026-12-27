@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Real Engine Simulator – Echtzeit-Motorensimulation</title>
-  <link rel="stylesheet" href="styles.css?v=20261227b" />
+  <link rel="stylesheet" href="styles.css?v=20261227c" />
 </head>
 <body>
   <div class="app-shell">
@@ -129,6 +129,7 @@
               <label class="switch-label" style="font-size:10.5px;"><input id="chkTrans3D" type="checkbox" checked /> Transparent</label>
               <label class="switch-label" style="font-size:10.5px;"><input id="chkClip3D" type="checkbox" /> Schnitt</label>
               <button type="button" id="btnShowAll3D" class="btn btn-ghost btn-sm" title="Alle ausgeblendeten 3D-Teile wieder anzeigen">👁 Alle</button>
+              <button type="button" id="btnAutoRotate3D" class="btn btn-ghost btn-sm" title="3D-Motor automatisch um 360° drehen">🔄 Drehen</button>
               <button type="button" id="btnResetCam3D" class="btn btn-ghost btn-sm">↺ Ansicht</button>
             </div>
             <div class="slowmo-bar">
@@ -152,6 +153,7 @@
               <div class="dyno-actions">
                 <button id="btnDynoSweep" class="btn btn-accent btn-sm">⚡ Dyno-Lauf [D]</button>
                 <button id="btnDynoSave" class="btn btn-secondary btn-sm" title="Aktuelle Kurve in den 3er-Vergleich speichern">💾 Merken</button>
+                <button id="btnDynoPng" class="btn btn-ghost btn-sm" title="Prüfstand-Diagramm als PNG-Bild speichern">📷 PNG</button>
                 <button id="btnDynoClear" class="btn btn-ghost btn-sm">Löschen</button>
               </div>
             </div>
@@ -245,6 +247,25 @@
             <span class="tele-label" id="teleFuelLabel">ECU / Düsen</span>
             <span class="tele-value" id="valAfr">14.7 AFR</span>
             <span class="tele-sub" id="valTemp">IDC 0% • 15° v.OT</span>
+          </div>
+        </div>
+
+        <div class="tele-vitals-strip" aria-label="Thermische Werte und Öldruck">
+          <div class="vital-cell" id="vitalWaterCell">
+            <span>Wasser</span>
+            <strong id="valWaterTemp">88 °C</strong>
+          </div>
+          <div class="vital-cell" id="vitalOilCell">
+            <span>Öl</span>
+            <strong id="valOilTemp">86 °C</strong>
+          </div>
+          <div class="vital-cell" id="vitalOilPressCell">
+            <span>Öldruck</span>
+            <strong id="valOilPress">0.0 bar</strong>
+          </div>
+          <div class="vital-cell" id="vitalEgtCell">
+            <span>EGT</span>
+            <strong id="valEgtTemp">320 °C</strong>
           </div>
         </div>
 
@@ -1024,7 +1045,16 @@
 
         <!-- Top-left live HUD -->
         <div class="drive3d-hud drive3d-hud-tl">
-          <div class="d3-speed"><span id="d3SpeedVal">0</span><small>km/h</small></div>
+          <div class="d3-speed-row">
+            <div class="d3-speed"><span id="d3SpeedVal">0</span><small>km/h</small></div>
+            <div class="d3-flags">
+              <span id="d3TcBadge" class="d3-flag d3-flag-tc" style="display:none;">TC</span>
+              <span id="d3SurfBadge" class="d3-flag d3-flag-surf" style="display:none;">Wiese</span>
+            </div>
+          </div>
+          <div class="d3-rpm-bar" aria-label="Drehzahlband">
+            <div id="d3RpmFill" class="d3-rpm-fill"></div>
+          </div>
           <div class="d3-row">
             <span>Gang: <strong id="d3GearVal">N</strong></span>
             <span>RPM: <strong id="d3RpmVal">0</strong></span>
@@ -1036,14 +1066,15 @@
           </div>
         </div>
 
-        <!-- Top-right acceleration timers -->
+        <!-- Top-right acceleration timers & live minimap -->
         <div class="drive3d-hud drive3d-hud-tr">
           <div class="d3-timer-grid">
-            <div><span>0–100 km/h</span><strong id="d3T0100">—</strong></div>
-            <div><span>100–200 km/h</span><strong id="d3T100200">—</strong></div>
-            <div><span>¼-Meile</span><strong id="d3TQuarter">—</strong></div>
+            <div><span>0–100 km/h</span><strong id="d3T0100">—</strong><small id="d3Best0100" class="d3-pb"></small></div>
+            <div><span>100–200 km/h</span><strong id="d3T100200">—</strong><small id="d3Best100200" class="d3-pb"></small></div>
+            <div><span>¼-Meile</span><strong id="d3TQuarter">—</strong><small id="d3BestQuarter" class="d3-pb"></small></div>
             <div><span>Trap Speed</span><strong id="d3Trap">—</strong></div>
           </div>
+          <canvas id="d3MinimapCanvas" class="d3-minimap" width="160" height="104" role="img" aria-label="Streckenkarte der 3D-Testfahrt"></canvas>
         </div>
 
         <!-- Top-center camera & hood controls -->
@@ -1125,16 +1156,16 @@
     </div>
   </dialog>
 
-  <script defer src="js/presets.js?v=20261227b"></script>
-  <script defer src="js/engine-calc.js?v=20261227b"></script>
-  <script defer src="js/parts.js?v=20261227b"></script>
-  <script defer src="js/obd2.js?v=20261227b"></script>
-  <script defer src="js/physics.js?v=20261227b"></script>
-  <script defer src="js/audio-dsp.js?v=20261227b"></script>
-  <script defer src="js/audio.js?v=20261227b"></script>
-  <script defer src="js/renderer.js?v=20261227b"></script>
-  <script defer src="js/workshop-ecu.js?v=20261227b"></script>
-  <script defer src="js/builder.js?v=20261227b"></script>
-  <script defer src="js/app.js?v=20261227b"></script>
+  <script defer src="js/presets.js?v=20261227c"></script>
+  <script defer src="js/engine-calc.js?v=20261227c"></script>
+  <script defer src="js/parts.js?v=20261227c"></script>
+  <script defer src="js/obd2.js?v=20261227c"></script>
+  <script defer src="js/physics.js?v=20261227c"></script>
+  <script defer src="js/audio-dsp.js?v=20261227c"></script>
+  <script defer src="js/audio.js?v=20261227c"></script>
+  <script defer src="js/renderer.js?v=20261227c"></script>
+  <script defer src="js/workshop-ecu.js?v=20261227c"></script>
+  <script defer src="js/builder.js?v=20261227c"></script>
+  <script defer src="js/app.js?v=20261227c"></script>
 </body>
 </html>

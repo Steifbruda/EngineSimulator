@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### 🚀 Audio, Profi-HUD, Cockpit-Instrumente, Werkstatt & Komfort
+- **3D-Testfahrt Audio & Profi-HUD:** Synthetisches **Reifenquietschen** (zweistimmige Bandpass-Resonanz auf Asphalt/Curb, Schotter-/Gras-Rauschen auf Wiese) und geschwindigkeitsabhängiges **Fahrtwind-Rauschen** (`js/audio-dsp.js`, `js/audio.js`); Live-**Drehzahlband**, **TC- & Untergrund-Anzeige**, sichtbare **Bestzeiten (`PB`)** und **2D-Streckenkarte (Minimap)** im HUD.
+- **Cockpit-Instrumente & 3D-Komfort:** Neue **Thermal- & Öldruck-Leiste** (`Wasser`, `Öl`, `Öldruck`, `EGT`) mit Warn-/Kritisch-Farben und realistischem **Öldruck-Modell** in `js/physics.js` (Viskosität, Drehzahl, Trockensumpf, Motorschaden); **360° Auto-Rotate** (`🔄 Drehen`) in der 3D-Ansicht; **Dyno PNG-Export** (`📷 PNG`).
+- **Werkstatt & Bedienung:** Kompakte **Stat-Delta-Chips** direkt auf jeder Teilekarte (z. B. `+1.55 bar`, `+12% Flow`, `+1200 U/min`, `−20% Masse`, `ROZ`/`cc/min`/`i`), **Motoren-Favoriten (`★`)** mit Filter `★ Favoriten`, sowie automatisches Speichern von **2D/3D-Ansicht**, **Lautstärke** und **zuletzt gewähltem Motor**.
+
 ### 🎬 Vollständige 3D-Modelle & Realismus-Animationen für alle Motoren und Teile
 - **Neue hochdetaillierte 3D-Motoren für Motorenbauer & Custom-Motoren (`js/engine3d/custom-engine.js`):** Alle 6 Bauarten (Reihen-, V-, W-, Boxer-, Stern- und Wankel-Motoren), 2-Takt/4-Takt, Otto/Diesel sowie Sauger/Turbo/Twin-Turbo/Kompressor nutzen jetzt exakt denselben `EngineModel`-Standard wie die 63 Detailmodelle – mit echten Zahnrädern, 3D-Schrauben-Ventilfedern, Nockenwellen mit Nockenhöckern, Epitrochoid-Wankelgehäusen, Haupt-/Nebenpleuel am Sternmotor, Resonanzbirnen am Zweitakter sowie live rotierenden Nebenaggregaten.
 - **Animierte Werkstatt-Anbauteile & bisher statische GLB-Teile:** Kühlerlüfter (`fan`), Kardanwelle & Antriebsritzel (`drive`), Drehmomentwandler & Kupplungspaket, Nockenwellenversteller (VVT), aktive Auspuffklappen (`exv`), Diesel-Stack-Regenklappen (`flap`), Vergaser-/ITB-/EFI-Drosselklappen, Drehschieberscheibe, Trockensumpf-Riemenscheibe mit Zahnriemen, Blow-Off-Kolben (`bov`), Wastegate-Ventilstößel (`wg`), Benzindruck-Manometernadel (`gauge`), einrückendes Anlasserritzel (`starter`), VTG-Leitschaufeln (`vtg`) und komprimierende Vergaser-Schieberfedern (`spr_sl`).

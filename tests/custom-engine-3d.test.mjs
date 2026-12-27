@@ -270,6 +270,7 @@ test('V4 2-Takt Turbo, COP-Zündspulen-Höhe, Diesel-Leitungen & timing_cover/va
   const vc = i6.parts.find((p) => p.obj.userData.partId === 'valve_cover');
   const coil = i6.parts.find((p) => p.obj.userData.partId === 'ignition_coil_1');
   assert.ok(vc && coil);
+  i6.object.updateMatrixWorld(true);
   const vcBox = new THREE.Box3().setFromObject(vc.obj);
   const coilBox = new THREE.Box3().setFromObject(coil.obj);
   assert.ok(Math.abs(coilBox.max.y - vcBox.max.y) < 0.035, `COP-Zündspule schwebt (${coilBox.max.y.toFixed(3)} vs VC ${vcBox.max.y.toFixed(3)})`);
@@ -317,4 +318,140 @@ test('Sauger-Abgasanlage: echter Fächerkrümmer, koaxiale vertikale Downpipe & 
     assert.ok(emBox.intersectsBox(dpBox.clone().expandByScalar(0.03)), `${name}: Downpipe hat Spalt zum Krümmer`);
     model.dispose();
   }
+});
+
+test('replaceBaseMounts tauscht prozedurale Lader gegen echte Blender-GLB-Einheiten (turbo, turbo-m, turbo-vtg) ohne Leaks', async () => {
+  const turboGltf = await loadGlb('assets/models/parts/units/turbo.glb');
+  const turboMGltf = await loadGlb('assets/models/parts/units/turbo-m.glb');
+  const turboVtgGltf = await loadGlb('assets/models/parts/units/turbo-vtg.glb');
+  const loadedUnits = {
+    turbo: turboGltf.scene,
+    'turbo-m': turboMGltf.scene,
+    'turbo-vtg': turboVtgGltf.scene
+  };
+
+  // Custom V8 Biturbo nutzt turbo + turbo-m
+  const v8Preset = { id: 'c-v8-glb-swap', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo' };
+  const v8Stock = EngineSim.getDefaultPartsForPreset(v8Preset);
+  const v8Model = new EngineModel(buildCustomEngineModel(v8Preset, v8Stock));
+  const res = watch(v8Model);
+  res.scan();
+  assert.ok(v8Model.root.userData.customUnitMounts.length === 2, 'V8 Biturbo meldet 2 Mounts');
+  const ok = v8Model.replaceBaseMounts(loadedUnits);
+  assert.equal(ok, true);
+  res.scan();
+  const ids = collectIds(v8Model);
+  assert.equal(new Set(ids).size, ids.length, 'keine doppelten partIds nach GLB-Swap');
+  assert.ok(ids.includes('turbine_housing_1') && ids.includes('turbine_housing_2'));
+
+  // Spin-Animation an GLB-Turborädern prüfen
+  const cw = v8Model.parts.find((p) => p.obj.userData.partId === 'compressor_wheel_1');
+  v8Model.pose(0, { spin: 0 });
+  const q0 = cw.obj.quaternion.clone();
+  v8Model.pose(0, { spin: 1.5 });
+  assert.ok(Math.abs(cw.obj.quaternion.dot(q0)) < 0.99, 'GLB Verdichterrad dreht sich');
+
+  // Tuning anwenden + rückbauen: GLB-Turbo bleibt erhalten
+  const plan = planCustomTuning(v8Preset, { ...v8Stock, camshaft: 'cam_race' }, v8Stock);
+  v8Model.applyTuning({ plan, kits: [], units: {}, filter: null });
+  v8Model.applyTuning({ plan: planCustomTuning(v8Preset, v8Stock, v8Stock), kits: [], units: {}, filter: null });
+  assert.ok(collectIds(v8Model).includes('compressor_housing_1'), 'GLB-Turbo bleibt nach Tuning-Rückbau erhalten');
+
+  res.scan();
+  v8Model.dispose();
+  assert.equal(res.open.size, 0, '0 Leaks nach replaceBaseMounts + applyTuning + dispose');
+
+  // Diesel I4 nutzt turbo-vtg mit beweglichen Leitschaufeln
+  const dPreset = { id: 'c-d4-vtg', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'diesel', aspiration: 'turbo' };
+  const dModel = new EngineModel(buildCustomEngineModel(dPreset));
+  const dRes = watch(dModel);
+  dRes.scan();
+  assert.equal(dModel.replaceBaseMounts(loadedUnits), true);
+  const vtg = dModel.parts.find((p) => p.obj.userData.partId === 'vtg_vanes_1');
+  assert.ok(vtg && vtg.k && vtg.k.t === 'vtg', 'GLB VTG-Leitschaufeln sind animiert');
+  dRes.scan();
+  dModel.dispose();
+  assert.equal(dRes.open.size, 0, '0 Leaks nach Diesel VTG GLB-Swap');
+});
+
+test('Custom I4 Turbo trifft i4-sport.glb Proportionen (breiter DOHC-Kopf, zentrierter Turbo, kompakter Krümmer)', () => {
+  const model = new EngineModel(buildCustomEngineModel({
+    id: 'c-i4-parity', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo'
+  }));
+  const byId = (id) => model.parts.find((p) => p.obj.userData.partId === id);
+  const localBox = (id) => {
+    const p = byId(id);
+    assert.ok(p, `${id} fehlt`);
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale));
+  };
+
+  const head = localBox('cylinder_head');
+  const headSz = head.getSize(new THREE.Vector3());
+  assert.ok(headSz.y >= 0.155 && headSz.y <= 0.185, `DOHC-Kopfbreite i4-sport-nah: ${headSz.y.toFixed(3)}`);
+  assert.ok(headSz.z >= 0.110 && headSz.z <= 0.138, `DOHC-Kopfhöhe i4-sport-nah: ${headSz.z.toFixed(3)}`);
+
+  const vc = localBox('valve_cover');
+  const vcC = vc.getCenter(new THREE.Vector3());
+  assert.ok(vc.getSize(new THREE.Vector3()).y >= headSz.y * 0.96, 'Ventildeckel nutzt volle Kopfbreite');
+
+  const turbo = localBox('turbo_center_housing_1');
+  const turboC = turbo.getCenter(new THREE.Vector3());
+  assert.ok(Math.abs(turboC.x) < 0.035, `Turbo X nahe Mitte: ${turboC.x.toFixed(3)}`);
+  assert.ok(turboC.y > 0.18 && turboC.y < 0.26, `Turbo Y frei neben Kopf: ${turboC.y.toFixed(3)}`);
+
+  const p1 = localBox('piston_1').getCenter(new THREE.Vector3());
+  const p4 = localBox('piston_4').getCenter(new THREE.Vector3());
+  const mani = localBox('exhaust_manifold');
+  assert.ok(mani.min.x >= p1.x - 0.045 && mani.max.x <= p4.x + 0.045, `Abgaskrümmer steht nicht über Zyl 1/4 hinaus (${mani.min.x.toFixed(3)}..${mani.max.x.toFixed(3)})`);
+
+  const im = localBox('intake_manifold');
+  assert.ok(im.min.z > 0.22 && im.max.z >= vcC.z, `Ansaugplenum hoch & geschwungen (${im.min.z.toFixed(3)}..${im.max.z.toFixed(3)})`);
+  model.dispose();
+});
+
+test('Workshop water_air Ladeluftkühler sitzt eng vor dem Block (kein schwebender Kühler) auf Custom I4 Turbo & i4-sport', async () => {
+  // 1. Custom I4 Turbo + water_air
+  const preset = { id: 'c-i4-w2a', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.4 };
+  const stock = EngineSim.getDefaultPartsForPreset(preset);
+  const parts = { ...stock, turboCharger: 'single_k04', intercooler: 'water_air' };
+  const cModel = new EngineModel(buildCustomEngineModel(preset, parts));
+  const cRes = watch(cModel);
+  cRes.scan();
+  cModel.applyTuning({ plan: planCustomTuning(preset, parts, stock), kits: [], units: {}, filter: null });
+  cRes.scan();
+  const cBodyFront = Math.min(...cModel.parts.filter((p) => !/^(intercooler_|charge_pipe_)/.test(p.obj.userData.partId)).map((p) => {
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale)).min.x;
+  }));
+  const cW2a = cModel.parts.find((p) => p.obj.userData.partId.startsWith('intercooler_w2a'));
+  assert.ok(cW2a, 'Custom intercooler_w2a fehlt');
+  cW2a.obj.geometry.computeBoundingBox();
+  const cW2aBox = cW2a.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(cW2a.pos, cW2a.quat, cW2a.scale));
+  assert.ok(cBodyFront - cW2aBox.min.x < 0.25, `Custom W2A/Wärmetauscher nicht zu weit vor dem Motor (${(cBodyFront - cW2aBox.min.x).toFixed(3)}m)`);
+  cModel.dispose();
+  assert.equal(cRes.open.size, 0, '0 Leaks Custom water_air');
+
+  // 2. i4-sport + single_gt30 + water_air
+  const i4Stock = stockParts('i4-sport');
+  const i4Parts = { ...i4Stock, turboCharger: 'single_gt30', intercooler: 'water_air' };
+  const i4Model = new EngineModel(await loadGlb('assets/models/engines/i4-sport.glb'));
+  const i4Res = watch(i4Model);
+  i4Res.scan();
+  const i4Plan = planTuning('i4-sport', i4Parts, i4Stock);
+  i4Model.applyTuning(await loadTuning('i4-sport', i4Plan, load));
+  i4Res.scan();
+  const i4BodyFront = Math.min(...i4Model.parts.filter((p) => !/^(intercooler_|charge_pipe_)/.test(p.obj.userData.partId)).map((p) => {
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale)).min.x;
+  }));
+  const i4W2aParts = i4Model.parts.filter((p) => p.obj.userData.partId.startsWith('intercooler_w2a'));
+  assert.ok(i4W2aParts.length > 0, 'i4-sport intercooler_w2a fehlt');
+  const i4W2aMinX = Math.min(...i4W2aParts.map((p) => {
+    p.obj.geometry.computeBoundingBox();
+    return p.obj.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(p.pos, p.quat, p.scale)).min.x;
+  }));
+  assert.ok(i4BodyFront - i4W2aMinX < 0.25, `i4-sport W2A/Wärmetauscher zu weit vor dem Block (${(i4BodyFront - i4W2aMinX).toFixed(3)}m)`);
+  i4Model.dispose();
+  assert.equal(i4Res.open.size, 0, '0 Leaks i4-sport water_air');
 });

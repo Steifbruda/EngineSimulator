@@ -714,6 +714,7 @@ export function makeIntercoolerParts(root, M, {
   k = 1.0,
   dualInlet = false
 }) {
+  void dualInlet;
   const tubeCount = 7;
   const tubeH = (coreH / tubeCount) * 0.42;
   const gapH = (coreH - tubeH * tubeCount) / Math.max(1, tubeCount - 1);
@@ -763,15 +764,15 @@ export function makeIntercoolerParts(root, M, {
     explode: [-0.20, 0, 0]
   });
 
-  // 3. Konisch abgeschrägte Endkästen mit runden Anschlussstutzen
-  const tankW = Math.max(0.036, 0.048 * k);
+  // 3. Konisch abgeschrägte Endkästen mit nach hinten (+X) gerichteten Stutzen (exakt wie i4-sport/turbo-l.glb)
+  const tankW = Math.max(0.036, 0.050 * k);
   const tankD = coreD * 1.18;
-  const tankH = coreH * 1.08;
-  const spigotR = Math.max(0.015, Math.min(0.028, 0.022 * k));
-  const spigotZ = zCenter + tankH * 0.22;
+  const tankH = coreH * 1.10;
+  const spigotR = Math.max(0.015, Math.min(0.026, 0.022 * k));
+  const spigotLen = spigotR * 1.4;
+  const spigotZ = zCenter + tankH * 0.04;
 
-  // Konische Endkästen mit getrennten Anschlüssen (kalt oben separat bei Biturbo => null Überlappung!)
-  const makeTank = (sideSign, partName, withTopCold = false) => {
+  const makeTank = (sideSign, partName) => {
     const s = new THREE.Shape();
     const yInner = 0;
     const yOuter = sideSign * tankW;
@@ -796,28 +797,12 @@ export function makeIntercoolerParts(root, M, {
     const body = extrudeYZ(s, tankD, xCenter, 0.0025, 2, 4);
     body.translate(0, yCenter + sideSign * coreW * 0.5, zCenter);
 
-    // Primärer Stutzen (heiß bzw. links kalt bei Single-Turbo)
-    const spigot = new THREE.CylinderGeometry(spigotR * 1.06, spigotR * 1.14, spigotR * 1.9, 18);
-    const primZ = withTopCold ? zCenter - tankH * 0.14 : spigotZ + tankH * 0.28;
-    const primY = yCenter + sideSign * (coreW * 0.5 + tankW * (withTopCold ? 0.92 : 0.52));
-    if (withTopCold) {
-      spigot.translate(xCenter + tankD * 0.12, primY + sideSign * spigotR * 0.5, primZ);
-    } else {
-      spigot.rotateX(Math.PI / 2);
-      spigot.translate(xCenter + tankD * 0.12, primY, primZ);
-    }
-    const tankGeos = [body, spigot];
-    let topColdPos = null;
-    if (withTopCold) {
-      const topSpigot = new THREE.CylinderGeometry(spigotR * 1.04, spigotR * 1.12, spigotR * 1.9, 18);
-      topSpigot.rotateX(Math.PI / 2);
-      const tY = yCenter + sideSign * (coreW * 0.5 + tankW * 0.36);
-      const tZ = zCenter + tankH * 0.54;
-      topSpigot.translate(xCenter + tankD * 0.10, tY, tZ);
-      tankGeos.push(topSpigot);
-      topColdPos = new THREE.Vector3(xCenter + tankD * 0.10, tY, tZ + spigotR * 0.92);
-    }
-    addPart(root, merge(tankGeos), M.alu_guss, {
+    // Nach hinten (+X) gerichteter Anschlussstutzen
+    const sX = xCenter + tankD * 0.50;
+    const sY = yCenter + sideSign * (coreW * 0.5 + tankW * 0.48);
+    const spigot = new THREE.CylinderGeometry(spigotR * 1.04, spigotR * 1.12, spigotLen, 18).rotateZ(Math.PI / 2);
+    spigot.translate(sX + spigotLen * 0.35, sY, spigotZ);
+    addPart(root, merge([body, spigot]), M.alu_guss, {
       partId: partName,
       label: `Ladeluftkühler-Endkasten ${sideSign < 0 ? 'links' : 'rechts'}`,
       group: 'Ladeluft',
@@ -825,18 +810,15 @@ export function makeIntercoolerParts(root, M, {
       housing: true,
       explode: [-0.20, sideSign * 0.05, 0]
     });
-    const mainPos = withTopCold
-      ? new THREE.Vector3(xCenter + tankD * 0.12, primY + sideSign * spigotR * 1.25, primZ)
-      : new THREE.Vector3(xCenter + tankD * 0.12, primY, primZ + spigotR * 0.9);
-    return { mainPos, topColdPos };
+    return new THREE.Vector3(sX + spigotLen * 0.85, sY, spigotZ);
   };
 
-  const left = makeTank(-1, `intercooler_tank_left${suffix}`, dualInlet);
-  const right = makeTank(1, `intercooler_tank_right${suffix}`, false);
+  const leftSpigot = makeTank(-1, `intercooler_tank_left${suffix}`);
+  const rightSpigot = makeTank(1, `intercooler_tank_right${suffix}`);
   return {
-    leftSpigot: left.mainPos,
-    coldSpigot: left.topColdPos || left.mainPos,
-    rightSpigot: right.mainPos,
+    leftSpigot,
+    coldSpigot: leftSpigot,
+    rightSpigot,
     spigotR
   };
 }
@@ -926,149 +908,204 @@ export function makeImpellerGeo(r, blades = 10) {
   return merge(geos);
 }
 
-// Kompletter Spiral-Turbolader mit Faltenfilter, V-Band, Downpipe, Kat & Messing-Lambdasonde
+// Kompletter Spiral-Turbolader im exakten units/turbo*.glb-Mount-Rahmen (+optionaler GLB-Swap in Engine3DView)
+// Lokale Maße von units/turbo.glb (Scale 1.0):
+//   compressor_housing: X [-0.086..-0.018], center [-0.052, 0, 0]
+//   turbine_housing:    X [-0.001..+0.071], center [+0.035, 0, 0]
+//   turbo_center:       X [-0.022..+0.012], r=0.035
 export function makeTurboUnitParts(root, M, {
   suffix = '_1',
   pos,
-  r = 0.056,
+  quat = new THREE.Quaternion(),
+  scale = 1.0,
+  mirrored = false,
   sideSign = 1,
   isDiesel = false,
   k = 1.0,
-  crankZ = 0
+  crankZ = 0,
+  labelSuffix = ''
 }) {
-  const explode = [0.06, sideSign * 0.14, 0.02];
-  const compX = pos.x - r * 0.66;
-  const turbX = pos.x + r * 0.66;
+  const zSign = mirrored ? -1 : 1;
+  const explode = [0.04, sideSign * 0.18, 0.02];
+  const toWorld = (lx, ly, lz) =>
+    new THREE.Vector3(lx, ly, lz).multiplyScalar(scale).applyQuaternion(quat).add(pos);
+  const r = 0.056 * scale;
 
   // Verdichtergehäuse (kalt, alu_guss, housing) + Ansaugtrichter Richtung -X
-  const compScroll = makeSpiralScrollGeo(r * 0.72, r * 0.20, r * 0.35);
-  const compBell = makeHollowCylinderGeo(r * 0.52, r * 0.42, r * 0.65, 20);
+  const compScroll = makeSpiralScrollGeo(0.042 * scale, 0.012 * scale, 0.022 * scale);
+  const compBell = makeHollowCylinderGeo(0.032 * scale, 0.025 * scale, 0.040 * scale, 20);
   compBell.rotateY(Math.PI / 2);
-  compBell.translate(-r * 0.42, 0, 0);
-  addPart(root, merge([compScroll, compBell]), M.alu_guss, {
+  compBell.translate(-0.020 * scale, 0, 0);
+  const compGeo = merge([compScroll, compBell]);
+  if (mirrored) compGeo.rotateX(Math.PI);
+  const compPos = toWorld(-0.052, 0, 0);
+  addPart(root, compGeo, M.alu_guss, {
     partId: `compressor_housing${suffix}`,
-    label: `Verdichtergehäuse${suffix}`,
+    label: `Verdichtergehäuse${labelSuffix}`,
     group: 'Aufladung',
     workshopGroup: 'turbo',
     housing: true,
-    pos: [compX, pos.y, pos.z],
+    pos: [compPos.x, compPos.y, compPos.z],
+    quat,
     explode
   });
 
   // Turbinengehäuse (heiß, abgas, housing) + Auslassstutzen Richtung +X
-  const turbScroll = makeSpiralScrollGeo(r * 0.68, r * 0.20, r * 0.34);
-  const turbOut = makeHollowCylinderGeo(r * 0.48, r * 0.39, r * 0.58, 20);
+  const turbScroll = makeSpiralScrollGeo(0.040 * scale, 0.012 * scale, 0.021 * scale);
+  const turbOut = makeHollowCylinderGeo(0.030 * scale, 0.024 * scale, 0.038 * scale, 20);
   turbOut.rotateY(Math.PI / 2);
-  turbOut.translate(r * 0.38, 0, 0);
-  addPart(root, merge([turbScroll, turbOut]), M.abgas, {
+  turbOut.translate(0.020 * scale, 0, 0);
+  const turbGeo = merge([turbScroll, turbOut]);
+  if (mirrored) turbGeo.rotateX(Math.PI);
+  const turbPos = toWorld(0.035, 0, 0);
+  addPart(root, turbGeo, M.abgas, {
     partId: `turbine_housing${suffix}`,
-    label: `Turbinengehäuse${suffix}`,
+    label: `Turbinengehäuse${labelSuffix}`,
     group: 'Abgas',
     workshopGroup: 'turbo',
     housing: true,
-    pos: [turbX, pos.y, pos.z],
+    pos: [turbPos.x, turbPos.y, turbPos.z],
+    quat,
     explode
   });
 
   // Lagergehäuse (CHRA) + Druckdose
-  addPart(root, new THREE.CylinderGeometry(r * 0.36, r * 0.36, r * 0.92, 18).rotateZ(Math.PI / 2), M.grauguss, {
+  const chraPos = toWorld(-0.005, 0, 0);
+  addPart(root, new THREE.CylinderGeometry(0.030 * scale, 0.030 * scale, 0.034 * scale, 18).rotateZ(Math.PI / 2), M.grauguss, {
     partId: `turbo_center_housing${suffix}`,
-    label: 'Lagergehäuse (CHRA)',
+    label: `Lagergehäuse (CHRA)${labelSuffix}`,
     group: 'Aufladung',
     workshopGroup: 'turbo',
-    pos: [pos.x, pos.y, pos.z],
+    pos: [chraPos.x, chraPos.y, chraPos.z],
+    quat,
     explode
   });
-  const actY = pos.y - sideSign * r * 0.24;
-  const actZ = pos.z - r * 1.12;
-  const can = new THREE.CylinderGeometry(r * 0.26, r * 0.26, r * 0.46, 14).rotateZ(Math.PI / 2);
-  const rod = new THREE.CylinderGeometry(r * 0.04, r * 0.04, r * 0.85, 8).rotateZ(Math.PI / 2);
-  rod.translate(r * 0.42, 0, 0);
+  const actPos = toWorld(-0.005, -0.024, -zSign * 0.088);
+  const can = new THREE.CylinderGeometry(0.016 * scale, 0.016 * scale, 0.034 * scale, 14).rotateZ(Math.PI / 2);
+  const rod = new THREE.CylinderGeometry(0.0028 * scale, 0.0028 * scale, 0.062 * scale, 8).rotateZ(Math.PI / 2);
+  rod.translate(0.030 * scale, 0, 0);
   addPart(root, merge([can, rod]), M.stahl_dunkel, {
     partId: `boost_actuator${suffix}`,
-    label: 'Wastegate-Druckdose',
+    label: `Wastegate-Druckdose${labelSuffix}`,
     group: 'Aufladung',
     workshopGroup: 'turbo',
-    pos: [pos.x, actY, actZ],
+    pos: [actPos.x, actPos.y, actPos.z],
+    quat,
     explode
   });
 
   // Rotierende Läufergruppe
-  addPart(root, makeImpellerGeo(r * 0.48, 10), M.alu_glatt, {
+  const cwPos = toWorld(-0.044, 0, 0);
+  addPart(root, makeImpellerGeo(0.028 * scale, 10), M.alu_glatt, {
     partId: `compressor_wheel${suffix}`,
-    label: 'Verdichterrad (Billet)',
+    label: `Verdichterrad (Billet)${labelSuffix}`,
     group: 'Aufladung',
     workshopGroup: 'turbo',
-    pos: [compX - r * 0.14, pos.y, pos.z],
+    pos: [cwPos.x, cwPos.y, cwPos.z],
+    quat,
     explode,
     k: { t: 'spin', a: 'X' }
   });
-  addPart(root, makeImpellerGeo(r * 0.45, 9), M.stahl_dunkel, {
+  const twPos = toWorld(0.031, 0, 0);
+  addPart(root, makeImpellerGeo(0.024 * scale, 9), M.stahl_dunkel, {
     partId: `turbine_wheel${suffix}`,
-    label: 'Turbinenrad',
+    label: `Turbinenrad${labelSuffix}`,
     group: 'Abgas',
     workshopGroup: 'turbo',
-    pos: [turbX + r * 0.12, pos.y, pos.z],
+    pos: [twPos.x, twPos.y, twPos.z],
+    quat,
     explode,
     k: { t: 'spin', a: 'X' }
   });
-  addPart(root, new THREE.CylinderGeometry(r * 0.08, r * 0.08, r * 1.48, 10).rotateZ(Math.PI / 2), M.stahl, {
+  const shPos = toWorld(-0.006, 0, 0);
+  addPart(root, new THREE.CylinderGeometry(0.004 * scale, 0.004 * scale, 0.052 * scale, 10).rotateZ(Math.PI / 2), M.stahl, {
     partId: `turbo_shaft${suffix}`,
-    label: 'Turbolader-Welle',
+    label: `Turbolader-Welle${labelSuffix}`,
     group: 'Aufladung',
     workshopGroup: 'turbo',
-    pos: [pos.x, pos.y, pos.z],
+    pos: [shPos.x, shPos.y, shPos.z],
+    quat,
     explode,
     k: { t: 'spin', a: 'X' }
   });
   if (isDiesel) {
-    addPart(root, makeSpokedSprocketGeo(r * 0.42, 0.006 * k, 11, r * 0.22, 0), M.stahl, {
+    const vtgPos = toWorld(0.023, 0, 0);
+    addPart(root, makeSpokedSprocketGeo(0.026 * scale, 0.005 * scale, 11, 0.015 * scale, 0), M.stahl, {
       partId: `vtg_vanes${suffix}`,
-      label: 'VTG-Leitschaufeln (animiert)',
+      label: `VTG-Leitschaufeln (animiert)${labelSuffix}`,
       group: 'Aufladung',
       workshopGroup: 'turbo',
-      pos: [turbX - r * 0.08, pos.y, pos.z],
+      pos: [vtgPos.x, vtgPos.y, vtgPos.z],
+      quat,
       explode,
       k: { t: 'vtg' }
     });
   }
 
-  // Gefalteter roter Kegelfilter direkt am Verdichtereintritt (-X)
-  const filterOrigin = new THREE.Vector3(compX - r * 0.72, pos.y, pos.z);
-  makePleatedFilterParts(root, M, {
-    suffix,
-    origin: filterOrigin,
-    dir: new THREE.Vector3(-1, 0, 0),
-    neckR: r * 0.46,
-    baseR: r * 0.74,
-    topR: r * 0.56,
-    len: r * 1.05,
-    pleats: 28,
-    explode: [-0.08, sideSign * 0.16, 0.02],
-    label: 'Offener Falten-Luftfilter (Turbo)'
+  // Mount-Deskriptor für asynchrones Nachladen der echten Blender-GLB-Einheit (units/turbo*.glb)
+  if (!Array.isArray(root.userData.customUnitMounts)) root.userData.customUnitMounts = [];
+  root.userData.customUnitMounts.push({
+    unit: isDiesel ? (mirrored ? 'turbo-vtg-m' : 'turbo-vtg') : (mirrored ? 'turbo-m' : 'turbo'),
+    pos: [pos.x, pos.y, pos.z],
+    quat: [quat.x, quat.y, quat.z, quat.w],
+    scale,
+    sf: suffix,
+    lb: labelSuffix,
+    explode,
+    replaceIds: [
+      `compressor_housing${suffix}`,
+      `turbine_housing${suffix}`,
+      `turbo_center_housing${suffix}`,
+      `compressor_wheel${suffix}`,
+      `turbine_wheel${suffix}`,
+      `turbo_shaft${suffix}`,
+      `boost_actuator${suffix}`,
+      `vtg_vanes${suffix}`
+    ]
   });
 
-  // V-Band-Schelle, Auslassbogen & koaxiale vertikale Downpipe + Katalysator + Sechskant-Lambdasonde
-  const vbX = turbX + r * 0.66;
-  addPart(root, new THREE.TorusGeometry(r * 0.46, r * 0.065, 8, 22).rotateY(Math.PI / 2), M.stahl, {
+  // Exakte Welt-Anschlusspunkte der units/turbo*.glb-Einheit
+  const compInlet = toWorld(-0.086, 0, 0);
+  const compOutlet = toWorld(-0.030, 0.058, zSign * 0.052);
+  const compOutDir = new THREE.Vector3(-0.15, 0.88, zSign * 0.45).normalize().applyQuaternion(quat);
+  const turbineInlet = toWorld(0.004, -0.044, zSign * 0.066);
+  const turbOutlet = toWorld(0.071, 0, 0);
+
+  // Gefalteter roter Kegelfilter direkt vorne am Verdichtereintritt (-X), exakt nach i4-sport/turbo-l.glb
+  makePleatedFilterParts(root, M, {
+    suffix,
+    origin: compInlet,
+    dir: new THREE.Vector3(-1, 0, 0),
+    neckR: 0.034 * scale,
+    baseR: 0.046 * scale,
+    topR: 0.037 * scale,
+    len: 0.064 * scale,
+    pleats: 28,
+    explode: [-0.08, sideSign * 0.18, 0.02],
+    label: `Offener Falten-Luftfilter (Turbo)${labelSuffix}`
+  });
+
+  // V-Band-Schelle, geschmeidiger 90°-Auslassbogen & koaxiale vertikale Downpipe + Kat + Lambdasonde
+  const pR = Math.max(0.015, 0.021 * scale);
+  addPart(root, new THREE.TorusGeometry(0.034 * scale, 0.0045 * scale, 8, 22).rotateY(Math.PI / 2), M.stahl, {
     partId: `vband_clamp${suffix}`,
-    label: 'V-Band-Schelle',
+    label: `V-Band-Schelle${labelSuffix}`,
     group: 'Abgas',
     workshopGroup: 'exhaust',
-    pos: [vbX, pos.y, pos.z],
+    pos: [turbOutlet.x, turbOutlet.y, turbOutlet.z],
     explode
   });
-  const dpX = vbX + r * 0.62;
-  const dpZTop = pos.z - r * 0.68;
-  const dpY = pos.y + sideSign * r * 0.16;
+  const dpX = turbOutlet.x + 0.044 * scale;
+  const dpY = turbOutlet.y;
+  const dpZTop = turbOutlet.z - 0.082 * scale;
   const outPts = [
-    new THREE.Vector3(vbX, pos.y, pos.z),
-    new THREE.Vector3(dpX, pos.y + sideSign * r * 0.12, pos.z - r * 0.16),
+    turbOutlet.clone(),
+    new THREE.Vector3(turbOutlet.x + 0.034 * scale, dpY, turbOutlet.z - 0.014 * scale),
     new THREE.Vector3(dpX, dpY, dpZTop)
   ];
-  addPart(root, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outPts), 16, r * 0.34, 12, false), M.abgas, {
+  addPart(root, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outPts), 16, pR, 12, false), M.abgas, {
     partId: `turbine_outlet_pipe${suffix}`,
-    label: 'Turbinen-Auslassbogen',
+    label: `Turbinen-Auslassbogen${labelSuffix}`,
     group: 'Abgas',
     workshopGroup: 'exhaust',
     explode
@@ -1077,19 +1114,19 @@ export function makeTurboUnitParts(root, M, {
   addVerticalDownpipeCat(root, M, {
     suffix,
     topPos: new THREE.Vector3(dpX, dpY, dpZTop),
-    bottomZ: crankZ - 0.02 * k,
-    pipeR: r * 0.35,
+    bottomZ: Math.min(crankZ - 0.04 * k, turbOutlet.z - 0.24 * scale),
+    pipeR: pR,
     sideSign,
     k,
     explode
   });
 
-  // Verdichterauslass (oben/vorne an der Spirale) für nahtlosen Anschluss an charge_pipe_hot
+  void r;
   return {
-    compOutlet: new THREE.Vector3(compX, pos.y + sideSign * r * 0.90, pos.z + r * 0.28),
-    compDir: new THREE.Vector3(-0.35, sideSign * 0.45, 0.82).normalize(),
-    turbineInlet: new THREE.Vector3(turbX, pos.y - sideSign * r * 0.72, pos.z + r * 0.16),
-    pipeR: r * 0.34
+    compOutlet,
+    compOutDir,
+    turbineInlet,
+    pipeR: pR
   };
 }
 
@@ -1293,13 +1330,13 @@ export function addChargePipe(root, M, { partId, label, pts, radius, explode, ma
   const clampGeos = [];
   for (const [p, t, sgn] of ends) {
     const q = new THREE.Quaternion().setFromUnitVectors(AXIS_Z, t);
-    const cuff = new THREE.CylinderGeometry(radius * 1.12, radius * 1.12, radius * 1.1, 16).rotateX(Math.PI / 2);
+    const cuff = new THREE.CylinderGeometry(radius * 1.11, radius * 1.11, radius * 0.75, 16).rotateX(Math.PI / 2);
     cuff.applyQuaternion(q);
-    cuff.translate(p.x + t.x * sgn * radius * 0.45, p.y + t.y * sgn * radius * 0.45, p.z + t.z * sgn * radius * 0.45);
+    cuff.translate(p.x + t.x * sgn * radius * 0.34, p.y + t.y * sgn * radius * 0.34, p.z + t.z * sgn * radius * 0.34);
     cuffGeos.push(cuff);
-    const clamp = new THREE.TorusGeometry(radius * 1.15, Math.max(0.0016, radius * 0.1), 6, 18);
+    const clamp = new THREE.TorusGeometry(radius * 1.13, Math.max(0.0014, radius * 0.08), 6, 18);
     clamp.applyQuaternion(q);
-    clamp.translate(p.x + t.x * sgn * radius * 0.55, p.y + t.y * sgn * radius * 0.55, p.z + t.z * sgn * radius * 0.55);
+    clamp.translate(p.x + t.x * sgn * radius * 0.42, p.y + t.y * sgn * radius * 0.42, p.z + t.z * sgn * radius * 0.42);
     clampGeos.push(clamp);
   }
   addPart(root, merge(cuffGeos), couplerMat, {
@@ -1434,6 +1471,7 @@ export function addForcedInduction(root, M, {
   coreBox,
   intakePt,
   exhaustPts,
+  turboMounts = null,
   frontX,
   crankY,
   crankZ,
@@ -1445,121 +1483,219 @@ export function addForcedInduction(root, M, {
   }
 
   if (isTurbo) {
-    const count = isTwin ? 2 : 1;
-    const tr = 0.056 * k * (isTwin ? 0.94 : 1.0);
-    const exList = Array.isArray(exhaustPts) && exhaustPts.length ? exhaustPts : [new THREE.Vector3(coreBox.max.x * 0.3, 0.22 * k, 0.20 * k)];
-    const icX = frontX - 0.16 * k;
-    const icW = Math.max(0.30, (coreBox.max.y - coreBox.min.y) * (isMultiBank ? 1.15 : 1.85));
-    const icH = 0.145 * k;
-    const icZ = coreBox.min.z + icH * 0.56;
+    const exList = Array.isArray(exhaustPts) && exhaustPts.length
+      ? exhaustPts
+      : [new THREE.Vector3((coreBox.min.x + coreBox.max.x) * 0.5, 0.215 * k, 0.195 * k)];
+    const mounts = Array.isArray(turboMounts) && turboMounts.length
+      ? turboMounts
+      : Array.from({ length: isTwin ? 2 : 1 }, (_, i) => {
+          const ex = exList[Math.min(i, exList.length - 1)];
+          const sideSign = isMultiBank ? (i === 0 ? -1 : 1) : (ex.y >= crankY ? 1 : -1);
+          const mirrored = sideSign < 0;
+          const sc = (isTwin && !isMultiBank ? 0.86 : 1.12) * k;
+          const quat = mirrored ? new THREE.Quaternion().setFromAxisAngle(AXIS_X, Math.PI) : new THREE.Quaternion();
+          const xOff = isTwin && !isMultiBank ? (i === 0 ? -0.094 : 0.094) * k : 0;
+          return {
+            pos: new THREE.Vector3(ex.x + xOff, ex.y + sideSign * 0.088 * k, ex.z - 0.056 * k),
+            quat,
+            scale: sc,
+            mirrored,
+            exCol: ex,
+            sideSign,
+            sf: `_${i + 1}`,
+            labelSuffix: (isTwin ? ` ${i + 1}` : '')
+          };
+        });
 
-    const ic = makeIntercoolerParts(root, M, {
-      suffix: '',
-      xCenter: icX,
-      yCenter: crankY,
-      zCenter: icZ,
-      coreW: Math.min(0.56 * k, icW),
-      coreH: icH,
-      coreD: 0.054 * k,
-      k,
-      dualInlet: isTwin
-    });
+    const icX = frontX - 0.17 * k;
+    const pR = Math.max(0.015, Math.min(0.025, pipeR || 0.021 * k));
 
-    const pR = Math.max(0.015, Math.min(0.026, pipeR || ic.spigotR));
-    for (let i = 0; i < count; i++) {
-      const sf = `_${i + 1}`;
-      const ex = exList[Math.min(i, exList.length - 1)];
-      const sideSign = isMultiBank ? (i === 0 ? -1 : 1) : (ex.y >= crankY ? 1 : -1);
-      const tPos = count > 1 && !isMultiBank
-        ? new THREE.Vector3(ex.x + (i === 0 ? -0.09 : 0.09) * k, ex.y + sideSign * (tr * 0.95), ex.z - 0.03 * k)
-        : new THREE.Vector3(ex.x, ex.y + sideSign * (tr * 0.85), ex.z - 0.025 * k);
-
-      const turbo = makeTurboUnitParts(root, M, {
-        suffix: sf,
-        pos: tPos,
-        r: tr,
-        sideSign,
-        isDiesel,
-        k,
-        crankZ: coreBox.min.z
-      });
-
-      // Direkter Abgas-Übergangsstutzen + verschraubter T3/T4-Flansch (Krümmer -> Turbinengehäuse!)
+    const connectManifold = (m, turbo) => {
+      const ex = m.exCol;
+      if (!ex) return;
       const flPts = [
         ex.clone(),
-        ex.clone().lerp(turbo.turbineInlet, 0.5).add(new THREE.Vector3(0, sideSign * 0.012 * k, 0)),
+        ex.clone().lerp(turbo.turbineInlet, 0.55).add(new THREE.Vector3(0, m.sideSign * 0.006 * k, -0.006 * k)),
         turbo.turbineInlet.clone()
       ];
-      const flTube = makeClosedPipeGeo(flPts, Math.max(0.014, tr * 0.32), 10, 12);
-      const flMid = ex.clone().lerp(turbo.turbineInlet, 0.72);
-      const flPlate = new THREE.BoxGeometry(tr * 0.85, 0.010 * k, tr * 0.68);
+      const flTube = makeClosedPipeGeo(flPts, Math.max(0.014, 0.022 * m.scale), 10, 12);
+      const flMid = ex.clone().lerp(turbo.turbineInlet, 0.78);
+      const flPlate = new THREE.BoxGeometry(0.052 * m.scale, 0.009 * k, 0.042 * m.scale);
       flPlate.translate(flMid.x, flMid.y, flMid.z);
       const flGeos = [flTube, flPlate];
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
-          const bolt = new THREE.CylinderGeometry(0.0038 * k, 0.0038 * k, 0.018 * k, 6);
-          bolt.translate(flMid.x + sx * tr * 0.30, flMid.y, flMid.z + sz * tr * 0.22);
+          const bolt = new THREE.CylinderGeometry(0.0036 * k, 0.0036 * k, 0.016 * k, 6);
+          bolt.translate(flMid.x + sx * 0.018 * m.scale, flMid.y, flMid.z + sz * 0.013 * m.scale);
           flGeos.push(bolt);
         }
       }
       addPart(root, merge(flGeos), M.abgas, {
-        partId: `turbo_manifold_flange${sf}`,
-        label: 'Turbo-Flanschübergang',
+        partId: `turbo_manifold_flange${m.sf}`,
+        label: `Turbo-Flanschübergang${m.labelSuffix}`,
         group: 'Abgas',
         workshopGroup: 'turbo',
-        explode: [0.04, sideSign * 0.14, 0.01]
+        explode: [0.04, m.sideSign * 0.16, 0.01]
+      });
+    };
+
+    if (isMultiBank && mounts.length === 2) {
+      // Zwei symmetrische Front-Ladeluftkühler exakt wie v8-40-biturbo.glb & boxer-6-turbo.glb
+      const icZ = Math.max(coreBox.min.z + 0.08 * k, -0.012 * k);
+      const ic1 = makeIntercoolerParts(root, M, {
+        suffix: '_1',
+        xCenter: icX,
+        yCenter: -0.215 * k,
+        zCenter: icZ,
+        coreW: 0.29 * k,
+        coreH: 0.14 * k,
+        coreD: 0.054 * k,
+        k
+      });
+      const ic2 = makeIntercoolerParts(root, M, {
+        suffix: '_2',
+        xCenter: icX,
+        yCenter: 0.215 * k,
+        zCenter: icZ,
+        coreW: 0.29 * k,
+        coreH: 0.14 * k,
+        coreD: 0.054 * k,
+        k
       });
 
-      // Heißes Ladeluftrohr: exakt vom Verdichterauslass zum LLK-Stutzen (0 mm Spalt!)
-      const targetSpigot = sideSign > 0 ? ic.rightSpigot : ic.leftSpigot;
-      const hotPts = [
-        turbo.compOutlet.clone(),
-        new THREE.Vector3(
-          turbo.compOutlet.x - 0.06 * k,
-          turbo.compOutlet.y + sideSign * 0.055 * k,
-          turbo.compOutlet.z + 0.015 * k
-        ),
-        new THREE.Vector3(
-          turbo.compOutlet.x * 0.42 + targetSpigot.x * 0.58,
-          targetSpigot.y + sideSign * 0.055 * k,
-          turbo.compOutlet.z * 0.38 + targetSpigot.z * 0.62
-        ),
-        new THREE.Vector3(
-          targetSpigot.x + 0.025 * k,
-          targetSpigot.y,
-          targetSpigot.z + (isTwin && sideSign < 0 ? 0.02 : 0.075) * k
-        ),
-        targetSpigot.clone()
+      for (const m of mounts) {
+        const turbo = makeTurboUnitParts(root, M, {
+          suffix: m.sf,
+          pos: m.pos,
+          quat: m.quat,
+          scale: m.scale,
+          mirrored: m.mirrored,
+          sideSign: m.sideSign,
+          isDiesel,
+          k,
+          crankZ: coreBox.min.z,
+          labelSuffix: m.labelSuffix
+        });
+        connectManifold(m, turbo);
+        // Äußeren Stutzen des passenden Kühlers anfahren (weit außen um den Luftfilter herum!)
+        const targetSpigot = m.sideSign < 0 ? ic1.leftSpigot : ic2.rightSpigot;
+        const clearY = m.sideSign * Math.max(Math.abs(m.pos.y) + 0.115 * m.scale, Math.abs(targetSpigot.y) + 0.02 * k);
+        const hotPts = [
+          turbo.compOutlet.clone(),
+          turbo.compOutlet.clone().addScaledVector(turbo.compOutDir, 0.055 * k),
+          new THREE.Vector3(turbo.compOutlet.x * 0.48 + targetSpigot.x * 0.52, clearY, turbo.compOutlet.z * 0.55 + targetSpigot.z * 0.45),
+          new THREE.Vector3(targetSpigot.x + 0.065 * k, targetSpigot.y + m.sideSign * 0.015 * k, targetSpigot.z + 0.015 * k),
+          targetSpigot.clone()
+        ];
+        addChargePipe(root, M, {
+          partId: `charge_pipe_hot${m.sf}`,
+          label: `Ladeluftrohr heiß${m.labelSuffix}`,
+          pts: hotPts,
+          radius: pR,
+          explode: [-0.08, m.sideSign * 0.12, 0.04]
+        });
+      }
+
+      // Y-Zusammenführung der beiden inneren kalten Stutzen hoch zur Drosselklappe
+      const mergePt = new THREE.Vector3(icX + 0.095 * k, 0, icZ + 0.055 * k);
+      addChargePipe(root, M, {
+        partId: 'charge_pipe_cold',
+        label: 'Ladeluftrohr (kalt)',
+        pts: [
+          mergePt.clone(),
+          new THREE.Vector3(icX + 0.105 * k, intakePt.y * 0.4, icZ + (intakePt.z - icZ) * 0.55),
+          new THREE.Vector3(intakePt.x - 0.045 * k, intakePt.y, intakePt.z),
+          intakePt.clone()
+        ],
+        radius: pR,
+        explode: [-0.10, 0, 0.08]
+      });
+      for (const [bTag, innerSpigot] of [['_1', ic1.rightSpigot], ['_2', ic2.leftSpigot]]) {
+        addPart(root, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+          innerSpigot.clone(),
+          innerSpigot.clone().lerp(mergePt, 0.55).add(new THREE.Vector3(0.02 * k, 0, 0.015 * k)),
+          mergePt.clone()
+        ]), 14, pR * 0.88, 12, false), M.alu_glatt, {
+          partId: `charge_pipe_cold_y${bTag}`,
+          label: 'Ladeluft-Y-Stück (kalt)',
+          group: 'Ladeluft',
+          workshopGroup: 'intercooling',
+          explode: [-0.10, 0, 0.08]
+        });
+      }
+      addPart(root, new THREE.SphereGeometry(pR * 1.18, 14, 10), M.alu_glatt, {
+        partId: 'charge_pipe_cold_merge',
+        label: 'Ladeluft-Sammler (kalt)',
+        group: 'Ladeluft',
+        workshopGroup: 'intercooling',
+        pos: [mergePt.x, mergePt.y, mergePt.z],
+        explode: [-0.10, 0, 0.08]
+      });
+    } else {
+      // Ein zentraler Front-Ladeluftkühler exakt wie i4-sport/turbo-l.glb & toyota-2jz-gte.glb
+      const icZ = Math.max(coreBox.min.z + 0.08 * k, -0.010 * k);
+      const ic = makeIntercoolerParts(root, M, {
+        suffix: '',
+        xCenter: icX,
+        yCenter: crankY,
+        zCenter: icZ,
+        coreW: Math.min(0.46 * k, Math.max(0.36 * k, (coreBox.max.y - coreBox.min.y) * 1.9)),
+        coreH: 0.14 * k,
+        coreD: 0.054 * k,
+        k
+      });
+
+      for (const m of mounts) {
+        const turbo = makeTurboUnitParts(root, M, {
+          suffix: m.sf,
+          pos: m.pos,
+          quat: m.quat,
+          scale: m.scale,
+          mirrored: m.mirrored,
+          sideSign: m.sideSign,
+          isDiesel,
+          k,
+          crankZ: coreBox.min.z,
+          labelSuffix: m.labelSuffix
+        });
+        connectManifold(m, turbo);
+
+        const targetSpigot = m.sideSign > 0 ? ic.rightSpigot : ic.leftSpigot;
+        const clearY = m.sideSign * Math.max(Math.abs(m.pos.y) + 0.115 * m.scale, Math.abs(targetSpigot.y) + 0.055 * k);
+        const hotPts = [
+          turbo.compOutlet.clone(),
+          new THREE.Vector3(turbo.compOutlet.x - 0.040 * k, clearY, turbo.compOutlet.z + 0.032 * k),
+          new THREE.Vector3(turbo.compOutlet.x * 0.45 + targetSpigot.x * 0.55, clearY + m.sideSign * 0.018 * k, turbo.compOutlet.z * 0.45 + targetSpigot.z * 0.55),
+          new THREE.Vector3(targetSpigot.x + 0.082 * k, targetSpigot.y + m.sideSign * 0.045 * k, targetSpigot.z + 0.012 * k),
+          targetSpigot.clone()
+        ];
+        addChargePipe(root, M, {
+          partId: `charge_pipe_hot${m.sf}`,
+          label: `Ladeluftrohr heiß${m.labelSuffix}`,
+          pts: hotPts,
+          radius: pR,
+          explode: [-0.08, m.sideSign * 0.12, 0.05]
+        });
+      }
+
+      // Kaltes Ladeluftrohr auf der Gegenseite außen am Riementrieb vorbei hoch zur Drosselklappe
+      const coldSpigot = mounts.some((m) => m.sideSign < 0) ? ic.rightSpigot : ic.leftSpigot;
+      const coldSide = coldSpigot.y >= crankY ? 1 : -1;
+      const coldPts = [
+        coldSpigot.clone(),
+        new THREE.Vector3(coldSpigot.x + 0.072 * k, coldSpigot.y + coldSide * 0.018 * k, coldSpigot.z + 0.045 * k),
+        new THREE.Vector3(coldSpigot.x + 0.092 * k, coldSpigot.y + coldSide * 0.010 * k, intakePt.z * 0.58 + coldSpigot.z * 0.42),
+        new THREE.Vector3(intakePt.x - 0.048 * k, intakePt.y, intakePt.z),
+        intakePt.clone()
       ];
       addChargePipe(root, M, {
-        partId: `charge_pipe_hot${sf}`,
-        label: `Ladeluftrohr heiß${count > 1 ? ` ${i + 1}` : ''}`,
-        pts: hotPts,
+        partId: 'charge_pipe_cold',
+        label: 'Ladeluftrohr (kalt)',
+        pts: coldPts,
         radius: pR,
-        explode: [-0.08, sideSign * 0.10, 0.06]
+        explode: [-0.08, coldSide * 0.08, 0.08]
       });
     }
-
-    // Kaltes Ladeluftrohr: eigener oberer Stutzen (ic.coldSpigot) => null Überlappung mit hot_1 bei Biturbo!
-    const coldSpigot = ic.coldSpigot || ic.leftSpigot;
-    const coldPts = [
-      coldSpigot.clone(),
-      new THREE.Vector3(coldSpigot.x + 0.015 * k, coldSpigot.y, coldSpigot.z + 0.09 * k),
-      new THREE.Vector3(
-        coldSpigot.x * 0.55 + intakePt.x * 0.45,
-        coldSpigot.y * 0.65 + intakePt.y * 0.35,
-        intakePt.z - 0.02 * k
-      ),
-      new THREE.Vector3(intakePt.x - 0.03 * k, intakePt.y, intakePt.z),
-      intakePt.clone()
-    ];
-    addChargePipe(root, M, {
-      partId: 'charge_pipe_cold',
-      label: 'Ladeluftrohr (kalt)',
-      pts: coldPts,
-      radius: pR,
-      explode: [-0.08, -0.08, 0.08]
-    });
   }
 }
 
@@ -1684,13 +1820,32 @@ export function makeFlangedExhaustHeaderGeo({
   const qB = new THREE.Quaternion().setFromAxisAngle(AXIS_X, -bAng);
 
   // 1. Gefräste Auslass-Flanschplatte + 2 Stehbolzen/Muttern pro Zylinder
-  const flangeDist = deckDist + boreR * 0.44;
-  const flangeOffY = exSign * (headW * 0.49);
-  const flangeCenter = bankPts(flangeDist, flangeOffY, 0);
-  const flPlate = new THREE.BoxGeometry(headLen * 0.90, 0.009 * k, boreR * 0.88);
+  const flangeDist = deckDist + boreR * 0.65;
+  const flangeOffY = exSign * (headW * 0.50);
+  const xs = bankCyls.map((cc) => cc.x);
+  const minCX = Math.min(...xs);
+  const maxCX = Math.max(...xs);
+  const flangeSpan = Math.max(boreR * 1.4, (maxCX - minCX) + boreR * 1.45);
+  const flangeCenterX = (minCX + maxCX) * 0.5;
+  const flangeCenter = [
+    flangeCenterX,
+    Math.sin(bAng) * flangeDist + Math.cos(bAng) * flangeOffY,
+    Math.cos(bAng) * flangeDist - Math.sin(bAng) * flangeOffY
+  ];
+  const flPlate = new THREE.BoxGeometry(flangeSpan, 0.010 * k, boreR * 0.92);
   flPlate.applyQuaternion(qB);
   flPlate.translate(flangeCenter[0], flangeCenter[1], flangeCenter[2]);
   geos.push(flPlate);
+
+  const logSpanMin = xs.length === 1 ? minCX - boreR * 0.65 : minCX;
+  const logSpanMax = xs.length === 1 ? maxCX + boreR * 0.65 : maxCX;
+  const logOffY = exSign * (headW * 0.50 + 0.044 * k);
+  const logDist = deckDist + boreR * 0.65;
+  const logPosAt = (lx) => new THREE.Vector3(
+    lx,
+    Math.sin(bAng) * logDist + Math.cos(bAng) * logOffY,
+    Math.cos(bAng) * logDist - Math.sin(bAng) * logOffY
+  );
 
   for (const cc of bankCyls) {
     const pPort = new THREE.Vector3(
@@ -1711,14 +1866,10 @@ export function makeFlangedExhaustHeaderGeo({
     }
 
     if (isTurbo) {
-      // Turbo: geschwungene kurze Primärstutzen ins geschlossene Sammelrohr
-      const pOut = new THREE.Vector3(
-        cc.x,
-        Math.sin(bAng) * flangeDist + Math.cos(bAng) * (exSign * boreR * 1.72),
-        Math.cos(bAng) * flangeDist - Math.sin(bAng) * (exSign * boreR * 1.72)
-      );
-      const pLog = new THREE.Vector3(cc.x * 0.82 + collectorPos.x * 0.18, collectorPos.y, collectorPos.z);
-      geos.push(makeClosedPipeGeo([pPort, pOut, pLog], portR, 10, 10));
+      // Turbo: kurze gegossene Primärstutzen direkt ins kompakte Sammelrohr am Kopf (exakt wie i4-sport/turbo-l.glb)
+      const pLog = logPosAt(cc.x);
+      const pMid = pPort.clone().lerp(pLog, 0.55);
+      geos.push(makeClosedPipeGeo([pPort, pMid, pLog], portR * 1.05, 8, 10));
     } else {
       // Sauger: echter langer Fächerkrümmer mit räumlich gestaffeltem S-Bogen nach unten zum Collector!
       const p1 = new THREE.Vector3(
@@ -1742,11 +1893,11 @@ export function makeFlangedExhaustHeaderGeo({
   }
 
   if (isTurbo) {
-    // Beidseitig verschlossenes Log-Sammelrohr (mit Halbkugel-Endkappen!)
-    const xs = bankCyls.map((cc) => cc.x);
-    const logStart = new THREE.Vector3(Math.min(...xs), collectorPos.y, collectorPos.z);
-    const logEnd = new THREE.Vector3(Math.max(...xs), collectorPos.y, collectorPos.z);
-    geos.push(makeClosedPipeGeo([logStart, logEnd], portR * 1.32, 10, 12));
+    // Kompaktes geschlossenes Log-Sammelrohr exakt von Zylinder 1 bis N (null Überhang!)
+    geos.push(makeClosedPipeGeo([logPosAt(logSpanMin), logPosAt(logSpanMax)], portR * 1.40, 10, 12));
+    // Kurzer Guss-Sammler-Stutzen Richtung Turbolader-Eintritt
+    const bossStart = logPosAt(collectorPos.x);
+    geos.push(makeClosedPipeGeo([bossStart, collectorPos.clone()], portR * 1.45, 6, 12));
   } else {
     // Vertikaler Merge-Collector-Konus exakt über collectorPos
     const colH = portR * 3.6;
@@ -1759,6 +1910,8 @@ export function makeFlangedExhaustHeaderGeo({
     cone.translate(collectorPos.x, collectorPos.y, collectorPos.z);
     geos.push(cone);
   }
+  void bankPts;
+  void headLen;
 
   return merge(geos);
 }

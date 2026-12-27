@@ -1,9 +1,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227l';
-import { buildCustomEngineModel } from './custom-engine.js?v=20261227l';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227l';
-import { disposeObjectTree } from './materials.js?v=20261227l';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227n';
+import { buildCustomEngineModel } from './custom-engine.js?v=20261227n';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227n';
+import { disposeObjectTree } from './materials.js?v=20261227n';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };

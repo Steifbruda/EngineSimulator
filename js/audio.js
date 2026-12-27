@@ -95,8 +95,8 @@
 
       if (canWorklet) {
         try {
-          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261227l');
-          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261227l');
+          await this.ctx.audioWorklet.addModule('js/audio-dsp.js?v=20261227n');
+          await this.ctx.audioWorklet.addModule('js/audio-worklet.js?v=20261227n');
           this.workletNode = new AudioWorkletNode(this.ctx, 'engine-audio-processor', {
             numberOfInputs: 0,
             numberOfOutputs: 1,

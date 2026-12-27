@@ -837,6 +837,10 @@
           ? 'manual_6'
           : isTwoStroke
           ? 'moto_6'
+          : preset.id === 'v10-30-f1' || preset.id === 'v12-35-f1'
+          ? 'seq_7_f1'
+          : preset.id === 'i4-1000-superbike' || preset.id === 'v2-90-ltwin'
+          ? 'moto_6'
           : preset.id === 'v8-flatplane' || preset.id === 'v10-supercar' || preset.id === 'v12-exotic' || preset.id === 'v6-tt' || preset.id === 'v8-40-biturbo' || preset.id === 'w16-80-quad'
           ? 'dct_7'
           : preset.id === 'wankel-26b'

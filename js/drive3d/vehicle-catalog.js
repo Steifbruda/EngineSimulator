@@ -7,6 +7,11 @@ export const VEHICLES = [
     category: 'Sportwagen',
     file: './assets/models/vehicles/sportwagen.glb',
     fallbackMassKg: 1420,
+    wheelRadius: 0.32,
+    aeroCdA: 0.44,
+    rollingResN: 150,
+    tireMu: 1.18,
+    downforceK: 0.22,
     isBike: false
   },
   {
@@ -15,6 +20,11 @@ export const VEHICLES = [
     category: 'Supersportwagen',
     file: './assets/models/vehicles/supersportwagen.glb',
     fallbackMassKg: 1360,
+    wheelRadius: 0.33,
+    aeroCdA: 0.52,
+    rollingResN: 145,
+    tireMu: 1.32,
+    downforceK: 0.52,
     isBike: false
   },
   {
@@ -23,6 +33,11 @@ export const VEHICLES = [
     category: 'Muscle Car',
     file: './assets/models/vehicles/musclecar.glb',
     fallbackMassKg: 1680,
+    wheelRadius: 0.34,
+    aeroCdA: 0.56,
+    rollingResN: 170,
+    tireMu: 1.22,
+    downforceK: 0.26,
     isBike: false
   },
   {
@@ -31,6 +46,11 @@ export const VEHICLES = [
     category: 'Coupé',
     file: './assets/models/vehicles/coupe.glb',
     fallbackMassKg: 1480,
+    wheelRadius: 0.32,
+    aeroCdA: 0.45,
+    rollingResN: 152,
+    tireMu: 1.18,
+    downforceK: 0.22,
     isBike: false
   },
   {
@@ -39,6 +59,11 @@ export const VEHICLES = [
     category: 'Kompaktklasse',
     file: './assets/models/vehicles/kompaktwagen.glb',
     fallbackMassKg: 1260,
+    wheelRadius: 0.31,
+    aeroCdA: 0.44,
+    rollingResN: 135,
+    tireMu: 1.12,
+    downforceK: 0.14,
     isBike: false
   },
   {
@@ -47,6 +72,11 @@ export const VEHICLES = [
     category: 'Limousine',
     file: './assets/models/vehicles/limousine.glb',
     fallbackMassKg: 1650,
+    wheelRadius: 0.33,
+    aeroCdA: 0.50,
+    rollingResN: 165,
+    tireMu: 1.16,
+    downforceK: 0.18,
     isBike: false
   },
   {
@@ -55,6 +85,11 @@ export const VEHICLES = [
     category: 'Klassiker',
     file: './assets/models/vehicles/klassiker.glb',
     fallbackMassKg: 1220,
+    wheelRadius: 0.32,
+    aeroCdA: 0.52,
+    rollingResN: 135,
+    tireMu: 1.08,
+    downforceK: 0.10,
     isBike: false
   },
   {
@@ -63,6 +98,11 @@ export const VEHICLES = [
     category: 'SUV',
     file: './assets/models/vehicles/suv.glb',
     fallbackMassKg: 2150,
+    wheelRadius: 0.38,
+    aeroCdA: 0.82,
+    rollingResN: 220,
+    tireMu: 1.08,
+    downforceK: 0.08,
     isBike: false
   },
   {
@@ -71,6 +111,11 @@ export const VEHICLES = [
     category: 'Pickup',
     file: './assets/models/vehicles/pickup.glb',
     fallbackMassKg: 2850,
+    wheelRadius: 0.42,
+    aeroCdA: 1.05,
+    rollingResN: 265,
+    tireMu: 1.04,
+    downforceK: 0.08,
     isBike: false
   },
   {
@@ -79,6 +124,11 @@ export const VEHICLES = [
     category: 'Nutzfahrzeug',
     file: './assets/models/vehicles/lkw.glb',
     fallbackMassKg: 7500,
+    wheelRadius: 0.50,
+    aeroCdA: 1.55,
+    rollingResN: 520,
+    tireMu: 0.92,
+    downforceK: 0.0,
     isBike: false
   },
   {
@@ -87,6 +137,11 @@ export const VEHICLES = [
     category: 'Zweirad',
     file: './assets/models/vehicles/motorrad.glb',
     fallbackMassKg: 205,
+    wheelRadius: 0.30,
+    aeroCdA: 0.22,
+    rollingResN: 42,
+    tireMu: 1.16,
+    downforceK: 0.05,
     isBike: true
   },
   {
@@ -96,6 +151,11 @@ export const VEHICLES = [
     file: null,
     procedural: true,
     fallbackMassKg: 78,
+    wheelRadius: 0.24,
+    aeroCdA: 0.34,
+    rollingResN: 32,
+    tireMu: 0.96,
+    downforceK: 0.02,
     isBike: true
   },
   {
@@ -105,6 +165,11 @@ export const VEHICLES = [
     file: null,
     procedural: true,
     fallbackMassKg: 81,
+    wheelRadius: 0.24,
+    aeroCdA: 0.36,
+    rollingResN: 34,
+    tireMu: 0.96,
+    downforceK: 0.02,
     isBike: true
   },
   {
@@ -114,6 +179,11 @@ export const VEHICLES = [
     file: null,
     procedural: true,
     fallbackMassKg: 615,
+    wheelRadius: 0.285,
+    aeroCdA: 0.68,
+    rollingResN: 105,
+    tireMu: 0.96,
+    downforceK: 0.04,
     isBike: false
   },
   {
@@ -123,6 +193,11 @@ export const VEHICLES = [
     file: null,
     procedural: true,
     fallbackMassKg: 65,
+    wheelRadius: 0.20,
+    aeroCdA: 0.28,
+    rollingResN: 24,
+    tireMu: 1.05,
+    downforceK: 0.02,
     isBike: false
   },
   {
@@ -132,6 +207,11 @@ export const VEHICLES = [
     file: null,
     procedural: true,
     fallbackMassKg: 3400,
+    wheelRadius: 0.62,
+    aeroCdA: 1.40,
+    rollingResN: 340,
+    tireMu: 1.12,
+    downforceK: 0.04,
     isBike: false
   },
   {
@@ -140,6 +220,11 @@ export const VEHICLES = [
     category: 'Serien-Studie',
     file: './assets/models/car.glb',
     fallbackMassKg: 1420,
+    wheelRadius: 0.32,
+    aeroCdA: 0.44,
+    rollingResN: 150,
+    tireMu: 1.15,
+    downforceK: 0.18,
     isBike: false
   }
 ];

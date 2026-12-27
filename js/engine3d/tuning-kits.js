@@ -473,6 +473,115 @@ export function planTuning(id, parts, stock) {
   return plan;
 }
 
+// Reiner Prozedural-Umbauplan für Motorenbauer-Entwürfe und eigene Motoren (braucht keine modellspezifischen GLB-Kits)
+export function planCustomTuning(preset, parts, stock) {
+  const safeParts = parts || {};
+  const safeStock = stock || {};
+  const plan = {
+    kits: [], carb: null, carbCount: 1, filter: null, finish: null, tints: [], tintOptions: {}, hide: [], boltOns: [],
+    missing: [], approx: [], units: [], ctx: { parts: { ...safeParts }, stock: { ...safeStock } }
+  };
+  const changed = (slot) => safeParts[slot] !== undefined && safeParts[slot] !== safeStock[slot];
+  const isTwoStroke = Boolean(preset && preset.isTwoStroke);
+  const isRotary = Boolean(preset && preset.type === 'rotary');
+  const isRadial = Boolean(preset && preset.type === 'radial');
+  const isDiesel = Boolean(preset && preset.fuelType === 'diesel') || safeParts.fuelType === 'diesel_std';
+  const boosted =
+    (safeParts.turboCharger && safeParts.turboCharger !== 'tc_none') ||
+    (safeParts.superCharger && safeParts.superCharger !== 'sc_none');
+  const addBoltOn = (slot, option, extra = {}) => {
+    const builder = extra.builder || BUILDER[slot] || slot;
+    plan.boltOns.push({
+      slot,
+      option,
+      builder,
+      slots: extra.slots || [slot],
+      ctx: extra.ctx || null,
+      order: ORDER[builder] ?? 5
+    });
+  };
+
+  if (changed('header')) {
+    if (isRadial && safeParts.header === 'hdr_stubs') {
+      addBoltOn('header', 'hdr_stubs');
+    } else if (HEADER_FINISH[safeParts.header]) {
+      plan.finish = HEADER_FINISH[safeParts.header];
+    }
+  }
+
+  for (const [slot, options] of Object.entries(MATERIAL_OPTIONS)) {
+    if (!changed(slot)) continue;
+    const opt = safeParts[slot];
+    if (options.includes(opt)) {
+      if (slot === 'oilSystem' && (opt === 'oil_cooler' || opt === 'oil_drysump')) continue;
+      if (slot === 'clutch' && opt === 'cl_converter') continue;
+      if (slot === 'downpipe' && opt === 'dp_catless') continue;
+      if (slot === 'rotaryPorting' && opt === 'rport_peripheral') continue;
+      plan.tints.push(slot);
+      plan.tintOptions[slot] = opt;
+    }
+  }
+
+  for (const [slot, options] of Object.entries(BOLT_ON_OPTIONS)) {
+    const forceBoostValve = slot === 'wastegate' && boosted && safeParts.wastegate && options.includes(safeParts.wastegate);
+    if (!changed(slot) && !forceBoostValve) continue;
+    const opt = safeParts[slot];
+    if (!options.includes(opt)) continue;
+    if (slot === 'twoStrokeCarb') {
+      addBoltOn(slot, opt, { ctx: { stockOption: safeStock.twoStrokeCarb || '2t_carb_24' } });
+    } else {
+      addBoltOn(slot, opt);
+    }
+  }
+
+  if (changed('intercooler') && boosted) {
+    addBoltOn('intercooler', safeParts.intercooler);
+  }
+  if (changed('carbSystem') && !isTwoStroke && !isRadial) {
+    if (safeParts.carbSystem === 'carb_quad_itb' || safeParts.carbSystem === 'mfi_kugelfischer') {
+      addBoltOn('carbSystem', safeParts.carbSystem, { builder: boosted ? 'itbPlenum' : 'itbRetro' });
+    } else if (safeParts.carbSystem !== 'efi') {
+      addBoltOn('carbSystem', safeParts.carbSystem, { ctx: { boosted } });
+    }
+  }
+  if (changed('airFilter') && safeParts.airFilter === 'itb' && !isTwoStroke) {
+    addBoltOn('airFilter', 'itb', { builder: boosted ? 'itbPlenum' : 'itbRetro' });
+  }
+  if (!isTwoStroke && (changed('midpipe') || changed('muffler'))) {
+    const midpipe = isRadial ? null : safeParts.midpipe || 'mid_stock';
+    const muffler = safeParts.muffler || 'muf_stock';
+    addBoltOn('exhaustSystem', { midpipe, muffler }, { builder: 'exhaustSystem', slots: ['midpipe', 'muffler'] });
+  }
+  if (isTwoStroke && (changed('twoStrokePipe') || changed('twoStrokeSilencer'))) {
+    addBoltOn('twoStrokeExhaust', {
+      pipe: safeParts.twoStrokePipe || 'pipe_stock',
+      stockPipe: safeStock.twoStrokePipe || 'pipe_stock',
+      silencer: safeParts.twoStrokeSilencer || '2t_esd_stock',
+      stockSilencer: safeStock.twoStrokeSilencer || '2t_esd_stock',
+      pipeChanged: changed('twoStrokePipe'),
+      silChanged: changed('twoStrokeSilencer')
+    }, { builder: 'twoStrokeExhaust', slots: ['twoStrokePipe', 'twoStrokeSilencer'] });
+  }
+  if (changed('transmission') || changed('finalDrive')) {
+    const showDiff = !isRadial && changed('finalDrive');
+    addBoltOn('drivetrain', {
+      transmission: safeParts.transmission || 'manual_6',
+      finalDrive: safeParts.finalDrive || 'fd_stock',
+      showDiff
+    }, { builder: 'drivetrain', slots: ['transmission', 'finalDrive'] });
+  }
+  if (isDiesel && changed('dieselPump')) {
+    const hasDp = plan.boltOns.some((b) => b.slot === 'dieselPump');
+    if (!hasDp) addBoltOn('dieselPump', safeParts.dieselPump);
+  }
+  if (isRotary && changed('rotaryPorting') && safeParts.rotaryPorting === 'rport_peripheral') {
+    if (!plan.boltOns.some((b) => b.slot === 'rotaryPorting')) addBoltOn('rotaryPorting', 'rport_peripheral');
+  }
+
+  plan.boltOns.sort((a, b) => (a.order ?? 5) - (b.order ?? 5));
+  return plan;
+}
+
 // Teil, das nach einer Änderung ins Bild gehört: je Slot die passenden Bauteile, das wichtigste zuerst
 const FOCUS = {
   turboCharger: [/^turbine_housing/, /^exhaust_manifold/],

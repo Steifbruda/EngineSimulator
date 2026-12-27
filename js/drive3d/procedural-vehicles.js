@@ -30,7 +30,7 @@ import {
   makeWheelWellArch,
   makeCarWheel,
   makeSpokedWheel
-} from './vehicle-geo.js?v=20261225a';
+} from './vehicle-geo.js?v=20261227b';
 
 // ============================================================================
 // Hilfs-Texturen (geriffelte Streuscheibe, Analog-Tacho, Hupengitter)

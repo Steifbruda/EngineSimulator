@@ -1,8 +1,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261225a';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planTuning } from './tuning-kits.js?v=20261225a';
-import { createMaterials, disposeObjectTree } from './materials.js?v=20261225a';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227b';
+import { buildCustomEngineModel } from './custom-engine.js?v=20261227b';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227b';
+import { createMaterials, disposeObjectTree } from './materials.js?v=20261227b';
 import {
   createPiston,
   createConrod,
@@ -11,7 +12,7 @@ import {
   createTurboAssembly,
   createIntercooler,
   createWankelRotorMesh
-} from './parts-core.js?v=20261225a';
+} from './parts-core.js?v=20261227b';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
@@ -92,6 +93,11 @@ export class Engine3DView {
     this.anim = null;
     this.explodeTargets = [];
     this.turboSpinAngle = 0;
+    this.fanAngle = 0;
+    this.driveAngle = 0;
+    this.starterAngle = 0;
+    this._prevRpm = 0;
+    this._torqueRoll = 0;
     this._isolatedPartId = null;
 
     // Detailmodell zum Preset (assets/models/engines/<id>.glb), wird bei Bedarf nachgeladen
@@ -208,19 +214,20 @@ export class Engine3DView {
     const p = physics.preset;
     const hw = physics.hw || {};
     const engine = [p.id, p.type, p.cylinders, p.boreMm, p.strokeMm, p.rodLengthMm, p.bankAngleDeg];
-    // Das Detailmodell zeigt Umbauten selbst (_updateTuning), nur die prozedurale Ansicht wird dafür neu gebaut
-    if (this.model) return engine.join('|');
+    // Das GLB-Detailmodell zeigt Umbauten selbst (_updateTuning), nur die prozedurale Ansicht baut bei Architektur-/Aufladungswechsel neu
+    if (this.model && !this.model.isCustomProcedural) return engine.join('|');
     const isTwin = hw.isTwinTurbo || hw.turboVisualKind === 'twin' || hw.turboVisual === 'twin';
     return [
       ...engine,
       Boolean(p.isTwoStroke) ? '2T' : '4T',
       p.fuelType || '',
       p.isWEngine ? 'W' : (p._uiArch || p.category || ''),
+      (p.firingOffsetsDeg || []).join(','),
       (p.crankThrowsDeg || []).join(','),
       hw.hasTurbo ? 'T' : 'N',
       isTwin ? 'twin' : (hw.turboVisualKind || hw.turboVisual || ''),
       hw.hasSuper ? 'S' : '',
-      physics.parts ? physics.parts.intercooler : ''
+      p.aspiration || ''
     ].join('|');
   }
 
@@ -241,6 +248,7 @@ export class Engine3DView {
     }
     this.onLoadStatus('');
     const model = new EngineModel(gltf);
+    if (this.model) this.model.dispose();
     disposeObjectTree(this.root);
     this._disposeMats();
     this.root.clear();
@@ -276,8 +284,25 @@ export class Engine3DView {
   // Hält das Detailmodell auf dem Stand der Werkstatt
   _updateTuning(physics) {
     const sim = window.EngineSim;
+    if (!physics.parts) return;
+    if (this.model && this.model.isCustomProcedural) {
+      const key = JSON.stringify(physics.parts);
+      if (key === this.tuningKey) return;
+      const stock = sim.getDefaultPartsForPreset ? sim.getDefaultPartsForPreset(physics.preset) : {};
+      const plan = planCustomTuning(physics.preset, physics.parts, stock);
+      this.tuningKey = key;
+      try {
+        this.model.pose(this.crankDeg);
+        this.model.applyTuning({ plan, kits: [], units: {}, filter: null });
+        this.model.appliedParts = { ...physics.parts };
+      } catch (err) {
+        console.warn('[3D] Custom-Umbau nicht darstellbar:', err);
+      }
+      this.onLoadStatus('');
+      return;
+    }
     const stockPreset = sim.PRESETS.find((x) => x.id === physics.preset.id);
-    if (!stockPreset || !physics.parts) return;
+    if (!stockPreset) return;
     const key = JSON.stringify(physics.parts);
     if (key === this.tuningKey) return;
     const stock = sim.getDefaultPartsForPreset(stockPreset);
@@ -349,13 +374,13 @@ export class Engine3DView {
   }
 
   _rebuild(physics) {
+    const prevArchKey = this._lastArchKey || '';
     if (this.model) this.model.dispose();
     this.model = null;
     this.tuningKey = '';
     this.crankDeg = physics ? physics.crankAngleDeg || 0 : 0;
     this.lastCrankDeg = this.crankDeg;
     this.onLoadStatus('');
-    this.scene.environment = null;
     this.home = null;
     this.grid.position.y = GRID_Y;
     disposeObjectTree(this.root);
@@ -363,59 +388,39 @@ export class Engine3DView {
     this.root.clear();
     this.explodeTargets = [];
     this._isolatedPartId = null;
-    this.mats = createMaterials();
-    this.setTransparent(this.transparent);
 
     const p = physics.preset;
-    const hw = physics.hw || {};
-    const isDiesel = p.fuelType === 'diesel';
-    const isTwoStroke = Boolean(p.isTwoStroke);
+    const archKey = `${p.id}|${p.type}|${Boolean(p.isTwoStroke)}|${Boolean(p.isWEngine)}`;
+    this._lastArchKey = archKey;
 
-    // Normalize mm to 3D scene units (approx 100 mm = 1.0 unit)
-    const S = 0.01;
-    const boreR = Math.max(0.22, p.boreMm * 0.5 * S);
-    const crankR = Math.max(0.18, p.strokeMm * 0.5 * S);
-    const rodLen = Math.max(crankR * 1.45, p.rodLengthMm * S);
-    const pistonH = boreR * 1.1;
+    // Direkt ein vollwertiges, animiertes 3D-EngineModel für jede Bauart (inkl. Motorenbauer & Custom-Motoren) bauen
+    const gltf = buildCustomEngineModel(p, physics.parts);
+    const model = new EngineModel(gltf);
+    model.isCustomProcedural = true;
+    this.model = model;
+    this.scene.environment = this.envTarget.texture;
+    this.scene.environmentIntensity = 0.5;
+    model.setTransparent(this.transparent);
 
-    this.anim = {
-      type: p.type,
-      crankGroup: null,
-      cylinders: [],
-      rotors: [],
-      cams: [],
-      turboSpinners: [],
-      propeller: null
-    };
-
-    const addExplode = (obj, dx, dy, dz) => {
-      this.explodeTargets.push({
-        obj,
-        base: obj.position.clone(),
-        delta: new THREE.Vector3(dx, dy, dz)
-      });
-    };
-
-    if (p.type === 'rotary') {
-      this._buildWankel(p, hw, boreR, S, addExplode);
-    } else if (p.type === 'radial') {
-      this._buildRadial(p, hw, boreR, crankR, rodLen, pistonH, isDiesel, addExplode);
-    } else {
-      this._buildReciprocating(p, hw, boreR, crankR, rodLen, pistonH, isDiesel, isTwoStroke, addExplode);
-    }
-
-    // Center camera nicely around bounding box
-    const box = new THREE.Box3().setFromObject(this.root);
+    const box = new THREE.Box3().setFromObject(model.object);
     const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const maxDim = Math.max(2.5, size.x, size.y, size.z);
-    this.controls.target.copy(center);
-    if (!this._hasPositionedOnce) {
-      this.camera.position.set(center.x + maxDim * 1.1, center.y + maxDim * 0.65, center.z + maxDim * 1.25);
+    const maxDim = Math.max(0.1, size.x, size.y, size.z);
+    model.object.scale.setScalar(5.2 / maxDim);
+    this.root.add(model.object);
+    this._frameModel();
+
+    if (!this._hasPositionedOnce || archKey !== prevArchKey) {
+      this.resetView();
       this._hasPositionedOnce = true;
+    } else {
+      this.controls.update();
     }
-    this.controls.update();
+
     this.engineSignature = this._signature(physics);
+    // Werkstatt-Anbauteile/Werkstoffe sofort synchron auf das prozedurale Modell anwenden
+    if (physics.parts && window.EngineSim) {
+      this._updateTuning(physics);
+    }
 
     if (modelMatches(p.id, physics) && window.location.protocol !== 'file:') {
       this._loadModel(p.id, this.engineSignature);
@@ -981,17 +986,62 @@ export class Engine3DView {
 
   _renderModel(physics) {
     this._advanceCrank(physics);
-    this.turboSpinAngle += (physics.turboSpool || 0) * 0.65 * (physics.timeScale || 1);
+    const ts = physics.timeScale || 1;
+    const rpm = physics.rpm || 0;
+    const redline = (physics.preset && physics.preset.redlineRpm) || 7000;
+    const thr = Math.max(0, Math.min(1, physics.effectiveThrottle || 0));
+    const boostMax = Math.max(0.5, (physics.hw && physics.hw.hardwareMaxBoostBar) || (physics.preset && physics.preset.maxBoostBar) || 1.2);
+    const boostNorm = Math.max(0, Math.min(1, (physics.boostBar || 0) / boostMax));
+
+    this.turboSpinAngle += (physics.turboSpool || 0) * 0.65 * ts + (rpm > 100 ? 0.01 * ts : 0);
+    const fanSpeed = physics.ignitionOn ? ((physics.coolantTempC || 88) > 94 ? 0.34 : rpm > 120 ? 0.14 : 0.04) : 0;
+    this.fanAngle += fanSpeed * ts;
+    const driveSpeed = physics.gear !== 0 && (physics.clutchPedal || 0) < 0.85 ? (rpm / 3000) * 0.16 : 0;
+    this.driveAngle += driveSpeed * ts;
+    const starter = physics.starterActive ? 1 : 0;
+    if (starter) this.starterAngle += 0.38 * ts;
+
+    const exhaustValve = Math.min(1, thr * 0.85 + Math.max(0, (rpm - 3500) / 5000) * 0.4);
+    const exhaustFlow = Math.min(1.2, (rpm / Math.max(2000, redline * 0.45)) * (0.35 + thr * 0.85));
+    const fuelPressureNorm = physics.ignitionOn ? Math.max(0, Math.min(1, 0.38 + boostNorm * 0.48 + thr * 0.14)) : 0;
+    const exhaustFlame = Math.max(physics.exhaustFlame || 0, physics.backfirePulse || 0);
+
+    // Realistisches Drehmoment-Kippmoment & dezente Zündpuls-Mikrovibration
+    const dRpm = rpm - (this._prevRpm || rpm);
+    this._prevRpm = rpm;
+    if (this.explode < 0.02 && !this._isolatedPartId && (rpm > 20 || starter)) {
+      const targetRoll = Math.max(-0.045, Math.min(0.045, dRpm * 0.00018 + (thr > 0.1 ? thr * 0.008 : 0)));
+      this._torqueRoll += (targetRoll - this._torqueRoll) * 0.16;
+      const cyls = Math.max(1, (physics.preset && physics.preset.cylinders) || 4);
+      const rough = ((physics.preset && physics.preset.camOverlap) || 0.25) / Math.sqrt(cyls);
+      const vib = Math.sin(this.crankDeg * (Math.PI / 180) * Math.max(1, cyls * 0.5)) * (0.0018 + rough * 0.004) * (starter ? 2.4 : 1);
+      this.model.object.rotation.z = this._torqueRoll + vib;
+    } else {
+      this._torqueRoll = 0;
+      this.model.object.rotation.z = 0;
+    }
+
     this.model.pose(this.crankDeg, {
       explode: this.explode * 0.7,
-      throttle: Math.max(0, Math.min(1, physics.effectiveThrottle || 0)),
-      spin: this.turboSpinAngle
+      throttle: thr,
+      spin: this.turboSpinAngle,
+      fanAngle: this.fanAngle,
+      driveAngle: this.driveAngle,
+      starter,
+      starterAngle: this.starterAngle,
+      boostNorm,
+      bovPulse: Math.max(0, Math.min(1, physics.bovPulse || 0)),
+      wastegateOpen: Math.max(0, Math.min(1, physics.wastegateOpen || 0)),
+      exhaustValve,
+      exhaustFlow,
+      fuelPressureNorm
     });
     this.model.glow(
       physics.cylinderStates,
       physics.headerGlow,
       this.explode < 0.02 && !this._isolatedPartId,
-      physics.preset && physics.preset.firingOffsetsDeg
+      physics.preset && physics.preset.firingOffsetsDeg,
+      exhaustFlame
     );
     this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
     this.controls.update();

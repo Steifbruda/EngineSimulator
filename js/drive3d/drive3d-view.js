@@ -2,18 +2,19 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261225a';
-import { TUNING_KITS, isStockPlan, loadTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261225a';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261225a';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261225a';
-import { CarModel } from './car-model.js?v=20261225a';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261225a';
-import { Effects } from './effects.js?v=20261225a';
-import { RunTimer } from './run-timer.js?v=20261225a';
-import { Track } from './track.js?v=20261225a';
-import { TrackView } from './track-view.js?v=20261225a';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261225a';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261225a';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227b';
+import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227b';
+import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227b';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227b';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227b';
+import { CarModel } from './car-model.js?v=20261227b';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261227b';
+import { Effects } from './effects.js?v=20261227b';
+import { RunTimer } from './run-timer.js?v=20261227b';
+import { Track } from './track.js?v=20261227b';
+import { TrackView } from './track-view.js?v=20261227b';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227b';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227b';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -224,9 +225,29 @@ export class Drive3DView {
     const token = ++this.engineLoadToken;
     const { PRESETS, getDefaultPartsForPreset } = window.EngineSim;
     const exact = modelMatches(p.id, physics);
-    const id = exact ? p.id : this._similar(p, PRESETS);
+    if (!exact) {
+      // Eigene / im Motorenbauer veränderte Motoren: echtes prozedurales 3D-EngineModel direkt in den Motorraum setzen!
+      try {
+        const stock = getDefaultPartsForPreset ? getDefaultPartsForPreset(p) : {};
+        const model = new EngineModel(buildCustomEngineModel(p, physics.parts));
+        model.isCustomProcedural = true;
+        const plan = planCustomTuning(p, physics.parts, stock);
+        model.pose(0);
+        model.applyTuning({ plan, kits: [], units: {}, filter: null });
+        this._dropEngine();
+        this.engine = model;
+        this.car.mountEngine(model.object);
+        if (this.car.engine) {
+          this.car.engine.visible = this.car.hasOpenEngine || this.hood !== 'closed' || Math.abs(this.car.hoodAngle) > 0.02;
+        }
+      } catch (err) {
+        console.warn('[Testfahrt] Custom-Motor nicht erstellbar:', err);
+      }
+      return;
+    }
+    const id = p.id;
     const stock = PRESETS.find((x) => x.id === id);
-    const plan = exact ? planTuning(id, physics.parts, getDefaultPartsForPreset(stock)) : null;
+    const plan = planTuning(id, physics.parts, getDefaultPartsForPreset(stock));
     this._loadEngine(id, plan, key, token);
   }
 
@@ -434,10 +455,42 @@ export class Drive3DView {
     const cycle = physics.getCycleDegrees();
     this.crankDeg += (((physics.crankAngleDeg - this.lastCrankDeg) % cycle) + cycle) % cycle;
     this.lastCrankDeg = physics.crankAngleDeg;
-    this.spin += (physics.turboSpool || 0) * 0.65 * (physics.timeScale || 1);
+    const ts = physics.timeScale || 1;
+    const rpm = physics.rpm || 0;
+    const redline = (physics.preset && physics.preset.redlineRpm) || 7000;
+    const thr = Math.max(0, Math.min(1, physics.effectiveThrottle || 0));
+    const boostMax = Math.max(0.5, (physics.hw && physics.hw.hardwareMaxBoostBar) || (physics.preset && physics.preset.maxBoostBar) || 1.2);
+    const boostNorm = Math.max(0, Math.min(1, (physics.boostBar || 0) / boostMax));
+    this.spin += (physics.turboSpool || 0) * 0.65 * ts;
+    this.fanAngle = (this.fanAngle || 0) + (physics.ignitionOn ? ((physics.coolantTempC || 88) > 94 ? 0.34 : rpm > 120 ? 0.14 : 0.04) : 0) * ts;
+    this.driveAngle = (this.driveAngle || 0) + (physics.gear !== 0 && (physics.clutchPedal || 0) < 0.85 ? (rpm / 3000) * 0.16 : 0) * ts;
+    const starter = physics.starterActive ? 1 : 0;
+    if (starter) this.starterAngle = (this.starterAngle || 0) + 0.38 * ts;
+    const exhaustValve = Math.min(1, thr * 0.85 + Math.max(0, (rpm - 3500) / 5000) * 0.4);
+    const exhaustFlow = Math.min(1.2, (rpm / Math.max(2000, redline * 0.45)) * (0.35 + thr * 0.85));
+    const fuelPressureNorm = physics.ignitionOn ? Math.max(0, Math.min(1, 0.38 + boostNorm * 0.48 + thr * 0.14)) : 0;
     if (!visible) return;
-    this.engine.pose(this.crankDeg, { throttle: Math.max(0, Math.min(1, physics.effectiveThrottle || 0)), spin: this.spin });
-    this.engine.glow(physics.cylinderStates, physics.headerGlow, false);
+    this.engine.pose(this.crankDeg, {
+      throttle: thr,
+      spin: this.spin,
+      fanAngle: this.fanAngle,
+      driveAngle: this.driveAngle,
+      starter,
+      starterAngle: this.starterAngle || 0,
+      boostNorm,
+      bovPulse: Math.max(0, Math.min(1, physics.bovPulse || 0)),
+      wastegateOpen: Math.max(0, Math.min(1, physics.wastegateOpen || 0)),
+      exhaustValve,
+      exhaustFlow,
+      fuelPressureNorm
+    });
+    this.engine.glow(
+      physics.cylinderStates,
+      physics.headerGlow,
+      false,
+      physics.preset && physics.preset.firingOffsetsDeg,
+      Math.max(physics.exhaustFlame || 0, physics.backfirePulse || 0)
+    );
     this.engine.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
   }
 

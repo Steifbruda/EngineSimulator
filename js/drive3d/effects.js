@@ -36,23 +36,27 @@ export class Effects {
     this.lastMark = new Map();
     scene.add(this.marks);
 
-    this.flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.flames = [];
   }
 
-  // Flammen hängen an den Endrohren und bewegen sich mit der Karosserie
+  // Zweischichtige Auspuffflammen hängen an den Endrohren und bewegen sich mit der Karosserie
   addFlame(parent, position, direction) {
-    const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.6, 14, 1, true).rotateZ(-Math.PI / 2).translate(0.3, 0, 0), this.flameMat);
-    mesh.position.copy(position);
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.65, 14, 1, true).rotateZ(-Math.PI / 2).translate(0.325, 0, 0), this.flameMat);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.36, 12, 1, true).rotateZ(-Math.PI / 2).translate(0.18, 0, 0), this.flameCoreMat);
+    const group = new THREE.Group();
+    group.position.copy(position);
     if (direction) {
       const dir = direction.clone().normalize();
       if (dir.lengthSq() > 1e-6) {
-        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+        group.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
       }
     }
-    mesh.visible = false;
-    parent.add(mesh);
-    this.flames.push(mesh);
+    group.visible = false;
+    group.add(outer, inner);
+    parent.add(group);
+    this.flames.push(group);
   }
 
   setFlames(strength) {
@@ -66,6 +70,9 @@ export class Effects {
     for (const f of this.flames) {
       if (f.parent) f.parent.remove(f);
       if (f.geometry) f.geometry.dispose();
+      for (const ch of f.children || []) {
+        if (ch.geometry) ch.geometry.dispose();
+      }
     }
     this.flames = [];
   }
@@ -139,6 +146,10 @@ export class Effects {
     if (this.flameMat) {
       this.flameMat.dispose();
       this.flameMat = null;
+    }
+    if (this.flameCoreMat) {
+      this.flameCoreMat.dispose();
+      this.flameCoreMat = null;
     }
   }
 }

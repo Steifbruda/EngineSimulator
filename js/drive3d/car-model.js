@@ -1,7 +1,7 @@
 // Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261225a';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227b';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -327,8 +327,14 @@ export class CarModel {
       pose('pedal_clutch', AXIS_Y, clutch * 0.26);
       if (this.discs) this.discs.emissiveIntensity = Math.max(0, Math.min(2.4, (car.brakeTemp - 420) / 200));
       if (this.parts.has('intercooler')) this.parts.get('intercooler').visible = Boolean(intercooler);
-    } else if (this.parts.has('steering_wheel')) {
-      pose('steering_wheel', this.steerAxis, car.steerAngle * this.steerRatio);
+    } else {
+      if (this.parts.has('steering_wheel')) pose('steering_wheel', this.steerAxis, car.steerAngle * this.steerRatio);
+      if (this.parts.has('shift_lever')) pose('shift_lever', AXIS_Y, gear === 0 ? 0 : gear % 2 ? 0.2 : -0.2);
+      if (this.parts.has('handbrake_lever')) pose('handbrake_lever', AXIS_Y, handbrake ? -0.42 : 0);
+      if (this.parts.has('pedal_gas')) pose('pedal_gas', AXIS_Y, throttle * 0.22);
+      if (this.parts.has('pedal_brake')) pose('pedal_brake', AXIS_Y, brake * 0.18);
+      if (this.parts.has('pedal_clutch')) pose('pedal_clutch', AXIS_Y, clutch * 0.26);
+      if (this.discs) this.discs.emissiveIntensity = Math.max(0, Math.min(2.4, (car.brakeTemp - 420) / 200));
     }
 
     const braking = brake > 0.05;

@@ -1,0 +1,214 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../js/vendor/three/three.module.min.js';
+import { EngineSim, loadGlb, stockParts } from './helpers.mjs';
+import { EngineModel } from '../js/engine3d/engine-models.js';
+import { buildCustomEngineModel } from '../js/engine3d/custom-engine.js';
+import { loadTuning, planCustomTuning, planTuning } from '../js/engine3d/tuning-kits.js';
+
+globalThis.window = { EngineSim };
+
+const load = (path) => loadGlb(path.replace(/^\.\//, ''));
+const categories = new Set(EngineSim.PART_CATEGORIES.map((c) => c.groupId));
+
+const collectIds = (model) => {
+  const out = [];
+  model.object.traverse((o) => {
+    if (o.isMesh && o.userData && o.userData.partId) out.push(o.userData.partId);
+  });
+  return out;
+};
+
+function watch(model) {
+  const open = new Set();
+  const seen = new Set();
+  return {
+    open,
+    scan() {
+      model.object.traverse((o) => {
+        for (const r of [o.geometry, o.material]) {
+          if (!r || seen.has(r)) continue;
+          seen.add(r);
+          open.add(r);
+          r.addEventListener('dispose', () => open.delete(r));
+        }
+      });
+    }
+  };
+}
+
+const CUSTOM_ARCHES = [
+  { name: 'Inline-1 4T', preset: { id: 'c-i1', type: 'inline', cylinders: 1, boreMm: 90, strokeMm: 62, rodLengthMm: 108, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'Inline-4 4T Turbo', preset: { id: 'c-i4t', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.4 } },
+  { name: 'Inline-6 Diesel Turbo', preset: { id: 'c-i6d', type: 'inline', cylinders: 6, boreMm: 102, strokeMm: 120, rodLengthMm: 192, fuelType: 'diesel', aspiration: 'turbo', maxBoostBar: 2.0 } },
+  { name: 'Inline-2 2-Takt', preset: { id: 'c-2t2', type: 'inline', cylinders: 2, isTwoStroke: true, boreMm: 66, strokeMm: 64, rodLengthMm: 112, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'V6 Turbo', preset: { id: 'c-v6t', type: 'v', cylinders: 6, bankAngleDeg: 60, boreMm: 88, strokeMm: 84, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo' } },
+  { name: 'V8 Crossplane Supercharged', preset: { id: 'c-v8sc', type: 'v', cylinders: 8, bankAngleDeg: 90, boreMm: 103, strokeMm: 92, rodLengthMm: 155, fuelType: 'gasoline', aspiration: 'supercharger' } },
+  { name: 'W12 Twin-Turbo', preset: { id: 'c-w12', type: 'v', isWEngine: true, cylinders: 12, bankAngleDeg: 72, boreMm: 84, strokeMm: 90, rodLengthMm: 150, fuelType: 'gasoline', aspiration: 'turbo' } },
+  { name: 'Boxer-6', preset: { id: 'c-b6', type: 'boxer', cylinders: 6, bankAngleDeg: 180, boreMm: 102, strokeMm: 81.5, rodLengthMm: 132, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'Radial-7', preset: { id: 'c-r7', type: 'radial', cylinders: 7, boreMm: 125, strokeMm: 138, rodLengthMm: 245, fuelType: 'gasoline', aspiration: 'na' } },
+  { name: 'Wankel-3-Rotor Turbo', preset: { id: 'c-w3t', type: 'rotary', cylinders: 3, boreMm: 80, strokeMm: 80, rodLengthMm: 100, fuelType: 'gasoline', aspiration: 'turbo' } }
+];
+
+test('buildCustomEngineModel erzeugt für alle Bauarten eindeutige, finite und animierte 3D-EngineModels ohne Leaks', () => {
+  for (const { name, preset } of CUSTOM_ARCHES) {
+    const model = new EngineModel(buildCustomEngineModel(preset));
+    const res = watch(model);
+    res.scan();
+
+    const ids = collectIds(model);
+    assert.ok(ids.length >= 12, `${name}: zu wenige Teile (${ids.length})`);
+    assert.equal(new Set(ids).size, ids.length, `${name}: doppelte partIds`);
+
+    for (const p of model.parts) {
+      assert.ok(p.obj.userData.label, `${name}: fehlendes Label an ${p.obj.userData.partId}`);
+      assert.ok(categories.has(p.obj.userData.workshopGroup), `${name}: ungültige Kategorie ${p.obj.userData.workshopGroup} an ${p.obj.userData.partId}`);
+      const geo = p.obj.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const b = geo.boundingBox;
+      for (const n of [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]) {
+        assert.ok(Number.isFinite(n), `${name}: NaN/Infinity in ${p.obj.userData.partId}`);
+      }
+    }
+
+    // Bewegung bei pose(0) -> pose(90) -> pose(180)
+    const snap = () => model.parts.map((p) => ({ pos: p.obj.position.clone(), quat: p.obj.quaternion.clone(), sz: p.obj.scale.z }));
+    model.pose(0, { throttle: 0, spin: 0, starter: 0, starterAngle: 0 });
+    const s0 = snap();
+    model.pose(120, { throttle: 1, spin: 1.5, starter: 1, starterAngle: 2.0, boostNorm: 0.8 });
+    const s1 = snap();
+    let moved = 0;
+    for (let i = 0; i < s0.length; i++) {
+      if (s0[i].pos.distanceTo(s1[i].pos) > 1e-4 || Math.abs(s0[i].quat.dot(s1[i].quat)) < 0.999 || Math.abs(s0[i].sz - s1[i].sz) > 1e-4) {
+        moved++;
+      }
+    }
+    assert.ok(moved >= 5, `${name}: zu wenig bewegliche Teile (${moved})`);
+
+    // Brennraumflammen (inkl. Wankel!)
+    assert.ok(model.flames.length >= preset.cylinders, `${name}: fehlende Brennraumflammen (${model.flames.length}/${preset.cylinders})`);
+    model.glow(
+      Array.from({ length: preset.cylinders }, () => ({ flameIntensity: 0.9 })),
+      0.7,
+      true,
+      null,
+      0.85
+    );
+    assert.ok(model.flames.some((f) => f.mesh.visible), `${name}: Brennraumflammen werden nicht sichtbar`);
+
+    // Transparenz & Explosion
+    model.setTransparent(true);
+    model.pose(90, { explode: 1 });
+    model.setTransparent(false);
+
+    // 0 Leaks beim dispose()
+    model.dispose();
+    assert.equal(res.open.size, 0, `${name}: ${res.open.size} nicht freigegebene Ressourcen nach dispose()`);
+  }
+});
+
+test('planCustomTuning baut alle prozeduralen Anbauteile ein, animiert sie und räumt sauber auf', async () => {
+  const preset = { id: 'custom-i4t', type: 'inline', cylinders: 4, boreMm: 86, strokeMm: 86, rodLengthMm: 144, fuelType: 'gasoline', aspiration: 'turbo', maxBoostBar: 1.2 };
+  const stock = EngineSim.getDefaultPartsForPreset(preset);
+  const tunedParts = {
+    ...stock,
+    turboCharger: 'single_k04',
+    wastegate: 'open_bov',
+    coolingSystem: 'cool_alu',
+    transmission: 'manual_6',
+    finalDrive: 'fd_short',
+    muffler: 'muf_valve_open',
+    oilSystem: 'oil_drysump',
+    fuelRegulator: 'reg_race_50',
+    vvlSystem: 'vvt_dual',
+    camshaft: 'cam_race',
+    injectors: 'inj_1200'
+  };
+  const model = new EngineModel(buildCustomEngineModel(preset, tunedParts));
+  const res = watch(model);
+  res.scan();
+  const plan = planCustomTuning(preset, tunedParts, stock);
+  const added = model.applyTuning({ plan, kits: [], units: {}, filter: null });
+  assert.ok(added.length > 5, 'Umbauteile wurden hinzugefügt');
+
+  const ids = collectIds(model);
+  for (const expected of ['radiator_fan', 'driveshaft_rot', 'bov_piston', 'fuel_reg_needle', 'drysump_pulley_rot', 'exhaust_valve_flap_1', 'vvt_phaser_1']) {
+    assert.ok(ids.some((id) => id.startsWith(expected)), `fehlendes animiertes Anbauteil: ${expected}`);
+  }
+
+  model.pose(0, { fanAngle: 0, driveAngle: 0, bovPulse: 0, exhaustValve: 0, fuelPressureNorm: 0 });
+  const before = new Map(model.parts.map((p) => [p.obj.userData.partId, { pos: p.obj.position.clone(), quat: p.obj.quaternion.clone() }]));
+  model.pose(90, { fanAngle: 1.2, driveAngle: 0.9, bovPulse: 1, exhaustValve: 1, fuelPressureNorm: 0.95 });
+  for (const checkId of ['radiator_fan', 'driveshaft_rot', 'bov_piston', 'fuel_reg_needle', 'drysump_pulley_rot', 'exhaust_valve_flap_1', 'vvt_phaser_1']) {
+    const p = model.parts.find((x) => x.obj.userData.partId.startsWith(checkId));
+    assert.ok(p, `fehlt: ${checkId}`);
+    const b = before.get(p.obj.userData.partId);
+    assert.ok(
+      p.obj.position.distanceTo(b.pos) > 1e-4 || Math.abs(p.obj.quaternion.dot(b.quat)) < 0.999,
+      `${checkId} hat sich bei pose() nicht bewegt`
+    );
+  }
+
+  res.scan();
+  model.dispose();
+  assert.equal(res.open.size, 0, 'keine Ressourcen-Leaks nach Custom-Tuning dispose()');
+});
+
+test('GLB-Detailmodelle erhalten Auto-Kinematik (starter_pinion, vtg_vanes, carb_slide_spring) und Wankel-Flammen', async () => {
+  // starter_pinion in i4-sport.glb
+  const i4 = new EngineModel(await loadGlb('assets/models/engines/i4-sport.glb'));
+  const pinion = i4.parts.find((p) => p.obj.userData.partId === 'starter_pinion');
+  assert.ok(pinion && pinion.k && pinion.k.t === 'starter', 'starter_pinion hat Auto-Kinematik');
+  i4.pose(0, { starter: 0, starterAngle: 0 });
+  const pPos0 = pinion.obj.position.clone();
+  const pQuat0 = pinion.obj.quaternion.clone();
+  i4.pose(0, { starter: 1, starterAngle: 1.5 });
+  assert.ok(pinion.obj.position.distanceTo(pPos0) > 0.005, 'starter_pinion rückt ein');
+  assert.ok(Math.abs(pinion.obj.quaternion.dot(pQuat0)) < 0.99, 'starter_pinion dreht sich');
+  i4.dispose();
+
+  // vtg_vanes in tdi-19-pd.glb
+  const tdi = new EngineModel(await loadGlb('assets/models/engines/tdi-19-pd.glb'));
+  const vtg = tdi.parts.find((p) => p.obj.userData.partId === 'vtg_vanes');
+  assert.ok(vtg && vtg.k && vtg.k.t === 'vtg', 'vtg_vanes hat Auto-Kinematik');
+  tdi.pose(0, { boostNorm: 0, throttle: 0 });
+  const vQuat0 = vtg.obj.quaternion.clone();
+  tdi.pose(0, { boostNorm: 1, throttle: 1 });
+  assert.ok(Math.abs(vtg.obj.quaternion.dot(vQuat0)) < 0.999, 'vtg_vanes schwenkt mit Ladedruck');
+  tdi.dispose();
+
+  // carb_slide_spring in 2t-250-single.glb
+  const ts = new EngineModel(await loadGlb('assets/models/engines/2t-250-single.glb'));
+  const spr = ts.parts.find((p) => p.obj.userData.partId === 'carb_slide_spring_1');
+  assert.ok(spr && spr.k && spr.k.t === 'spr_sl', 'carb_slide_spring_1 hat Auto-Kinematik');
+  ts.pose(0, { throttle: 0 });
+  const sz0 = spr.obj.scale.z;
+  ts.pose(0, { throttle: 1 });
+  assert.ok(spr.obj.scale.z < sz0 * 0.85, 'carb_slide_spring_1 komprimiert bei Vollgas');
+  ts.dispose();
+
+  // Wankel-Brennraumflammen in wankel-13b.glb
+  const wankel = new EngineModel(await loadGlb('assets/models/engines/wankel-13b.glb'));
+  assert.equal(wankel.flames.length, 2, 'wankel-13b hat 2 Brennraumflammen');
+  wankel.glow([{ flameIntensity: 0.9 }, { flameIntensity: 0.1 }], 0.4, true, null, 0.7);
+  assert.ok(wankel.flames[0].mesh.visible, 'Wankel-Rotor-1 Flamme sichtbar');
+  wankel.dispose();
+});
+
+test('Diesel-Stacks Regenklappe, Wastegate-Ventil und Drehschieber-Scheibe sind im GLB-Umbau animiert', async () => {
+  const stock = stockParts('i4-diesel');
+  const m = new EngineModel(await loadGlb('assets/models/engines/i4-diesel.glb'));
+  const plan = planTuning('i4-diesel', { ...stock, muffler: 'muf_dual_stacks', wastegate: 'external_screamer' }, stock);
+  m.applyTuning(await loadTuning('i4-diesel', plan, load));
+  const flap = m.parts.find((p) => p.obj.userData.partId.startsWith('stack_rain_flap_'));
+  const wg = m.parts.find((p) => p.obj.userData.partId.startsWith('wastegate_valve_'));
+  assert.ok(flap && flap.k && flap.k.t === 'flap', 'Regenklappe animiert');
+  assert.ok(wg && wg.k && wg.k.t === 'wg', 'Wastegate-Ventil animiert');
+  m.pose(0, { exhaustFlow: 0, wastegateOpen: 0 });
+  const fq0 = flap.obj.quaternion.clone();
+  const wp0 = wg.obj.position.clone();
+  m.pose(45, { exhaustFlow: 1.0, wastegateOpen: 1.0 });
+  assert.ok(Math.abs(flap.obj.quaternion.dot(fq0)) < 0.99, 'Regenklappe öffnet mit Abgasstrom');
+  assert.ok(wg.obj.position.distanceTo(wp0) > 0.004, 'Wastegate-Ventil öffnet');
+  m.dispose();
+});

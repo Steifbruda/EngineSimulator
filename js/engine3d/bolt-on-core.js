@@ -395,6 +395,46 @@ export function clamp(asm, at, dir, r, mat = 'stahl') {
   asm.add(torus(r * 1.08, Math.max(0.0012, r * 0.12)), mat, frame(at, dir));
 }
 
+// Erzeugt ein einzelnes animiertes Teil mit lokalem Drehpunkt/Ursprung pos & quat
+export function animatedPart(model, { partId, label, workshopGroup, dims, explode, pos, quat, k, hot = false, exactId = true }, buildFn) {
+  const asm = new Assembly(model, partId, label, workshopGroup, dims, explode, hot, { exactId });
+  buildFn(asm);
+  const meshes = asm.meshes();
+  const qRot = quat ? quat.clone() : new THREE.Quaternion();
+  for (const m of meshes) {
+    if (pos) m.position.copy(pos);
+    m.quaternion.copy(qRot);
+    if (k) m.userData.k = k;
+  }
+  return meshes;
+}
+
+// Lüfterrad mit feststehendem Rahmen in asm und animiertem Flügelrad als eigenständigem Mesh
+export function fanMeshes(model, { asm, partId, label, workshopGroup, dims, explode, at, dir, R, blades = 7, mat = 'kunststoff' }) {
+  asm.add(torus(R, R * 0.025, 40), mat, frame(at.clone().addScaledVector(dir, R * 0.09), dir));
+  const quat = new THREE.Quaternion().setFromRotationMatrix(frame(new THREE.Vector3(), dir));
+  return animatedPart(model, {
+    partId,
+    label,
+    workshopGroup,
+    dims,
+    explode,
+    pos: at.clone(),
+    quat,
+    k: { t: 'fan', ax: [0, 1, 0] }
+  }, (fAsm) => {
+    fAsm.add(cyl(R * 0.22, R * 0.22, R * 0.18, 24), mat);
+    for (let i = 0; i < blades; i++) {
+      const g = box(R * 0.7, R * 0.02, R * 0.26);
+      g.translate(R * 0.55, 0, 0);
+      g.rotateX(0.35);
+      g.rotateY((i / blades) * Math.PI * 2);
+      g.translate(0, R * 0.09, 0);
+      fAsm.add(g, mat);
+    }
+  });
+}
+
 // Lüfterrad: Nabe und schräg gestellte Flügel um Achse dir
 export function fan(asm, at, dir, R, blades = 7, mat = 'kunststoff') {
   asm.add(cyl(R * 0.22, R * 0.22, R * 0.18, 24), mat, frame(at, dir));

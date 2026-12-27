@@ -3,9 +3,9 @@
 // Einspritzung statt Vergaser, ITB-Druckplenum, Zweitakt-Vergasergrößen und Drehschieber-Einlass.
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
-  lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, addTag, optName, optData, placeUnit, unitBox, nearestOn,
+  lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, animatedPart, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261225a';
+} from './bolt-on-core.js?v=20261227b';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
@@ -421,7 +421,7 @@ const FOUR_BARREL = ['carb_4bbl_holley', 'carb_blowthrough', 'carb_tri_power', '
 const SIDEDRAFT = ['carb_twinchoke', 'carb_dcoe40', 'carb_dcoe45', 'carb_dcoe48', 'carb_phh40', 'carb_phh44', 'carb_quad_itb', 'mfi_kugelfischer'];
 
 // Vergaser an einer Drosselklappe: Gehäuse, Schwimmerkammern, Gestänge; mit Druckhaube bei Aufladung
-function carbAtThrottle(asm, tbBox, a, option, boosted, k) {
+function carbAtThrottle(model, asm, tbBox, a, option, boosted, k, plateMeshes, idxPrefix) {
   const c = centerOf(tbBox);
   const v = (optData('carbSystem', option) || { venturiMm: 40 }).venturiMm || 40;
   const size = Math.max(0.05, Math.min(0.13, (v / 40) * 0.07 * Math.max(0.8, k)));
@@ -433,12 +433,28 @@ function carbAtThrottle(asm, tbBox, a, option, boosted, k) {
   const body = inlet.clone().addScaledVector(a, -size * 0.45);
   const four = FOUR_BARREL.includes(option) || boosted;
   asm.add(box(size * 0.9, size * (four ? 1.1 : 0.8), size * (four ? 1.1 : 0.9)), 'aluguss', basis(body, a, up));
-  // Lufttrichter
+  // Lufttrichter + animierte Drosselklappenscheiben
   const bores = four ? 4 : SIDEDRAFT.includes(option) ? 2 : 1;
+  const plateQuat = new THREE.Quaternion().setFromRotationMatrix(basis(V(0, 0, 0), a, up));
   for (let i = 0; i < bores; i++) {
     const off = bores === 4 ? [[-1, -1], [-1, 1], [1, -1], [1, 1]][i] : bores === 2 ? [[0, -1], [0, 1]][i] : [0, 0];
     const at = body.clone().addScaledVector(a, -size * 0.45).addScaledVector(up, off[0] * size * 0.25).addScaledVector(side, off[1] * size * 0.25);
-    asm.add(torus(size * (bores === 1 ? 0.3 : 0.17), 0.003), 'alu', frame(at, a));
+    const vr = size * (bores === 1 ? 0.3 : 0.17);
+    asm.add(torus(vr, 0.003), 'alu', frame(at, a));
+    if (plateMeshes) {
+      plateMeshes.push(...animatedPart(model, {
+        partId: `carb_thr_plate_${idxPrefix}_${i + 1}`,
+        label: 'Vergaser-Drosselklappe (animiert)',
+        workshopGroup: 'fuel',
+        dims: 'Kraftstoff',
+        explode: a.clone().multiplyScalar(-0.12).add(V(0, 0, 0.06)),
+        pos: at.clone().addScaledVector(a, size * 0.2),
+        quat: plateQuat,
+        k: { t: 'thr', ax: [0, 0, 1] }
+      }, (pAsm) => {
+        pAsm.add(cyl(vr * 0.88, vr * 0.88, 0.0022, 18), 'messing', frame(V(0, 0, 0), V(1, 0, 0)));
+      }));
+    }
   }
   // Schwimmerkammern unten bzw. vorne/hinten
   for (const s of four ? [-1, 1] : [-1]) {
@@ -482,7 +498,20 @@ function efiAtCarb(model, carbParts, k, label, axisHint) {
   asm.add(cyl(0.006, 0.006, 0.03 * k), 'dunkel', frame(inj, up.clone().addScaledVector(a, -0.4).normalize()));
   asm.add(box(0.012, 0.014, 0.01), 'kunststoff', frame(inj.clone().addScaledVector(up, 0.03 * k), up));
   asm.tube([inj.clone().addScaledVector(up, 0.026 * k), inj.clone().addScaledVector(up, 0.06 * k).addScaledVector(side, 0.05 * k), inj.clone().addScaledVector(up, 0.05 * k).addScaledVector(side, 0.12 * k)], 0.0035, 'geflecht');
-  return asm.meshes();
+  const plateQuat = new THREE.Quaternion().setFromRotationMatrix(basis(V(0, 0, 0), a, up));
+  const plate = animatedPart(model, {
+    partId: 'efi_thr_plate',
+    label: 'Drosselklappe (EFI, animiert)',
+    workshopGroup: 'fuel',
+    dims: 'Kraftstoff',
+    explode: V(0, -0.08, 0.04),
+    pos: c.clone(),
+    quat: plateQuat,
+    k: { t: 'thr', ax: [0, 0, 1] }
+  }, (pAsm) => {
+    pAsm.add(cyl(r * 0.96, r * 0.96, 0.0022, 20), 'messing', frame(V(0, 0, 0), V(1, 0, 0)));
+  });
+  return [...asm.meshes(), ...plate];
 }
 
 function carbSystem(model, option, ctx) {
@@ -550,7 +579,7 @@ function carbSystem(model, option, ctx) {
     const to = (manifold.length ? centerOf(boxOf(manifold)) : fr.center).sub(c);
     if (a.dot(to) < 0) a.negate();
     const asm = new Assembly(model, `carb_proc${suffix || `_${i + 1}`}`, boosted ? `Blow-Through-Vergaser (${label})` : label, 'fuel', 'Kraftstoff', a.clone().multiplyScalar(-0.12).add(V(0, 0, 0.06)), false, { housing: true });
-    spigots.push({ p: carbAtThrottle(asm, b, a, option, boosted, k), a });
+    spigots.push({ p: carbAtThrottle(model, asm, b, a, option, boosted, k, meshes, i + 1), a });
     meshes.push(...asm.meshes());
   });
   // Unter Ladedruck: kaltes Ladeluftrohr neu bis an den Stutzen der Druckhaube führen
@@ -638,6 +667,7 @@ function itbRetro(model) {
       0.022
     );
     const zBase = bb.max.z - 0.004;
+    const extraPlates = [];
     for (const row of rows) {
       for (const x of row.xs) {
         const start = V(x, row.y, zBase);
@@ -646,6 +676,17 @@ function itbRetro(model) {
         const t0 = start.clone().add(V(0, 0, 0.01 + 0.036 * k));
         asm.add(lathe([[r * 0.95, 0], [r, r * 0.9], [r * 1.32, r * 1.55], [r * 1.65, r * 1.85], [r * 1.7, r * 1.88]], 32), 'alu', frame(t0, UP));
         mouths.push(t0.clone().add(V(0, 0, r * 1.85)));
+        extraPlates.push(...animatedPart(model, {
+          partId: `itb_thr_plate_${extraPlates.length + 1}`,
+          label: 'Einzeldrosselklappe (animiert)',
+          workshopGroup: 'intake',
+          dims: 'Ansaugung',
+          explode: V(0, 0, 0.12),
+          pos: start.clone().add(V(0, 0, 0.01 + 0.018 * k)),
+          k: { t: 'thr', ax: [1, 0, 0] }
+        }, (pAsm) => {
+          pAsm.add(cyl(r * 0.88, r * 0.88, 0.002, 18), 'messing', frame(V(0, 0, 0), UP));
+        }));
       }
       if (row.xs.length > 1) {
         const sideShift = Math.sign(row.y - bc.y) || 1;
@@ -658,7 +699,7 @@ function itbRetro(model) {
       }
     }
     return {
-      meshes: asm.meshes(),
+      meshes: [...asm.meshes(), ...extraPlates],
       hide: /^(throttle_body|throttle_plate|efi_throttle(_[a-z_]+)?|air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/,
       mouths
     };
@@ -676,6 +717,7 @@ function itbRetro(model) {
   const r = 0.021 * k;
   const z = centerOf(ref).z + sizeOf(ref).z * 0.15;
   const edge = side > 0 ? ref.max.y : ref.min.y;
+  const extraPlates = [];
   for (const x of xs) {
     const start = V(x, edge - side * 0.01, z);
     asm.add(cyl(r * 1.15, r * 1.15, 0.012, 24), 'aluguss', frame(start, out));
@@ -683,12 +725,23 @@ function itbRetro(model) {
     const t0 = start.clone().addScaledVector(out, 0.012 + 0.045 * k);
     asm.add(lathe([[r * 0.95, 0], [r, r * 0.9], [r * 1.35, r * 1.6], [r * 1.75, r * 1.9], [r * 1.8, r * 1.92]], 32), 'alu', frame(t0, out));
     mouths.push(t0.clone().addScaledVector(out, r * 1.9));
+    extraPlates.push(...animatedPart(model, {
+      partId: `itb_thr_plate_${extraPlates.length + 1}`,
+      label: 'Einzeldrosselklappe (animiert)',
+      workshopGroup: 'intake',
+      dims: 'Ansaugung',
+      explode: V(0, 0, 0.12),
+      pos: start.clone().addScaledVector(out, 0.012 + 0.022 * k),
+      k: { t: 'thr', ax: [1, 0, 0] }
+    }, (pAsm) => {
+      pAsm.add(cyl(r * 0.88, r * 0.88, 0.002, 18), 'messing', frame(V(0, 0, 0), out));
+    }));
     // Drosselwelle mit Hebel
     asm.add(box(0.006, 0.02 * k, 0.012), 'stahl', frame(start.clone().addScaledVector(out, 0.035 * k).add(V(0, 0, r * 1.2)), UP));
   }
   if (xs.length > 1) asm.rod(V(xs[0] - 0.02, edge + side * 0.03 * k, z + r * 1.3), V(xs[xs.length - 1] + 0.02, edge + side * 0.03 * k, z + r * 1.3), 0.004, 'stahl');
   return {
-    meshes: asm.meshes(),
+    meshes: [...asm.meshes(), ...extraPlates],
     hide: /^(throttle_body|throttle_plate|efi_throttle(_[a-z_]+)?|air_filter|air_filter_cap|air_filter_base|intake_hose)(_\d+)?$/,
     mouths
   };
@@ -796,14 +849,29 @@ function rotaryValve(model) {
   const cages = bySuffix(model.parts, 'reed_cage');
   if (!cages.length) return null;
   const asm = new Assembly(model, 'rotary_valve', optName('twoStrokeReeds', 'reed_rotary', 'Drehschieber-Einlass'), 'intake', 'Ansaugung', V(0, -0.08, 0));
-  for (const [suffix, parts] of cages) {
+  const extraMeshes = [];
+  cages.forEach(([suffix, parts], ci) => {
     const b = boxOf(parts);
     const c = centerOf(b);
     const rubber = find(model, new RegExp(`^intake_rubber${suffix}$`));
     const dir = rubber.length ? centerOf(boxOf(rubber)).sub(c).normalize() : V(0, -1, 0);
     const R = Math.max(sizeOf(b).x, sizeOf(b).y, sizeOf(b).z) * 0.75;
     asm.add(cyl(R, R, 0.014, 40), 'aluguss', frame(c.clone().addScaledVector(dir, -0.004), dir));
-    asm.add(cyl(R * 0.94, R * 0.94, 0.002, 40), 'carbon', frame(c.clone().addScaledVector(dir, 0.011), dir));
+    const discQuat = new THREE.Quaternion().setFromRotationMatrix(frame(V(0, 0, 0), dir));
+    extraMeshes.push(...animatedPart(model, {
+      partId: cages.length > 1 ? `rotary_valve_disc_${ci + 1}` : 'rotary_valve_disc',
+      label: 'Carbon-Drehschieberscheibe (animiert)',
+      workshopGroup: 'intake',
+      dims: 'Ansaugung',
+      explode: V(0, -0.08, 0),
+      pos: c.clone().addScaledVector(dir, 0.011),
+      quat: discQuat,
+      k: { t: 'rot', r: 1, ax: [0, 1, 0] }
+    }, (dAsm) => {
+      dAsm.add(cyl(R * 0.94, R * 0.94, 0.0025, 40), 'carbon', frame(V(0, 0, 0), UP));
+      // Sichtbares Einlass-Steuerfenster (Markierung für Drehung)
+      dAsm.add(box(R * 0.35, 0.0032, R * 0.55), 'alu', frame(V(R * 0.48, 0.001, 0), UP));
+    }));
     asm.add(cyl(R * 0.5, R * 0.5, 0.012, 32), 'aluguss', frame(c.clone().addScaledVector(dir, 0.012), dir));
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -813,8 +881,8 @@ function rotaryValve(model) {
       const up = new THREE.Vector3().crossVectors(side, dir).normalize();
       asm.add(hex(0.004, 0.005), 'stahl', frame(c.clone().addScaledVector(dir, 0.01).addScaledVector(side, Math.cos(a) * R * 0.85).addScaledVector(up, Math.sin(a) * R * 0.85), dir));
     }
-  }
-  return { meshes: asm.meshes(), hide: /^(reed_cage|reed_petals)(_\d+)?$/ };
+  });
+  return { meshes: [...asm.meshes(), ...extraMeshes], hide: /^(reed_cage|reed_petals)(_\d+)?$/ };
 }
 
 export const INDUCTION_BUILDERS = {

@@ -144,8 +144,7 @@
       this.scriptNode.onaudioprocess = (event) => {
         const left = event.outputBuffer.getChannelData(0);
         const right = event.outputBuffer.getChannelData(1);
-        this.dspFallback.processBlock(left, this.volume);
-        right.set(left);
+        this.dspFallback.processBlock(left, this.volume, right);
         this.scopeSamples.set(this.dspFallback.getOrderedScope());
       };
       this.scriptNode.connect(this.gainNode);
@@ -228,7 +227,25 @@
         bassGain: hw.exhaustBass,
         rasp: hw.exhaustRasp,
         mechanicalNoise: p.soundProfile.mechanicalNoise + (hw.mechNoiseBonus || 0),
-        turboWhistle: hw.turboWhistle || 0
+        turboWhistle: hw.turboWhistle || 0,
+        engineType: p.type || 'inline',
+        isWEngine: Boolean(p.isWEngine),
+        displacementL: Number(physics.getDisplacementLiters()) || 2.0,
+        boreStrokeRatio: (p.boreMm || 86) / Math.max(10, p.strokeMm || 86),
+        camOverlap: hw.camOverlap || 0.3,
+        vtecActive: Boolean(physics.vtecActive),
+        hasTurbo: Boolean(hw.hasTurbo),
+        boostBar: Math.max(0, physics.boostBar || 0),
+        bovBoostBar: Math.max(0, physics.bovBoostBar || 0),
+        turboSize: hw.hasTurbo ? Math.max(0.35, Math.min(2.0, (hw.turboMaxBoostBar || hw.hardwareMaxBoostBar || 1.2) / 1.45)) : 0,
+        wastegateId: hw.wastegateId || 'internal_recirc',
+        midpipeId: hw.midpipeId || 'mid_stock',
+        mufflerId: hw.mufflerId || 'muf_stock',
+        headerId: hw.headerId || 'hdr_cast',
+        manifoldPressureBar: physics.manifoldPressureBar || 1.0,
+        isCarbureted: Boolean(hw.isCarbureted),
+        valvetrainKind: hw.valvetrainKind || 'dohc',
+        presetId: p.id || ''
       };
 
       if (this.mode === 'worklet' && this.workletNode) {

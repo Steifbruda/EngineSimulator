@@ -24,10 +24,11 @@ class EngineAudioWorkletProcessor extends AudioWorkletProcessor {
     if (!output || !output[0]) return true;
 
     const left = output[0];
-    this.dsp.processBlock(left, this.gain);
+    const right = output.length >= 2 ? output[1] : null;
+    this.dsp.processBlock(left, this.gain, right);
 
-    // Copy mono mix to any additional channels
-    for (let ch = 1; ch < output.length; ch++) {
+    // Copy mono mix to any additional channels beyond stereo
+    for (let ch = 2; ch < output.length; ch++) {
       output[ch].set(left);
     }
 

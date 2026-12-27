@@ -9,7 +9,7 @@ import { VEHICLES, getVehicleById } from '../js/drive3d/vehicle-catalog.js';
 
 function loadEngineDSP() {
   const src = readFileSync(new URL('../js/audio-dsp.js', import.meta.url), 'utf8');
-  const ctx = { Math, Float32Array, Array, Number, Boolean, Object, console, globalThis: {} };
+  const ctx = { Math, Float32Array, Uint8Array, Array, Number, Boolean, Object, console, globalThis: {} };
   ctx.globalThis = ctx;
   ctx.self = ctx;
   vm.createContext(ctx);
@@ -339,4 +339,287 @@ test('ECU-Strategie-Menü verhindert Abschneiden durch responsive Grids und min-
   assert.match(css, /\.strategy-card\s*\{[^}]*min-width:\s*0/);
   assert.match(css, /\.ecu-strategies-panel\s*\{[^}]*min-width:\s*0/);
   assert.match(css, /\.ecu-select\s*\{[^}]*max-width:\s*100%/);
+});
+
+function buildDspParamsFromPhysics(physics) {
+  const p = physics.preset;
+  const hw = physics.hw;
+  return {
+    rpm: physics.rpm,
+    idleRpm: (physics.ecu && physics.ecu.idleRpm) || p.idleRpm || 800,
+    timeScale: 1.0,
+    throttle: physics.effectiveThrottle,
+    ignitionOn: true,
+    starterActive: false,
+    limiterCut: false,
+    dieselPopcornActive: false,
+    turboSpool: physics.turboSpool,
+    bovPulse: physics.bovPulse,
+    bovBoostBar: physics.bovBoostBar || 0,
+    backfirePulse: 0,
+    wastegateOpen: physics.wastegateOpen,
+    screamerPipe: hw.screamerPipe || 0,
+    compressorFlutter: hw.compressorFlutter || 0,
+    superWhine: hw.superWhine || 0,
+    intakeGain: hw.intakeGain || 0.5,
+    itbRasp: hw.itbRasp || 0,
+    knockLevel: 0,
+    gearWhine: 0,
+    vehicleSpeedKmh: 0,
+    inGear: false,
+    driveMode: false,
+    tireSlip: 0,
+    driveSurface: 'asphalt',
+    redlineRpm: physics.ecu.revLimiterRpm,
+    exhaustOpenness: hw.exhaustOpenness,
+    crackleIntensity: 0,
+    cylinders: p.cylinders,
+    cycleDeg: physics.getCycleDegrees(),
+    firingOffsetsDeg: p.firingOffsetsDeg,
+    bankIndices: p.bankIndices,
+    bankPhaseOffsetMs: p.bankPhaseOffsetMs,
+    isRotary: p.type === 'rotary',
+    rotaryBrap: p.type === 'rotary' ? 0.55 : 0,
+    isTwoStroke: Boolean(p.isTwoStroke),
+    isDiesel: p.fuelType === 'diesel',
+    exhaustResonanceHz: p.soundProfile.exhaustResonanceHz,
+    bassGain: hw.exhaustBass,
+    rasp: hw.exhaustRasp,
+    mechanicalNoise: p.soundProfile.mechanicalNoise + (hw.mechNoiseBonus || 0),
+    turboWhistle: hw.turboWhistle || 0,
+    engineType: p.type || 'inline',
+    isWEngine: Boolean(p.isWEngine),
+    displacementL: Number(physics.getDisplacementLiters()) || 2.0,
+    boreStrokeRatio: (p.boreMm || 86) / Math.max(10, p.strokeMm || 86),
+    camOverlap: hw.camOverlap || 0.3,
+    vtecActive: Boolean(physics.vtecActive),
+    hasTurbo: Boolean(hw.hasTurbo),
+    boostBar: Math.max(0, physics.boostBar || 0),
+    turboSize: hw.hasTurbo ? Math.max(0.35, Math.min(2.0, (hw.turboMaxBoostBar || hw.hardwareMaxBoostBar || 1.2) / 1.45)) : 0,
+    wastegateId: hw.wastegateId || 'internal_recirc',
+    midpipeId: hw.midpipeId || 'mid_stock',
+    mufflerId: hw.mufflerId || 'muf_stock',
+    headerId: hw.headerId || 'hdr_cast',
+    manifoldPressureBar: physics.manifoldPressureBar || 1.0,
+    isCarbureted: Boolean(hw.isCarbureted),
+    valvetrainKind: hw.valvetrainKind || 'dohc',
+    presetId: p.id || ''
+  };
+}
+
+function bandEnergyRatio(samples, sr, lowCutHz, highCutHz) {
+  let total = 0;
+  let band = 0;
+  // Simple 1-pole LP / HP energy split (fast & deterministic)
+  const aLow = 1 - Math.exp((-2 * Math.PI * lowCutHz) / sr);
+  const aHigh = 1 - Math.exp((-2 * Math.PI * highCutHz) / sr);
+  let lpLow = 0;
+  let lpHigh = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const x = samples[i];
+    total += x * x;
+    lpLow += aLow * (x - lpLow);
+    lpHigh += aHigh * (x - lpHigh);
+    const v = lowCutHz === 0 ? lpHigh : highCutHz >= sr * 0.45 ? x - lpLow : lpHigh - lpLow;
+    band += v * v;
+  }
+  return total > 1e-9 ? band / total : 0;
+}
+
+test('AudioDSP erzeugt unterschiedliche, stabile Stereo-Klangprofile je Motorarchitektur', () => {
+  const EngineDSP = loadEngineDSP();
+  const sr = 48000;
+  const ids = [
+    'v8-crossplane',
+    'v10-30-f1',
+    'i5-turbo',
+    'bmw-s54b32',
+    'boxer-4',
+    'wankel-13b',
+    '2t-250-single',
+    'tdi-19-pd',
+    'radial-9'
+  ];
+  const stats = {};
+
+  for (const id of ids) {
+    const phys = new EngineSim.EnginePhysics(preset(id));
+    phys.setIgnition(true);
+    phys.rpm = Math.round(phys.preset.redlineRpm * 0.55);
+    phys.omega = (phys.rpm * Math.PI) / 30;
+    phys.effectiveThrottle = 0.85;
+    phys.turboSpool = phys.hw.hasTurbo ? 0.8 : 0;
+    phys.boostBar = phys.hw.hasTurbo ? 1.1 : 0;
+
+    const dsp = new EngineDSP(sr);
+    dsp.updateParams(buildDspParamsFromPhysics(phys));
+
+    const left = new Float32Array(128 * 188);
+    const right = new Float32Array(128 * 188);
+    const blkL = new Float32Array(128);
+    const blkR = new Float32Array(128);
+    for (let pos = 0; pos < left.length; pos += 128) {
+      dsp.processBlock(blkL, 0.85, blkR);
+      left.set(blkL, pos);
+      right.set(blkR, pos);
+    }
+
+    let sum = 0;
+    let sq = 0;
+    let diffSq = 0;
+    for (let i = 0; i < left.length; i++) {
+      const l = left[i];
+      const r = right[i];
+      assert.ok(Number.isFinite(l) && Number.isFinite(r), `${id}: NaN/Inf bei Sample ${i}`);
+      assert.ok(Math.abs(l) <= 1.001 && Math.abs(r) <= 1.001, `${id}: Peak > 1.0`);
+      sum += l;
+      sq += l * l;
+      const d = l - r;
+      diffSq += d * d;
+    }
+    const rms = Math.sqrt(sq / left.length);
+    const mean = sum / left.length;
+    const stereoDiff = Math.sqrt(diffSq / left.length);
+    assert.ok(rms > 0.03, `${id}: RMS zu leise (${rms})`);
+    assert.ok(Math.abs(mean) < 0.025, `${id}: DC-Offset zu hoch (${mean})`);
+
+    stats[id] = {
+      rms,
+      stereoDiff,
+      lowRatio: bandEnergyRatio(left, sr, 0, 250),
+      hiRatio: bandEnergyRatio(left, sr, 1000, sr * 0.48)
+    };
+  }
+
+  // Spektrale Differenzierung zwischen Architekturen
+  assert.ok(
+    stats['v8-crossplane'].lowRatio > stats['v10-30-f1'].lowRatio + 0.08,
+    `V8 sollte mehr Tiefton als F1-V10 haben (V8=${stats['v8-crossplane'].lowRatio.toFixed(3)}, V10=${stats['v10-30-f1'].lowRatio.toFixed(3)})`
+  );
+  assert.ok(
+    stats['radial-9'].lowRatio > stats['2t-250-single'].lowRatio + 0.2,
+    `Radial-9 sollte deutlich mehr Tiefton als 2T haben (Rad9=${stats['radial-9'].lowRatio.toFixed(3)}, 2T=${stats['2t-250-single'].lowRatio.toFixed(3)})`
+  );
+  assert.ok(
+    stats['tdi-19-pd'].hiRatio > 0.25,
+    `TDI-19-PD sollte deutliche Turbo-/PD-Nagel-Hochtonanteile haben (${stats['tdi-19-pd'].hiRatio.toFixed(3)})`
+  );
+  assert.ok(
+    stats['v10-30-f1'].hiRatio > stats['v8-crossplane'].hiRatio + 0.08,
+    `F1-V10 sollte mehr Hochton als Crossplane-V8 haben (V10=${stats['v10-30-f1'].hiRatio.toFixed(3)}, V8=${stats['v8-crossplane'].hiRatio.toFixed(3)})`
+  );
+
+  // Echte Stereo-Kanaltrennung für V-/Boxer-Motoren
+  assert.ok(stats['v8-crossplane'].stereoDiff > 0.01, `V8 Stereo-Diff zu gering: ${stats['v8-crossplane'].stereoDiff}`);
+  assert.ok(stats['boxer-4'].stereoDiff > 0.01, `Boxer-4 Stereo-Diff zu gering: ${stats['boxer-4'].stereoDiff}`);
+});
+
+test('AudioDSP Turbo-Flutter (STU-TU-TU) und BOV-Charakteristiken sind klar unterscheidbar', () => {
+  const EngineDSP = loadEngineDSP();
+  const sr = 48000;
+
+  const renderRelease = (wastegateId, flutterVal, boostBar = 1.6) => {
+    const dsp = new EngineDSP(sr);
+    dsp.updateParams({
+      rpm: 0,
+      ignitionOn: false,
+      starterActive: false,
+      hasTurbo: true,
+      turboSize: 1.0,
+      intakeGain: 0.95,
+      wastegateId,
+      compressorFlutter: flutterVal,
+      bovBoostBar: boostBar,
+      bovPulse: 0.95
+    });
+    const len = Math.round(sr * 0.65);
+    const out = new Float32Array(len);
+    const blk = new Float32Array(128);
+    for (let pos = 0; pos < len; pos += 128) {
+      if (pos > 0) dsp.updateParams({ bovPulse: 0 });
+      const take = Math.min(128, len - pos);
+      const view = take === 128 ? blk : blk.subarray(0, take);
+      dsp.processBlock(view, 0.9);
+      out.set(view, pos);
+    }
+    for (let i = 0; i < out.length; i++) {
+      assert.ok(Number.isFinite(out[i]), `${wastegateId}: NaN/Inf bei Sample ${i}`);
+    }
+    return out;
+  };
+
+  const flutter = renderRelease('turbo_flutter', 1.0, 1.6);
+  const openBov = renderRelease('open_bov', 0.0, 1.6);
+  const recirc = renderRelease('internal_recirc', 0.0, 1.6);
+  const screamer = renderRelease('external_screamer', 0.35, 1.6);
+
+  // Zähle deutliche Flutter-Peaks über 10-ms-Fenster
+  const win = Math.round(sr * 0.01);
+  const envOf = (arr) => {
+    const e = [];
+    for (let i = 0; i + win <= arr.length; i += win) {
+      let sq = 0;
+      for (let j = 0; j < win; j++) sq += arr[i + j] * arr[i + j];
+      e.push(Math.sqrt(sq / win));
+    }
+    return e;
+  };
+
+  const flutEnv = envOf(flutter);
+  let peaks = 0;
+  for (let i = 1; i < flutEnv.length - 1; i++) {
+    if (flutEnv[i] > 0.06 && flutEnv[i] > flutEnv[i - 1] && flutEnv[i] > flutEnv[i + 1]) {
+      peaks++;
+    }
+  }
+  assert.ok(peaks >= 4, `Turbo-Flutter sollte >=4 deutliche Chop-Peaks erzeugen (gefunden: ${peaks})`);
+
+  // Modulations-Tiefe (Jitter/Chop) von Flutter > glattem Open-BOV
+  const modDepth = (env) => {
+    let diff = 0;
+    let sum = 0;
+    for (let i = 1; i < env.length; i++) {
+      diff += Math.abs(env[i] - env[i - 1]);
+      sum += env[i];
+    }
+    return sum > 1e-6 ? diff / sum : 0;
+  };
+  assert.ok(
+    modDepth(flutEnv) > modDepth(envOf(openBov)) * 1.35,
+    `Flutter muss stärker moduliert sein als Open-BOV (flut=${modDepth(flutEnv).toFixed(3)}, bov=${modDepth(envOf(openBov)).toFixed(3)})`
+  );
+
+  // Open-BOV hat mehr Hochton-Energie als internes Schubumluftventil
+  const openHi = bandEnergyRatio(openBov, sr, 2000, sr * 0.48);
+  const recircHi = bandEnergyRatio(recirc, sr, 2000, sr * 0.48);
+  const openRms = Math.sqrt(openBov.reduce((a, b) => a + b * b, 0) / openBov.length);
+  const recircRms = Math.sqrt(recirc.reduce((a, b) => a + b * b, 0) / recirc.length);
+  assert.ok(
+    openRms > recircRms * 1.35 && openHi >= recircHi * 0.8,
+    `Open-BOV sollte deutlich lauter/präsenter sein als Recirc (open=${openRms.toFixed(3)}, recirc=${recircRms.toFixed(3)})`
+  );
+
+  const screamerRms = Math.sqrt(screamer.reduce((a, b) => a + b * b, 0) / screamer.length);
+  assert.ok(screamerRms > 0.04, `Screamer-BOV muss deutlich hörbar sein (${screamerRms})`);
+});
+
+test('EnginePhysics liefert bovPulse und bovBoostBar beim Gaswegnehmen unter Ladedruck', () => {
+  const phys = new EngineSim.EnginePhysics(preset('toyota-2jz-gte'));
+  phys.setIgnition(true);
+  phys.rpm = 5200;
+  phys.omega = (5200 * Math.PI) / 30;
+  phys.throttleInput = 1.0;
+  for (let i = 0; i < 90; i++) phys.step(1 / 60);
+  assert.ok(phys.boostBar > 0.3, `Ladedruck sollte aufgebaut sein (${phys.boostBar})`);
+
+  phys.throttleInput = 0.0;
+  let maxBov = 0;
+  let maxBovBoost = 0;
+  for (let i = 0; i < 15; i++) {
+    phys.step(1 / 60);
+    if (phys.bovPulse > maxBov) maxBov = phys.bovPulse;
+    if (phys.bovBoostBar > maxBovBoost) maxBovBoost = phys.bovBoostBar;
+  }
+  assert.ok(maxBov > 0.1, `bovPulse sollte auslösen (${maxBov})`);
+  assert.ok(maxBovBoost > 0.15, `bovBoostBar sollte gesetzt sein (${maxBovBoost})`);
 });

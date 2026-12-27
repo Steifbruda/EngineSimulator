@@ -89,6 +89,16 @@ test('alle 16 neuen Detailfahrzeuge laden korrekt, stehen auf dem Boden und lenk
     if (v.id === 'monstertruck') {
       assert.ok(dirs.every((d) => d.y > 0.99), `${v.id} vertikale Auspuffrichtung fehlt`);
     }
+    if (['supersportwagen', 'coupe', 'limousine'].includes(v.id)) {
+      assert.equal(tips.length, 4, `${v.id} sollte 4 symmetrische Endrohre haben`);
+      const left = tips.filter((t) => t.z > 0.4);
+      const right = tips.filter((t) => t.z < -0.4);
+      assert.equal(left.length, 2, `${v.id}: 2 linke Endrohre erwartet`);
+      assert.equal(right.length, 2, `${v.id}: 2 rechte Endrohre erwartet`);
+      for (let i = 0; i < 2; i++) {
+        assert.ok(Math.abs(left[i].x - right[i].x) < 1e-4 && Math.abs(left[i].y - right[i].y) < 1e-4 && Math.abs(left[i].z + right[i].z) < 1e-4, `${v.id}: gespiegeltes Endrohr ${i} passt nicht`);
+      }
+    }
 
     if (car.hasHood) {
       assert.ok(car.parts.has('hood'), `${v.id} Haube fehlt`);

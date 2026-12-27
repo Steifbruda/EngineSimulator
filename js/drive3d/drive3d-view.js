@@ -2,19 +2,19 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227m';
-import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227m';
-import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227m';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261227m';
-import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227m';
-import { CarModel } from './car-model.js?v=20261227m';
-import { DriveControls, applyDriveInput } from './controls.js?v=20261227m';
-import { Effects } from './effects.js?v=20261227m';
-import { RunTimer } from './run-timer.js?v=20261227m';
-import { Track } from './track.js?v=20261227m';
-import { TrackView } from './track-view.js?v=20261227m';
-import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227m';
-import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227m';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20261227o';
+import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227o';
+import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227o';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227o';
+import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227o';
+import { CarModel } from './car-model.js?v=20261227o';
+import { DriveControls, applyDriveInput } from './controls.js?v=20261227o';
+import { Effects } from './effects.js?v=20261227o';
+import { RunTimer } from './run-timer.js?v=20261227o';
+import { Track } from './track.js?v=20261227o';
+import { TrackView } from './track-view.js?v=20261227o';
+import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227o';
+import { buildProceduralVehicle } from './procedural-vehicles.js?v=20261227o';
 
 const GRIP = { asphalt: 1, curb: 0.92, grass: 0.55 };
 export const CAMERAS = ['chase', 'hood', 'cockpit', 'orbit'];
@@ -334,12 +334,26 @@ export class Drive3DView {
       : 0;
   }
 
+  _vehicleOverride() {
+    if (this.selectedVehicleId === 'auto' || !this.activeVehicleSpec) return null;
+    const spec = this.activeVehicleSpec;
+    return {
+      massKg: spec.fallbackMassKg,
+      wheelRadius: spec.wheelRadius,
+      aeroCdA: spec.aeroCdA,
+      rollingResN: spec.rollingResN,
+      tireMu: spec.tireMu,
+      downforceK: spec.downforceK
+    };
+  }
+
   // Eingaben vor physics.step() übergeben; liefert die Gaspedalstellung
   applyInput(physics) {
     this._physics = physics;
     physics.driveMode = true;
     physics.tractionControl = this.espEnabled;
     physics.vehicleMassOverrideKg = this._massOverrideKg();
+    physics.vehicleOverride = this._vehicleOverride();
     return applyDriveInput(physics, this.controls.state);
   }
 
@@ -410,6 +424,7 @@ export class Drive3DView {
     const carWheelRadius = this.car && this.car.wheelRadius > 0 ? this.car.wheelRadius : undefined;
     const carMassKg = this._massOverrideKg() || undefined;
     physics.vehicleMassOverrideKg = carMassKg || 0;
+    physics.vehicleOverride = this._vehicleOverride();
     d.update(step, physics, { steer: input.steer, handbrake: input.handbrake, reverse: input.reverse, grip: GRIP[surface], bump, wheelbase: carWheelbase, wheelRadius: carWheelRadius, massKg: carMassKg, esp: this.espEnabled });
     this.track.constrain(d, physics);
     this.place = this.track.locate(d.x, d.z);
@@ -627,6 +642,7 @@ export class Drive3DView {
       physics.tireSlipAudio = 0;
       physics.driveSurface = 'asphalt';
       physics.vehicleMassOverrideKg = 0;
+      physics.vehicleOverride = null;
       physics.brakePedal = 0;
       physics.clutchPedal = 0;
       physics.ecu.launchControl.activeHold = false;

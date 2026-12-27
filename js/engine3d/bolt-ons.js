@@ -6,12 +6,12 @@
 import {
   THREE, UP, AXES, boxOf, halfAlong, axisOf, surface, bySuffix, horizontal, frame, lathe, cyl, hex, torus, box, tube,
   Assembly, animatedPart, anFitting, find, engineFrame, intakeTarget, centerOf, sizeOf, turbineOutlets, optName, nearestOn
-} from './bolt-on-core.js?v=20261227m';
-import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261227m';
-import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261227m';
-import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261227m';
-import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261227m';
-import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261227m';
+} from './bolt-on-core.js?v=20261227o';
+import { HEAD_BUILDERS } from './bolt-ons-head.js?v=20261227o';
+import { EXHAUST_BUILDERS } from './bolt-ons-exhaust.js?v=20261227o';
+import { DRIVE_BUILDERS } from './bolt-ons-drive.js?v=20261227o';
+import { INDUCTION_BUILDERS } from './bolt-ons-induction.js?v=20261227o';
+import { MISC_BUILDERS } from './bolt-ons-misc.js?v=20261227o';
 
 // ---------- Wastegate, Schubumluft, BOV ----------
 

@@ -704,8 +704,12 @@ html, body {
 
 .carb-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: 8px 12px;
+}
+
+.carb-grid > * {
+  min-width: 0;
 }
 
 .btn-primary {
@@ -1873,6 +1877,8 @@ input[type="range"] {
   padding: 5px 8px;
   border-radius: 6px;
   font-size: 11.5px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ecu-grid {
@@ -1885,7 +1891,9 @@ input[type="range"] {
 
 .ecu-strategies-panel {
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .ecu-grid.carb-mode {
@@ -1897,7 +1905,7 @@ input[type="range"] {
 }
 
 .ecu-grid.carb-mode .strategy-cards {
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
 }
 
 .ecu-map-header {
@@ -1985,7 +1993,7 @@ input[type="range"] {
 
 .strategy-cards {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -1997,6 +2005,7 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .strategy-card h4 {
@@ -2019,6 +2028,20 @@ input[type="range"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.strategy-card .tuning-row-inline {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.strategy-card .tuning-row-inline .ecu-select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .switch-label {
@@ -2032,8 +2055,12 @@ input[type="range"] {
 
 .bbg-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
   gap: 6px 10px;
+}
+
+.bbg-grid > * {
+  min-width: 0;
 }
 
 @media (max-width: 1050px) {
@@ -3135,7 +3162,7 @@ body.motor-hidden .center-top-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   body:not(.motor-hidden) .ecu-grid {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(300px, 0.85fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.05fr) minmax(300px, 0.85fr);
   }
   body:not(.motor-hidden) .ecu-grid.carb-mode {
     grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);

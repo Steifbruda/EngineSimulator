@@ -1,7 +1,7 @@
 // Fahrzeugmodell der Testfahrt: unterstützt sowohl das prozedurale Serien-Coupé (car.glb)
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
-import { disposeObjectTree } from '../engine3d/materials.js?v=20261227m';
+import { disposeObjectTree } from '../engine3d/materials.js?v=20261227o';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -407,6 +407,16 @@ export class CarModel {
       if (this.isBike && tips.length === 1 && tips[0][0] > 0.65 && Math.abs(tips[0][2] + 0.18) < 0.05 && this.meta && this.meta.id === 'motorrad') {
         tips = [[0.24, 0.34, -0.18]];
       }
+      // Korrektur für 4-Rohr-Modelle (nur linke +Z-Seite in GLB-Metadaten eingetragen): rechte -Z-Endrohre spiegeln
+      if (
+        !this.isBike &&
+        tips.length === 2 &&
+        tips[0][2] > 0.25 &&
+        tips[1][2] > 0.25 &&
+        ['supersportwagen', 'coupe', 'limousine'].includes(this.meta && this.meta.id)
+      ) {
+        tips = [...tips, ...tips.map(([x, y, z]) => [x, y, -z])];
+      }
       return tips.map(([x, y, z]) => new THREE.Vector3(x, y, z));
     }
     if (this._legacyExhaustTips) {
@@ -432,7 +442,12 @@ export class CarModel {
     const dirs = this.isV1 && this.meta && Array.isArray(this.meta.exhaustDirs) ? this.meta.exhaustDirs : null;
     return tips.map((_, i) => {
       const d = dirs && dirs[i];
-      const v = d ? new THREE.Vector3(d[0], d[1], d[2]) : new THREE.Vector3(1, 0, 0);
+      const mirrored = !d && dirs && dirs.length === 2 && tips.length === 4 ? dirs[i - 2] : null;
+      const v = d
+        ? new THREE.Vector3(d[0], d[1], d[2])
+        : mirrored
+        ? new THREE.Vector3(mirrored[0], mirrored[1], -mirrored[2])
+        : new THREE.Vector3(1, 0, 0);
       return v.lengthSq() > 1e-6 ? v.normalize() : new THREE.Vector3(1, 0, 0);
     });
   }

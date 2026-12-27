@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { EngineSim, preset } from './helpers.mjs';
 import { Engine3DView } from '../js/engine3d/engine3d-view.js';
 import { Track } from '../js/drive3d/track.js';
+import { VEHICLES, getVehicleById } from '../js/drive3d/vehicle-catalog.js';
 
 function loadEngineDSP() {
   const src = readFileSync(new URL('../js/audio-dsp.js', import.meta.url), 'utf8');
@@ -240,6 +241,104 @@ test('CustomEngineBuilder._scaleWithCylinders skaliert Drehmoment und Schwungrad
   // Keine Änderung bei gleicher Zylinderzahl
   b._scaleWithCylinders(1, 1);
   assert.equal(b.draft.peakTorqueNm, 40);
+});
+
+test('Hochdrehzahl-, Sport- und Schwerlast-Swaps beschleunigen sauber ohne Anfahr-Blockade', () => {
+  const highRevIds = [
+    'i4-1000-superbike',
+    'v2-90-ltwin',
+    '2t-500-v4-gp',
+    'v10-30-f1',
+    'v12-35-f1',
+    'honda-f20c',
+    'i4-16-vtec',
+    'wankel-13b'
+  ];
+
+  // F1 & Superbike Seriengetriebe
+  assert.equal(EngineSim.getDefaultPartsForPreset(preset('v10-30-f1')).transmission, 'seq_7_f1');
+  assert.equal(EngineSim.getDefaultPartsForPreset(preset('v12-35-f1')).transmission, 'seq_7_f1');
+  assert.equal(EngineSim.getDefaultPartsForPreset(preset('i4-1000-superbike')).transmission, 'moto_6');
+  assert.equal(EngineSim.getDefaultPartsForPreset(preset('v2-90-ltwin')).transmission, 'moto_6');
+
+  // Alle VEHICLES haben vollständige Fahrphysik-Profile
+  for (const v of VEHICLES) {
+    assert.ok(v.wheelRadius > 0.15 && v.wheelRadius < 0.9, `${v.id}: ungültiger Radradius ${v.wheelRadius}`);
+    assert.ok(v.aeroCdA > 0.15 && v.aeroCdA < 2.5, `${v.id}: ungültiger CdA ${v.aeroCdA}`);
+    assert.ok(v.rollingResN > 10 && v.rollingResN < 900, `${v.id}: ungültiger Rollwiderstand ${v.rollingResN}`);
+    assert.ok(v.tireMu > 0.8 && v.tireMu < 1.8, `${v.id}: ungültiger Reibwert ${v.tireMu}`);
+    assert.ok(v.downforceK >= 0 && v.downforceK < 2.5, `${v.id}: ungültiger Abtrieb ${v.downforceK}`);
+  }
+
+  const runPull = (id, vehicleOverride, seconds = 5) => {
+    const p = preset(id);
+    const phys = new EngineSim.EnginePhysics(p);
+    phys.damageEnabled = false;
+    phys.autoShift = true;
+    if (vehicleOverride) {
+      phys.driveMode = true;
+      phys.vehicleOverride = {
+        massKg: vehicleOverride.fallbackMassKg,
+        wheelRadius: vehicleOverride.wheelRadius,
+        aeroCdA: vehicleOverride.aeroCdA,
+        rollingResN: vehicleOverride.rollingResN,
+        tireMu: vehicleOverride.tireMu,
+        downforceK: vehicleOverride.downforceK
+      };
+    }
+    phys.setIgnition(true);
+    phys.rpm = p.idleRpm;
+    phys.omega = (p.idleRpm * Math.PI) / 30;
+    phys.requestShift(1);
+    phys.throttleInput = 1.0;
+    let maxGear = 1;
+    const steps = Math.round(seconds * 60);
+    for (let i = 0; i < steps; i++) {
+      phys.step(1 / 60);
+      if (phys.gear > maxGear) maxGear = phys.gear;
+    }
+    return { kmh: phys.vehicleSpeedKmh, rpm: phys.rpm, maxGear };
+  };
+
+  // Hochdrehzahl-Motoren im eigenen Fahrzeug & im 1420 kg Sportwagen
+  const sport = getVehicleById('sportwagen');
+  for (const id of highRevIds) {
+    const own = runPull(id, null, 5);
+    assert.ok(own.kmh >= 62, `${id} (eigenes Fahrzeug) zu langsam nach 5s: ${own.kmh.toFixed(1)} km/h`);
+
+    const inSport5 = runPull(id, sport, 5);
+    const inSport10 = runPull(id, sport, 10);
+    assert.ok(inSport5.kmh >= 48, `${id} (Sportwagen 1420 kg) zu langsam nach 5s: ${inSport5.kmh.toFixed(1)} km/h`);
+    assert.ok(inSport10.kmh >= 100, `${id} (Sportwagen 1420 kg) zu langsam nach 10s: ${inSport10.kmh.toFixed(1)} km/h`);
+  }
+
+  // F1 V10 nutzt >=4 Gänge in 10s und erreicht >=180 km/h in 5s
+  const f1_5 = runPull('v10-30-f1', null, 5);
+  const f1_10 = runPull('v10-30-f1', null, 10);
+  assert.ok(f1_5.kmh >= 180, `v10-30-f1 nach 5s zu langsam: ${f1_5.kmh.toFixed(1)} km/h`);
+  assert.ok(f1_10.maxGear >= 4, `v10-30-f1 nutzt zu wenig Gänge in 10s: ${f1_10.maxGear}`);
+
+  // Schwere Fahrzeuge (Monstertruck 3400 kg / 0.62 m & LKW 7500 kg / 0.50 m)
+  const monster = getVehicleById('monstertruck');
+  const truck = getVehicleById('lkw');
+  for (const id of ['toyota-2jz-gte', 'v10-30-f1']) {
+    const inMt10 = runPull(id, monster, 10);
+    assert.ok(inMt10.kmh >= 70, `${id} (Monstertruck) zu langsam nach 10s: ${inMt10.kmh.toFixed(1)} km/h`);
+  }
+  const bikeMt10 = runPull('i4-1000-superbike', monster, 10);
+  assert.ok(bikeMt10.kmh >= 35, `i4-1000-superbike (Monstertruck) zu langsam nach 10s: ${bikeMt10.kmh.toFixed(1)} km/h`);
+  for (const id of ['toyota-2jz-gte', 'v10-30-f1']) {
+    const inLkw10 = runPull(id, truck, 10);
+    assert.ok(inLkw10.kmh >= 50, `${id} (LKW) zu langsam nach 10s: ${inLkw10.kmh.toFixed(1)} km/h`);
+  }
+});
+
+test('ECU-Strategie-Menü verhindert Abschneiden durch responsive Grids und min-width: 0', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.strategy-cards\s*\{[^}]*repeat\(auto-fit,\s*minmax\(min\(/);
+  assert.match(css, /\.strategy-card\s*\{[^}]*min-width:\s*0/);
+  assert.match(css, /\.ecu-strategies-panel\s*\{[^}]*min-width:\s*0/);
+  assert.match(css, /\.ecu-select\s*\{[^}]*max-width:\s*100%/);
 });
 
 function buildDspParamsFromPhysics(physics) {

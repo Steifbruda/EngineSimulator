@@ -62,6 +62,7 @@
       this._calibratingBase = false;
       this._idleIntegral = 0;
       this.vehicleMassOverrideKg = 0;
+      this.vehicleOverride = null;
       this.loadPreset(preset, _skipCalib);
     }
 
@@ -740,6 +741,38 @@
       return trans.ratios.length - 1;
     }
 
+    _getDriveMultiplier(bmepDispL, vehicleMass, wheelRadius) {
+      const p = this.preset;
+      const trans = this.hw && this.hw.transmission;
+      if (!trans || trans.kind === 'cvt' || trans.id === 'truck_12') return 1.0;
+
+      const red = Math.max(1200, p.redlineRpm || 7200);
+      let rpmScale = 1.0;
+      if (red > 7400) {
+        rpmScale = Math.min(2.65, Math.pow(red / 7200, 0.72));
+      } else if (red < 5500 && (p.peakTorqueNm || 0) >= 160) {
+        rpmScale = Math.max(0.58, Math.pow(red / 6200, 0.52));
+      }
+
+      const small2tScale =
+        p.isTwoStroke && bmepDispL <= 0.12 ? 1.55 : p.isTwoStroke && bmepDispL <= 0.32 ? 1.28 : 1.0;
+      let mult = Math.max(rpmScale, small2tScale);
+
+      const mass = Math.max(60, vehicleMass || 1420);
+      const radius = Math.max(0.18, wheelRadius || 0.32);
+      if (mass >= 950 && (p.peakTorqueNm || 0) >= 20) {
+        const tireScale = radius > 0.34 ? Math.min(1.65, radius / 0.33) : 1.0;
+        const effTorque = Math.max(20, (p.peakTorqueNm || 100) * mult);
+        const massPerNm = mass / effTorque;
+        const heavyScale = massPerNm > 6.8 ? Math.min(2.15, 1.0 + (massPerNm - 6.8) * 0.082) : 1.0;
+        mult *= Math.max(tireScale, heavyScale);
+      } else if (radius > 0.40) {
+        mult *= Math.min(1.5, radius / 0.34);
+      }
+
+      return Math.max(0.55, Math.min(4.8, mult));
+    }
+
     requestShift(newGear) {
       const maxG = this.getMaxGear();
       const target = Math.max(0, Math.min(maxG, newGear));
@@ -1086,8 +1119,8 @@
             const dispLShift = EngineSim.getPresetDisplacementLiters
               ? EngineSim.getPresetDisplacementLiters(p)
               : (Math.PI * Math.pow(p.boreMm / 2, 2) * p.strokeMm * p.cylinders) / 1e6;
-            const extra2t = p.isTwoStroke && dispLShift <= 0.12 ? 1.55 : p.isTwoStroke && dispLShift <= 0.32 ? 1.28 : 1.0;
-            const targetNextOmega = (this.vehicleSpeedMs / this.vehicle.wheelRadius) * nextRatio * hw.finalDriveRatio * extra2t;
+            const driveMult = this._getDriveMultiplier(dispLShift, this.vehicle.massKg, this.vehicle.wheelRadius);
+            const targetNextOmega = (this.vehicleSpeedMs / this.vehicle.wheelRadius) * nextRatio * hw.finalDriveRatio * driveMult;
             const minSyncOmega = (p.idleRpm * Math.PI) / 30;
             if (this.omega > Math.max(minSyncOmega, targetNextOmega)) {
               const syncRate = trans.kind === 'dct' || trans.kind === 'sequential' ? 14.0 : trans.kind === 'auto' ? 11.0 : 8.5;
@@ -2062,8 +2095,20 @@
           wheelRadius = 0.30 + tqFrac * 0.02;
         }
       }
-      if (this.driveMode && this.vehicleMassOverrideKg > 0) {
+      if (this.driveMode && this.vehicleOverride) {
+        const ov = this.vehicleOverride;
+        if (ov.massKg > 0) vehicleMass = ov.massKg;
+        if (ov.wheelRadius > 0) wheelRadius = ov.wheelRadius;
+        if (ov.aeroCdA > 0) aeroCdA = ov.aeroCdA;
+        if (ov.rollingResN > 0) rollingResN = ov.rollingResN;
+        if (ov.tireMu > 0) tireMu = Math.max(ov.tireMu, Math.min(1.38, tireMu));
+        if (ov.downforceK !== undefined) downforceK = ov.downforceK;
+      } else if (this.driveMode && this.vehicleMassOverrideKg > 0) {
         vehicleMass = this.vehicleMassOverrideKg;
+      }
+      if (hw.hardwareMaxBoostBar > (p.maxBoostBar || 0) + 0.35 || hw.nosPs > 0) {
+        const boostAdd = Math.max(0, (hw.hardwareMaxBoostBar || 0) - (p.maxBoostBar || 0));
+        tireMu = Math.min(1.55, tireMu + Math.min(0.22, boostAdd * 0.08 + (hw.nosPs > 0 ? 0.08 : 0)));
       }
       // Realistic flywheel inertia scaling for small-displacement & 2-stroke engines
       // (a 50cc/125cc 2-stroke crank weighs a fraction of a car flywheel!)
@@ -2143,7 +2188,7 @@
           this.cvtRatio += (clampedIdeal - this.cvtRatio) * Math.min(1, dt * 3.5);
           gearRatio = this.cvtRatio;
         }
-        const totalRatio = gearRatio * hw.finalDriveRatio * (p.isTwoStroke && bmepDispL <= 0.12 ? 1.55 : p.isTwoStroke && bmepDispL <= 0.32 ? 1.28 : 1.0);
+        const totalRatio = gearRatio * hw.finalDriveRatio * this._getDriveMultiplier(bmepDispL, vehicleMass, wheelRadius);
         const wheelOmega = this.vehicleSpeedMs / wheelRadius;
         const reflectedInertia = (vehicleMass * wheelRadius * wheelRadius) / (totalRatio * totalRatio);
         const reducedInertia = (engineInertia * reflectedInertia) / (engineInertia + reflectedInertia);
@@ -2184,11 +2229,12 @@
           const kClutch = 0.36 * effClutch * (reducedInertia / Math.max(0.0005, dt));
           clutchTorque = Math.max(-maxTorqueCap, Math.min(maxTorqueCap, deltaOmega * kClutch));
 
-          // 2-stroke launch clutch slip so high-RPM 2-strokes climb into their powerband instead of stalling below idle
-          if (p.isTwoStroke && deltaOmega > 0 && this.effectiveThrottle > 0.2 && steadyShaftTorque > 0) {
+          // Universal launch clutch slip so high-revving NA, rotary, 2-stroke & turbo engines climb into their powerband instead of bogging below idle
+          if (deltaOmega > 0 && this.effectiveThrottle > 0.2 && steadyShaftTorque > 0) {
+            const bandFrac = p.isTwoStroke ? 0.44 : p.type === 'rotary' || redline >= 8500 ? 0.40 : hw.hasTurbo && !isDiesel ? 0.36 : 0.28;
             const launchSlipRpm = Math.min(
-              redline * 0.45,
-              Math.max(p.idleRpm * 1.55, (p.torquePeakRpm || redline * 0.7) * 0.44)
+              redline * (p.isTwoStroke ? 0.45 : 0.40),
+              Math.max(p.idleRpm * (p.isTwoStroke ? 1.55 : 1.45), (p.torquePeakRpm || redline * 0.7) * bandFrac)
             );
             if (this.rpm < launchSlipRpm) {
               const slipProgress = Math.max(

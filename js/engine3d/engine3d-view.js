@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20261227p';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20270102b';
+import { addEngineSection, updateEngineSection } from './engine-section.js';
 import { buildCustomEngineModel } from './custom-engine.js?v=20261227p';
 import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227p';
 import { disposeObjectTree } from './materials.js?v=20261227p';
@@ -8,6 +9,7 @@ import { disposeObjectTree } from './materials.js?v=20261227p';
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
 const WORKSHOP_GROUP = { block: 'internals', cooling: 'coolingOil', intercooler: 'intercooling' };
 const GRID_Y = -1.6;
+const SECTION_INTERIOR_LAYER = 1;
 
 function isVisibleInTree(obj, stopAt) {
   for (let cur = obj; cur && cur !== stopAt; cur = cur.parent) {
@@ -33,12 +35,14 @@ function tagGroup(obj, partId, label, group, dims = '') {
 }
 
 export class Engine3DView {
-  constructor(canvas, onSelectPart, onLoadStatus) {
+  constructor(canvas, onSelectPart, onLoadStatus, onSectionMode = () => {}) {
     this.canvas = canvas;
     this.onSelectPart = onSelectPart || (() => {});
     this.onLoadStatus = typeof onLoadStatus === 'function' ? onLoadStatus : () => {};
+    this.onSectionMode = onSectionMode;
     this.explode = 0;
     this.transparent = true;
+    this.clipping = false;
     this.engineSignature = '';
     this.disposed = false;
 
@@ -71,6 +75,7 @@ export class Engine3DView {
     const warm = new THREE.DirectionalLight(0xfb923c, 0.65);
     warm.position.set(4, 2, -5);
     this.scene.add(warm);
+    for (const light of [hemi, key, rim, warm]) light.layers.enable(SECTION_INTERIOR_LAYER);
 
     this.grid = new THREE.GridHelper(18, 18, 0x334155, 0x1e293b);
     this.grid.position.y = GRID_Y;
@@ -99,6 +104,7 @@ export class Engine3DView {
     this.home = null;
 
     this.raycaster = new THREE.Raycaster();
+    this.raycaster.layers.enable(SECTION_INTERIOR_LAYER);
     this.pointerDownPos = { x: 0, y: 0 };
     this._onPointerDown = (e) => {
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -116,16 +122,20 @@ export class Engine3DView {
       const hits = this.raycaster.intersectObjects(this.root.children, true);
       if (hits.length > 0) {
         const hit = hits.find((h) => {
-          if (!isVisibleInTree(h.object, this.root) || !h.object.userData || !h.object.userData.label) return false;
-          if (this.renderer.localClippingEnabled && this.clipPlane && this.clipPlane.distanceToPoint(h.point) < 0) return false;
+          const part = h.object.userData.sectionSurface ? h.object.parent : h.object;
+          if (!isVisibleInTree(h.object, this.root) || !part.userData.label) return false;
+          if (this.clipping && !h.object.layers.isEnabled(SECTION_INTERIOR_LAYER) && this.clipPlane.distanceToPoint(h.point) < 0) {
+            return false;
+          }
           return true;
         });
         if (hit) {
+          const d = (hit.object.userData.sectionSurface ? hit.object.parent : hit.object).userData;
           this.onSelectPart({
-            partId: hit.object.userData.partId,
-            label: hit.object.userData.label,
-            workshopGroup: WORKSHOP_GROUP[hit.object.userData.workshopGroup] || hit.object.userData.workshopGroup,
-            dims: hit.object.userData.dims || ''
+            partId: d.partId,
+            label: d.label,
+            workshopGroup: WORKSHOP_GROUP[d.workshopGroup] || d.workshopGroup,
+            dims: d.dims || ''
           });
         }
       }
@@ -171,14 +181,38 @@ export class Engine3DView {
   }
 
   resetView() {
-    if (this.home) {
-      this.camera.position.copy(this.home.position);
-      this.controls.target.copy(this.home.target);
+    const home = this.sectionActive && this.model.sectionProfile.normal ? this._sectionHome() || this.home : this.home;
+    if (home) {
+      this.camera.position.copy(home.position);
+      this.controls.target.copy(home.target);
     } else {
       this.camera.position.set(5.6, 3.8, 6.2);
       this.controls.target.set(0, 0.9, 0);
     }
     this.controls.update();
+  }
+
+  _sectionHome() {
+    const box = new THREE.Box3();
+    for (const { cap } of this.model.section.faces) {
+      if (cap.visible && isVisibleInTree(cap, this.root)) box.expandByObject(cap);
+    }
+    if (box.isEmpty()) return null;
+
+    const { normal } = this.model.sectionProfile;
+    const direction = normal.x ? new THREE.Vector3(-1, 0.22, 0.31)
+      : normal.y ? new THREE.Vector3(-0.25, 1, 0.34)
+      : new THREE.Vector3(-0.48, 0.29, 1);
+    direction.normalize();
+    const right = new THREE.Vector3().crossVectors(this.camera.up, direction).normalize();
+    const up = new THREE.Vector3().crossVectors(direction, right);
+    const size = box.getSize(new THREE.Vector3());
+    const target = box.getCenter(new THREE.Vector3());
+    const extent = ({ x, y, z }) => (Math.abs(x) * size.x + Math.abs(y) * size.y + Math.abs(z) * size.z) * 0.5;
+    const vertical = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const horizontal = vertical * this.camera.aspect;
+    const distance = Math.max(2.2, extent(direction) + 1.32 * Math.max(extent(right) / horizontal, extent(up) / vertical));
+    return { target, position: target.clone().addScaledVector(direction, distance) };
   }
 
   setExplode(val) {
@@ -195,7 +229,7 @@ export class Engine3DView {
 
   setTransparent(flag) {
     this.transparent = Boolean(flag);
-    if (this.model) this.model.setTransparent(this.transparent);
+    if (this.model) this.model.setTransparent(this.transparent && !this.sectionActive);
     if (!this.mats) return;
     this.mats.block.opacity = this.transparent ? 0.30 : 0.96;
     this.mats.block.depthWrite = !this.transparent;
@@ -263,13 +297,12 @@ export class Engine3DView {
     this.crankDeg = this.lastCrankDeg;
     this.scene.environment = this.envTarget.texture;
     this.scene.environmentIntensity = 0.5;
-    model.setTransparent(this.transparent);
-
     const box = new THREE.Box3().setFromObject(model.object);
     const size = box.getSize(new THREE.Vector3());
     const scale = 5.2 / Math.max(size.x, size.y, size.z);
     model.object.scale.setScalar(scale);
     this.root.add(model.object);
+    this._syncSection();
     this._frameModel();
     this.resetView();
   }
@@ -410,6 +443,7 @@ export class Engine3DView {
     const maxDim = Math.max(0.1, size.x, size.y, size.z);
     model.object.scale.setScalar(5.2 / maxDim);
     this.root.add(model.object);
+    this._syncSection();
     this._frameModel();
 
     if (!this._hasPositionedOnce || archKey !== prevArchKey) {
@@ -576,11 +610,59 @@ export class Engine3DView {
   }
 
   setClipping(enabled) {
-    if (!this.clipPlane) {
-      this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.15);
+    this.clipping = Boolean(enabled);
+    this._syncSection();
+    if (this.home && this.model?.sectionProfile?.normal) this.resetView();
+  }
+
+  _syncSection() {
+    const profile = this.model?.sectionProfile;
+    this.sectionActive = Boolean(this.clipping && profile);
+    if (this.sectionActive && !this.model.section) {
+      this.model.section = addEngineSection(this.model.object, profile);
     }
-    this.renderer.localClippingEnabled = Boolean(enabled);
-    this.renderer.clippingPlanes = enabled ? [this.clipPlane] : [];
+    for (const { cap } of this.model?.section?.faces || []) {
+      cap.visible = this.sectionActive && Boolean(cap.geometry.attributes.position);
+    }
+    for (const part of profile?.intactParts || []) part.layers.set(this.sectionActive ? SECTION_INTERIOR_LAYER : 0);
+    this.setTransparent(this.transparent);
+    if (!this.clipPlane) this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.15);
+    this.renderer.localClippingEnabled = this.clipping;
+    this.renderer.clippingPlanes = this.clipping ? [this.clipPlane] : [];
+    this._updateClipPlane();
+    this.grid.visible = !this.sectionActive;
+    this.onSectionMode(this.sectionActive, this.transparent);
+  }
+
+  _updateClipPlane() {
+    this.clipPlane.normal.set(0, 0, -1);
+    this.clipPlane.constant = this.sectionActive ? this.model.sectionProfile.depth : 0.15;
+    if (this.sectionActive) {
+      const { normal } = this.model.sectionProfile;
+      if (normal) this.clipPlane.normal.copy(normal).negate();
+      this.model.object.updateWorldMatrix(true, false);
+      this.clipPlane.applyMatrix4(this.model.object.matrixWorld);
+    }
+  }
+
+  _drawModel() {
+    this.renderer.render(this.scene, this.camera);
+    if (!this.sectionActive) return;
+
+    // Keep the crank drive whole with the depth buffer from the cut housing.
+    const { renderer, camera } = this;
+    const clipping = renderer.clippingPlanes;
+    const autoClear = renderer.autoClear;
+    renderer.clippingPlanes = [];
+    renderer.autoClear = false;
+    camera.layers.set(SECTION_INTERIOR_LAYER);
+    try {
+      renderer.render(this.scene, camera);
+    } finally {
+      camera.layers.set(0);
+      renderer.autoClear = autoClear;
+      renderer.clippingPlanes = clipping;
+    }
   }
 
   _advanceCrank(physics) {
@@ -657,8 +739,16 @@ export class Engine3DView {
       exhaustFlame
     );
     this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
+    if (this.sectionActive) {
+      const { section, sectionProfile, object } = this.model;
+      if (section.explode !== this.explode) {
+        updateEngineSection(object, sectionProfile, section);
+        section.explode = this.explode;
+      }
+      this._updateClipPlane();
+    }
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    this._drawModel();
   }
 
   setPartVisibility(partId, visible) {
@@ -696,7 +786,7 @@ export class Engine3DView {
     this._isolatedPartId = null;
     if (this.model) this.model.showAll();
     this.root.traverse((obj) => {
-      obj.visible = true;
+      if (!obj.userData.sectionSurface) obj.visible = true;
     });
   }
 

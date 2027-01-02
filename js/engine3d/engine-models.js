@@ -8,6 +8,7 @@ import { disposeObjectTree } from './materials.js?v=20261227p';
 import { buildBoltOn } from './bolt-ons.js?v=20261227p';
 import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227p';
 import { buildSimsonEngineModel } from './simson-engine.js?v=20261227p';
+import { refineEngine } from './engine-refinement.js';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -333,6 +334,7 @@ function valveLift(deg, k, fire) {
 export class EngineModel {
   constructor(gltf) {
     this.object = gltf.scene;
+    this.sectionProfile = refineEngine(this.object);
     this.info = {};
     this.parts = [];
     this.housingMats = [];
@@ -631,6 +633,7 @@ export class EngineModel {
     this.stockExhaustFlames = [];
     this.exhaustFlames = [];
     disposeObjectTree(this.object);
+    for (const geometry of this.sectionProfile?.ownedSources || []) geometry.dispose();
     for (const map of [this.housing, this.hot]) {
       for (const orig of map.keys()) orig.dispose();
       map.clear();

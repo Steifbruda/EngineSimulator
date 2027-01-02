@@ -166,9 +166,14 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20261227p');
+          const mod = await import('./engine3d/engine3d-view.js?v=20270102b');
           if (!view3DMode) return;
-          engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus);
+          engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus, (sectionActive, transparent) => {
+            if (!chkTrans3D) return;
+            chkTrans3D.disabled = sectionActive;
+            chkTrans3D.checked = !sectionActive && transparent;
+            chkTrans3D.closest('label').title = sectionActive ? 'Das Gehäuse ist in der Schnittansicht undurchsichtig.' : '';
+          });
           if (engine3DView.setAutoRotate) engine3DView.setAutoRotate(autoRotate3D);
           if (sliderExplode3D && engine3DView.setExplode) engine3DView.setExplode(Number(sliderExplode3D.value) / 100);
           if (chkTrans3D && engine3DView.setTransparent) engine3DView.setTransparent(chkTrans3D.checked);
@@ -474,7 +479,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20261227p');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20270102b');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {

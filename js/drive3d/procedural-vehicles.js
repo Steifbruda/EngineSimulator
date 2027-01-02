@@ -30,7 +30,7 @@ import {
   makeWheelWellArch,
   makeCarWheel,
   makeSpokedWheel
-} from './vehicle-geo.js?v=20261227p';
+} from './vehicle-geo.js?v=20270102d';
 
 // ============================================================================
 // Hilfs-Texturen (geriffelte Streuscheibe, Analog-Tacho, Hupengitter)
@@ -119,6 +119,8 @@ function buildSimsonS51() {
   const frameM = stdMat(0x13161c, 0.32, 0.68);
   const tankM = paintMat(0x0b572e, 0.14, 0.28, 1.0, 0.04); // Tiefes glänzendes Billardgrün
   const fenderM = paintMat(0xc8d0d8, 0.2, 0.76, 0.9, 0.1); // Silbermetallic Schutzbleche
+  tankM.userData.vehiclePaint = 'enamel';
+  fenderM.userData.vehiclePaint = 'metallic';
   const chromeM = stdMat(0xedf2f7, 0.07, 0.98);
   const aluM = stdMat(0xbcc4ce, 0.28, 0.86);
   const darkAluM = stdMat(0x565e6a, 0.44, 0.72);
@@ -402,6 +404,7 @@ function buildSimsonSchwalbe() {
 
   // Authentisches Atlantikblau / Saharabraun — wir nutzen das klassische leuchtende Saharabraun (#e28d0e) mit Spiegel-Klarlack!
   const paintM = paintMat(0xe28d0e, 0.14, 0.22, 1.0, 0.04);
+  paintM.userData.vehiclePaint = 'enamel';
   const chromeM = stdMat(0xedf2f7, 0.07, 0.98);
   const aluM = stdMat(0xc0c8d2, 0.28, 0.86);
   const darkM = stdMat(0x16191f, 0.42, 0.55);
@@ -754,6 +757,7 @@ function buildTrabant601() {
 
   const bodyM = paintMat(0xece7d4, 0.16, 0.12, 1.0, 0.05); // Papyrusweiß Klarlack
   const roofM = paintMat(0x6fb1d2, 0.15, 0.16, 1.0, 0.04); // Gletscherblau Zweifarbdach
+  bodyM.userData.vehiclePaint = roofM.userData.vehiclePaint = 'enamel';
   const chromeM = stdMat(0xedf2f7, 0.07, 0.98);
   const darkM = stdMat(0x181b21, 0.65, 0.22);
   const rubberM = stdMat(0x121418, 0.88, 0.04);
@@ -1059,6 +1063,8 @@ function buildBierkastenMoped() {
   const crateM = paintMat(0x166534, 0.38, 0.04, 0.45, 0.28);
   const crateRibM = stdMat(0x134e2a, 0.48, 0.04);
   const frameM = stdMat(0x1d222b, 0.34, 0.80);
+  crateM.userData.vehiclePaint = 'plastic';
+  frameM.userData.vehiclePaint = 'work';
   const chromeM = stdMat(0xedf2f7, 0.07, 0.98);
   const aluM = stdMat(0xc2cad6, 0.26, 0.88);
   const goldM = stdMat(0xd4a017, 0.22, 0.9);
@@ -1254,6 +1260,7 @@ function buildMonstertruck() {
   };
 
   const paintM = paintMat(0x0c4aa6, 0.14, 0.42, 1.0, 0.04); // Tiefes Metallic-Ford-Royalblau
+  paintM.userData.vehiclePaint = 'offroad';
   const chromeM = stdMat(0xedf2f7, 0.07, 0.98);
   const darkM = stdMat(0x15181f, 0.58, 0.45);
   const radM = stdMat(0x2d3440, 0.5, 0.7);

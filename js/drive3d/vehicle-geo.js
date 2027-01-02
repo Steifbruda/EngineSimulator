@@ -882,7 +882,9 @@ export function makeCarWheel(name, x, y, z, radius, width, {
   ];
   const tireGeo = new THREE.LatheGeometry(pts, 40);
   tireGeo.rotateX(Math.PI / 2);
-  g.add(new THREE.Mesh(tireGeo, tireM));
+  const tire = new THREE.Mesh(tireGeo, tireM);
+  tire.userData.tireSurface = true;
+  g.add(tire);
 
   // Profilrillen für Straßen- & Kartreifen
   if (!chevron) {
@@ -891,6 +893,7 @@ export function makeCarWheel(name, x, y, z, radius, width, {
       const gz = ((gi + 0.5) / grooveCount - 0.5) * width * 0.58;
       const gr = new THREE.Mesh(new THREE.TorusGeometry(rBase - 0.002, 0.0045, 6, 36), grooveM);
       gr.position.z = gz;
+      gr.userData.tireGroove = true;
       g.add(gr);
     }
   }
@@ -1094,12 +1097,15 @@ export function makeSpokedWheel(name, x, y, z, radius = 0.29, tireHalfW = 0.038)
   ];
   const tireGeo = new THREE.LatheGeometry(pts, 40);
   tireGeo.rotateX(Math.PI / 2);
-  g.add(new THREE.Mesh(tireGeo, tireM));
+  const tire = new THREE.Mesh(tireGeo, tireM);
+  tire.userData.tireSurface = true;
+  g.add(tire);
 
   // Heidenau-Längsrillen im Motorradreifen
   for (const gz of [-tireHalfW * 0.34, tireHalfW * 0.34]) {
     const gr = new THREE.Mesh(new THREE.TorusGeometry(radius - 0.005, 0.003, 6, 36), grooveM);
     gr.position.z = gz;
+    gr.userData.tireGroove = true;
     g.add(gr);
   }
 

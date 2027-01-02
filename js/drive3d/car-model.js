@@ -2,6 +2,9 @@
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
 import { disposeObjectTree } from '../engine3d/materials.js?v=20261227p';
+import { refineLegacyTires, refineVehicle } from './vehicle-refinement.js';
+import { vehiclePaint } from './vehicle-finish.js';
+import { legacyRearOptics } from './vehicle-lamps.js';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -98,6 +101,8 @@ export class CarModel {
 
   _initV1(root) {
     const meta = root.userData || {};
+    const replacedMaterials = new Set();
+    refineVehicle(root, replacedMaterials);
     this.meta = meta;
     this.hasHood = Boolean(meta.hasHood);
     this.hasOpenEngine = Boolean(meta.hasOpenEngine);
@@ -167,8 +172,6 @@ export class CarModel {
       });
     }
 
-    const replacedMaterials = new Set();
-
     if (this.parts.has('hood')) {
       const hoodObj = this.parts.get('hood');
       this.rest.set('hood', hoodObj.quaternion.clone());
@@ -192,18 +195,19 @@ export class CarModel {
       }
     }
 
-    for (const [partName, [lightKey, color, base]] of Object.entries(V1_LIGHT_CONFIG)) {
+    for (const [partName, [lightKey, color, defaultIntensity]] of Object.entries(V1_LIGHT_CONFIG)) {
       const obj = this.parts.get(partName);
       if (!obj) continue;
+      const base = obj.userData.baseIntensity ?? defaultIntensity;
       let hasExplicitEmitters = false;
       obj.traverse((child) => {
         if (child.isMesh && child.userData && child.userData.lightEmitter) hasExplicitEmitters = true;
       });
       const list = [];
-      const setup = (m) => {
+      const setup = (m, lightColor) => {
         replacedMaterials.add(m);
         const c = m.clone();
-        c.emissive.setHex(color);
+        c.emissive.setHex(lightColor);
         c.emissiveIntensity = base;
         list.push(c);
         return c;
@@ -211,7 +215,8 @@ export class CarModel {
       obj.traverse((child) => {
         if (!child.isMesh || !child.material) return;
         if (hasExplicitEmitters && !(child.userData && child.userData.lightEmitter)) return;
-        child.material = Array.isArray(child.material) ? child.material.map(setup) : setup(child.material);
+        const configure = (m) => setup(m, child.userData.lightColor ?? color);
+        child.material = Array.isArray(child.material) ? child.material.map(configure) : configure(child.material);
       });
       if (list.length > 0) this.lights[lightKey] = { list, base };
     }
@@ -231,7 +236,7 @@ export class CarModel {
     for (const o of this.parts.values()) {
       const { name } = o.material;
       if (name === 'lack') {
-        swap(o, (m) => new THREE.MeshPhysicalMaterial({ name, color: m.color, metalness: 0.35, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.7 }));
+        swap(o, (m) => vehiclePaint(m, 'metallic'));
       } else if (name === 'glas') {
         swap(o, () => new THREE.MeshPhysicalMaterial({ name, color: 0x0a1013, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.22, depthWrite: false, clearcoat: 1 }));
         o.castShadow = false;
@@ -244,9 +249,12 @@ export class CarModel {
     const hoodPart = this.parts.get('hood');
     replacedMaterials.add(hoodPart.material);
     hoodPart.material = hoodPart.material.clone();
+    this.object.updateMatrixWorld(true);
+    refineLegacyTires(this.parts, replacedMaterials);
+    legacyRearOptics(this.parts, replacedMaterials);
     for (const [name, [match, color, base]] of Object.entries(LIGHTS)) {
       const material = [...this.parts.values()].find((o) => match.test(o.userData.partId)).material.clone();
-      material.emissive.setHex(color);
+      material.emissive.setHex(name === 'tail' || name === 'brake' ? 0xb00715 : color);
       material.emissiveIntensity = base;
       for (const [id, o] of this.parts) {
         if (match.test(id)) {

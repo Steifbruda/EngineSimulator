@@ -558,7 +558,7 @@
             { id: 'truck_12', tier: 'stock', profiles: ['diesel_heavy'], name: '12-Gang Detroit / Eaton AMT LKW-Getriebe', badge: '12G LKW', kind: 'auto', ratios: [0, 11.6, 8.9, 6.8, 5.2, 4.0, 3.1, 2.4, 1.85, 1.42, 1.1, 0.85, 0.68], shiftTimeMs: 320, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.22, converterStallRpm: 1100, desc: 'Schwerlast-LKW-Getriebe mit extrem kurzen Anfahrgängen.' },
             { id: 'manual_4', tier: 'stock', profiles: ['auto_compact', 'twostroke_mx'], name: '4-Gang Schaltgetriebe (Klassik / Trabant)', badge: '4G Manuell', kind: 'manual', ratios: [0, 4.08, 2.32, 1.52, 1.03], shiftTimeMs: 390, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.04, converterStallRpm: 0, desc: 'Klassisches 4-Gang-Schaltgetriebe (z. B. Trabant 601 Krückstockschaltung).' },
             { id: 'manual_5', tier: 'stock', profiles: ['auto_compact', 'auto_six', 'diesel_auto', 'rotary', 'twostroke_mx', 'twostroke_triple'], name: '5-Gang Schaltgetriebe (H-Schaltung)', badge: '5G Manuell', kind: 'manual', ratios: [0, 3.55, 2.05, 1.38, 1.02, 0.81], shiftTimeMs: 360, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.0, converterStallRpm: 0, desc: 'Klassische H-Schaltung mit Kupplungsweg.' },
-            { id: 'manual_6', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary', 'twostroke_triple'], name: '6-Gang Sport-Schaltgetriebe', badge: '6G Manuell', kind: 'manual', ratios: [0, 3.62, 2.18, 1.52, 1.16, 0.94, 0.78], shiftTimeMs: 290, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.04, converterStallRpm: 0, desc: 'Knackig gestuftes 6-Gang-Getriebe (Flat-Foot-Shift fähig).' },
+            { id: 'manual_6', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary', 'twostroke_mx', 'twostroke_triple'], name: '6-Gang Sport-Schaltgetriebe', badge: '6G Manuell', kind: 'manual', ratios: [0, 3.62, 2.18, 1.52, 1.16, 0.94, 0.78], shiftTimeMs: 290, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.04, converterStallRpm: 0, desc: 'Knackig gestuftes 6-Gang-Getriebe (Flat-Foot-Shift fähig).' },
             { id: 'manual_6_dog', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'rotary', 'twostroke_triple'], name: '6-Gang Dog-Leg Close-Ratio Sportgetriebe', badge: '6G Close', kind: 'manual', ratios: [0, 2.9, 2.12, 1.64, 1.32, 1.1, 0.95], shiftTimeMs: 220, ignCutOnUpshift: false, revMatchDownshift: false, gearWhine: 0.16, converterStallRpm: 0, desc: 'Eng gestufte Rennübersetzung für minimale Drehzahlsprünge.' },
             { id: 'dct_7', tier: 'race', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'rotary', 'twostroke_triple'], name: '7-Gang Doppelkupplungsgetriebe (DSG/PDK)', badge: '7G DSG', kind: 'dct', ratios: [0, 3.91, 2.38, 1.65, 1.24, 0.98, 0.81, 0.67], shiftTimeMs: 65, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.06, converterStallRpm: 0, desc: 'Ultraschnelle 65ms Schaltvorgänge mit DSG-Schaltknall.' },
             { id: 'auto_8', tier: 'sport', profiles: ['auto_compact', 'auto_six', 'auto_v8_plus', 'diesel_auto', 'diesel_heavy'], name: '8-/10-Gang Wandlerautomatik (ZF 8HP / TorqShift)', badge: '8G Auto', kind: 'auto', ratios: [0, 4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67], shiftTimeMs: 115, ignCutOnUpshift: true, revMatchDownshift: true, gearWhine: 0.02, converterStallRpm: 2100, desc: 'Enge Übersetzung mit Drehmomentwandler & Zwischengas.' },
@@ -631,7 +631,7 @@
     const isHeavy = preset.peakTorqueNm >= 1000;
     const maxBoost = Number(preset.maxBoostBar) || 0;
     const exhaustOpenness = (preset.soundProfile && preset.soundProfile.exhaustOpenness) || 0.65;
-    const canSuper = isSuper && !isTwoStroke && !isDiesel && !isMoto4T;
+    const canSuper = isSuper && !isTwoStroke && !isDiesel && (!isMoto4T || preset.cylinders >= 2);
     const cylDispL = dispL / Math.max(1, preset.cylinders || 1);
 
     const default2tCarb = isTurbo
@@ -672,13 +672,17 @@
           ? 'single_k04'
           : 'turbo_gt15'
         : isDiesel
-        ? maxBoost > 2.2
+        ? maxBoost > 3.2
+          ? 'triple_diesel_pro'
+          : maxBoost > 2.2
           ? 'compound_diesel'
           : maxBoost > 1.85
           ? 'twin_turbo'
           : 'vtg_turbo'
-        : preset.id === 'w16-80-quad' || preset.cylinders >= 16
+        : preset.id === 'w16-80-quad' || preset.cylinders >= 16 || (preset.cylinders >= 8 && maxBoost > 2.2)
         ? 'quad_turbo'
+        : maxBoost > 2.15 && preset.cylinders <= 6
+        ? 'big_turbo'
         : preset.cylinders <= 4 && maxBoost > 1.75
         ? 'single_gtx35'
         : maxBoost > 1.5 && preset.cylinders >= 6
@@ -687,6 +691,8 @@
       superCharger: canSuper
         ? isRadial
           ? 'radial_blower'
+          : maxBoost > 1.05
+          ? 'whipple_29'
           : 'supercharger'
         : 'sc_none',
       intercooler: isTurbo || canSuper ? (isHeavy ? 'fmic_race' : 'fmic_street') : 'none',

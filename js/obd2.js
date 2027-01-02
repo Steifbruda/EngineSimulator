@@ -507,6 +507,7 @@
     }
 
     triggerScan() {
+      if (this.isScanning) return;
       this.isScanning = true;
       if (this.obdScanBadge) this.obdScanBadge.textContent = 'Lese CAN-Bus...';
       setTimeout(() => {

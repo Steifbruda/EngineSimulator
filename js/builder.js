@@ -735,6 +735,7 @@
         }
         d.firingOffsetsDeg = firing;
         d.crankThrowsDeg = throws;
+        d.bankPhaseOffsetMs = [0.0, 0.0];
       } else {
         // Even-fire across cycle with physically accurate crank throws for Inline R4 & R6 (fixes #31!)
         const step = cycleDeg / n;
@@ -743,6 +744,7 @@
           throws.push(Math.round((i * (360 / n)) % 360));
         }
         d.firingOffsetsDeg = firing;
+        d.bankPhaseOffsetMs = [0.0, 0.0];
         if (d.type === 'inline' && cycleDeg === 720 && n === 4) {
           d.crankThrowsDeg = [0, 180, 180, 0];
           d.firingOffsetsDeg = [0, 540, 180, 360];
@@ -962,7 +964,17 @@
 
     static _updateSavedEngines(update) {
       try {
-        const list = update(CustomEngineBuilder._readSavedEngines());
+        let current;
+        try {
+          current = CustomEngineBuilder._readSavedEngines();
+        } catch (readErr) {
+          if (readErr instanceof SyntaxError || readErr instanceof TypeError) {
+            current = [];
+          } else {
+            throw readErr;
+          }
+        }
+        const list = update(current);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
         return true;
       } catch (_err) {
@@ -1084,9 +1096,11 @@
       const rect = this.crankCanvas.getBoundingClientRect();
       const w = Math.max(180, Math.round(rect.width || 280));
       const h = Math.max(160, Math.round(rect.height || 180));
-      if (this.crankCanvas.width !== w * dpr || this.crankCanvas.height !== h * dpr) {
-        this.crankCanvas.width = w * dpr;
-        this.crankCanvas.height = h * dpr;
+      const pw = Math.round(w * dpr);
+      const ph = Math.round(h * dpr);
+      if (this.crankCanvas.width !== pw || this.crankCanvas.height !== ph) {
+        this.crankCanvas.width = pw;
+        this.crankCanvas.height = ph;
       }
       const ctx = this.crankCanvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1273,15 +1287,15 @@
       const rodRatio = (d.rodLengthMm / Math.max(1, d.strokeMm)).toFixed(2);
       const cycleDeg = d.type === 'rotary' || d.isTwoStroke ? 360 : 720;
 
-      // Disable crossplane/flatplane options when cylinders !== 8 (fixes #25)
+      // Disable crossplane/flatplane options when cylinders !== 8 or 2-stroke (fixes #25)
       if (this.selCrankPattern) {
-        const is8 = Number(d.cylinders) === 8;
+        const is8FourStroke = Number(d.cylinders) === 8 && cycleDeg === 720;
         Array.from(this.selCrankPattern.options).forEach((opt) => {
           if (opt.value === 'crossplane' || opt.value === 'flatplane') {
-            opt.disabled = !is8;
+            opt.disabled = !is8FourStroke;
           }
         });
-        if (!is8 && (this.selCrankPattern.value === 'crossplane' || this.selCrankPattern.value === 'flatplane')) {
+        if (!is8FourStroke && (this.selCrankPattern.value === 'crossplane' || this.selCrankPattern.value === 'flatplane')) {
           this.selCrankPattern.value = 'even';
         }
       }

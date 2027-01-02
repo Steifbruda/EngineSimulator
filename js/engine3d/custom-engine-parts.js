@@ -21,6 +21,24 @@ export function normGeo(g) {
   return out;
 }
 
+function flipWinding(geo) {
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    const x1 = pos.getX(i + 1), y1 = pos.getY(i + 1), z1 = pos.getZ(i + 1);
+    pos.setXYZ(i + 1, pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2));
+    pos.setXYZ(i + 2, x1, y1, z1);
+    if (norm) {
+      const nx1 = norm.getX(i + 1), ny1 = norm.getY(i + 1), nz1 = norm.getZ(i + 1);
+      norm.setXYZ(i + 1, norm.getX(i + 2), norm.getY(i + 2), norm.getZ(i + 2));
+      norm.setXYZ(i + 2, nx1, ny1, nz1);
+    }
+  }
+  pos.needsUpdate = true;
+  if (norm) norm.needsUpdate = true;
+  return geo;
+}
+
 export function merge(list) {
   const valid = list.filter(Boolean);
   if (!valid.length) return new THREE.BoxGeometry(0.01, 0.01, 0.01);
@@ -937,7 +955,10 @@ export function makeTurboUnitParts(root, M, {
   compBell.rotateY(Math.PI / 2);
   compBell.translate(-0.020 * scale, 0, 0);
   const compGeo = merge([compScroll, compBell]);
-  if (mirrored) compGeo.scale(1, 1, -1);
+  if (mirrored) {
+    compGeo.scale(1, 1, -1);
+    flipWinding(compGeo);
+  }
   const compPos = toWorld(-0.052, 0, 0);
   addPart(root, compGeo, M.alu_guss, {
     partId: `compressor_housing${suffix}`,
@@ -956,7 +977,10 @@ export function makeTurboUnitParts(root, M, {
   turbOut.rotateY(Math.PI / 2);
   turbOut.translate(0.020 * scale, 0, 0);
   const turbGeo = merge([turbScroll, turbOut]);
-  if (mirrored) turbGeo.scale(1, 1, -1);
+  if (mirrored) {
+    turbGeo.scale(1, 1, -1);
+    flipWinding(turbGeo);
+  }
   const turbPos = toWorld(0.035, 0, 0);
   addPart(root, turbGeo, M.abgas, {
     partId: `turbine_housing${suffix}`,

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { rearLensRegion } from './vehicle-finish.js';
+import { rearLensRegion } from './vehicle-finish.js?v=20270102e';
 
 const OPTICS = {
   led: { tint: 0x7d1928, light: 0xae0717, roughness: 0.13, ribs: 15 },
@@ -95,6 +95,7 @@ function configureOriginal(owner, modules, replaced) {
     const material = modules.diffuser.clone();
     // Verwende die Kontur und Maskierung der importierten eigentlichen Lichtquelle.
     material.map = mesh.material.map;
+    material.emissiveMap = mesh.material.emissiveMap;
     if (!mesh.geometry.attributes.uv) material.normalMap = null;
     replaced.add(mesh.material);
     mesh.material = material;
@@ -108,7 +109,12 @@ export function refineRearLights(root, profile, replaced) {
   if (profile.lens) {
     const [meshName, ...region] = profile.lens;
     const mesh = root.getObjectByName(meshName);
-    if (mesh?.isMesh) rearLensRegion(mesh, materials.glass, ...region);
+    if (mesh?.isMesh) {
+      const prevMat = mesh.material;
+      if (rearLensRegion(mesh, materials.glass, ...region) && mesh.material !== prevMat) {
+        replaced.add(prevMat);
+      }
+    }
   }
 
   for (const key of ['light_tail', 'light_brake']) {
@@ -167,10 +173,20 @@ export function refineRearLights(root, profile, replaced) {
 
 export function legacyRearOptics(parts, replaced) {
   const { glass, reflector, diffuser } = opticalMaterials('led');
+  let flatDiffuser = null;
   for (const [id, mesh] of parts) {
     if (!/^(tail_light_|brake_light_)/.test(id)) continue;
     replaced.add(mesh.material);
-    mesh.material = diffuser;
+    if (mesh.geometry.attributes.uv) {
+      mesh.material = diffuser;
+    } else {
+      if (!flatDiffuser) {
+        flatDiffuser = diffuser.clone();
+        flatDiffuser.normalMap = null;
+        replaced.add(flatDiffuser);
+      }
+      mesh.material = flatDiffuser;
+    }
     const geometry = mesh.geometry.clone();
     const vertices = geometry.attributes.position;
     const box = new THREE.Box3().setFromObject(mesh, true);

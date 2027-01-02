@@ -166,7 +166,7 @@
       if (view3DMode && !engine3DView && !loading3D && cutawayCanvas3D) {
         loading3D = true;
         try {
-          const mod = await import('./engine3d/engine3d-view.js?v=20270102b');
+          const mod = await import('./engine3d/engine3d-view.js?v=20270102e');
           if (!view3DMode) return;
           engine3DView = new mod.Engine3DView(cutawayCanvas3D, show3DPartToast, setGlbStatus, (sectionActive, transparent) => {
             if (!chkTrans3D) return;
@@ -479,7 +479,7 @@
       if (drive3DView || loadingDrive3D) return;
       loadingDrive3D = true;
       try {
-        drive3DModule = await import('./drive3d/drive3d-view.js?v=20270102d');
+        drive3DModule = await import('./drive3d/drive3d-view.js?v=20270102e');
         if (activeView !== 'drive3d') return; // Tab inzwischen wieder verlassen
         populateVehicleSelect(drive3DModule.VEHICLES || []);
         drive3DView = new drive3DModule.Drive3DView(drive3dCanvas, {
@@ -1420,7 +1420,7 @@
       // Pressing Enter selects the top matching engine immediately!
       presetSearchInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
-          const first = presetListEl.querySelector('.preset-item');
+          const first = presetListEl.querySelector('.preset-item .preset-select-btn') || presetListEl.querySelector('.preset-item');
           if (first) first.click();
         }
       });
@@ -1822,8 +1822,9 @@
               ? '2T-Reso Knallen & Gemisch'
               : 'Schubknallen (Pops & Bangs)';
         }
-        tuneCrackle.value = Math.round(ecu.overrun.crackleIntensity * 100);
-        tuneCrackleVal.textContent = `${Math.round(ecu.overrun.crackleIntensity * 100)} %`;
+        const overrunPct = ecu.overrun && ecu.overrun.enabled ? Math.round(ecu.overrun.crackleIntensity * 100) : 0;
+        tuneCrackle.value = overrunPct;
+        tuneCrackleVal.textContent = overrunPct > 0 ? `${overrunPct} %` : 'Aus';
       }
 
       tuneBrake.value = Math.round(physics.tuning.dynoBrakeLoad * 100);
@@ -1905,6 +1906,10 @@
 
     function toggleStartStop() {
       ensureAudioStarted();
+      if (physics.damageEnabled && physics.engineSeized) {
+        switchView('obd');
+        return;
+      }
       if (physics.ignitionOn && physics.fuelEnabled && physics.rpm > 300) {
         physics.setIgnition(false);
       } else {
@@ -2492,7 +2497,7 @@
       const shouldRenderFrame = !animPaused || needsStaticRender;
       if (activeView === 'drive3d' && drive3DView) {
         drive3DView.render(physics, dt);
-      } else if (activeView === 'builder' && shouldRenderFrame && motorViewVisible) {
+      } else if (activeView === 'builder' && shouldRenderFrame) {
         const bp = builderPreviewPhysics;
         if (!animPaused) {
           // Visibly rev builder preview toward draft redline while holding GAS TESTEN [W] / Space
@@ -2550,10 +2555,12 @@
         if (builder && typeof builder.renderCrankLive === 'function') {
           builder.renderCrankLive(bp.crankAngleDeg, bp.cylinderStates);
         }
-        if (view3DMode && engine3DView) {
-          engine3DView.render(bp);
-        } else {
-          cutawayRenderer.render(bp);
+        if (motorViewVisible) {
+          if (view3DMode && engine3DView) {
+            engine3DView.render(bp);
+          } else {
+            cutawayRenderer.render(bp);
+          }
         }
       } else if ((activeView === 'cockpit' || activeView === 'workshop' || activeView === 'ecu' || activeView === 'obd') && shouldRenderFrame && motorViewVisible) {
         if (view3DMode && engine3DView) {

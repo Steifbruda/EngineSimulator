@@ -2,9 +2,9 @@
 // als auch konvertierte Detailmodelle (format === 'vehicle-v1').
 import * as THREE from '../vendor/three/three.module.min.js';
 import { disposeObjectTree } from '../engine3d/materials.js?v=20261227p';
-import { refineLegacyTires, refineVehicle } from './vehicle-refinement.js';
-import { vehiclePaint } from './vehicle-finish.js';
-import { legacyRearOptics } from './vehicle-lamps.js';
+import { refineLegacyTires, refineVehicle } from './vehicle-refinement.js?v=20270102e';
+import { vehiclePaint } from './vehicle-finish.js?v=20270102e';
+import { legacyRearOptics } from './vehicle-lamps.js?v=20270102e';
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -281,14 +281,28 @@ export class CarModel {
 
   _disposeUnusedMaterials(candidates) {
     if (!candidates || candidates.size === 0) return;
+    const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
     const inUse = new Set();
+    const inUseTex = new Set();
     this.object.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) inUse.add(m);
+      for (const m of mats) {
+        if (!m) continue;
+        inUse.add(m);
+        for (const slot of TEX_SLOTS) if (m[slot]) inUseTex.add(m[slot]);
+      }
     });
+    const disposedTex = new Set();
     for (const m of candidates) {
       if (m && !inUse.has(m) && typeof m.dispose === 'function') {
+        for (const slot of TEX_SLOTS) {
+          const tex = m[slot];
+          if (tex && !inUseTex.has(tex) && !disposedTex.has(tex) && typeof tex.dispose === 'function') {
+            disposedTex.add(tex);
+            tex.dispose();
+          }
+        }
         m.dispose();
       }
     }

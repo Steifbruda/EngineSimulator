@@ -2,17 +2,17 @@
 // Wird erst beim Öffnen des Tabs geladen und beim Verlassen mit dispose() vollständig abgebaut.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20270102b';
-import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20261227p';
-import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20261227p';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from '../engine3d/engine-models.js?v=20270102e';
+import { buildCustomEngineModel } from '../engine3d/custom-engine.js?v=20270102e';
+import { TUNING_KITS, isStockPlan, loadTuning, planCustomTuning, planTuning } from '../engine3d/tuning-kits.js?v=20270102e';
 import { disposeObjectTree } from '../engine3d/materials.js?v=20261227p';
 import { CarDynamics, REVERSE_MS } from './car-dynamics.js?v=20261227p';
-import { CarModel } from './car-model.js?v=20270102d';
+import { CarModel } from './car-model.js?v=20270102e';
 import { DriveControls, applyDriveInput } from './controls.js?v=20261227p';
 import { Effects } from './effects.js?v=20261227p';
 import { RunTimer } from './run-timer.js?v=20261227p';
 import { Track } from './track.js?v=20261227p';
-import { TrackView } from './track-view.js?v=20261227p';
+import { TrackView } from './track-view.js?v=20270102e';
 import { LEGACY_VEHICLE_ID, VEHICLES, getVehicleById, vehicleForPreset } from './vehicle-catalog.js?v=20261227p';
 import { buildProceduralVehicle } from './procedural-vehicles.js?v=20270102d';
 
@@ -125,6 +125,7 @@ export class Drive3DView {
       : getVehicleById(this.selectedVehicleId);
     if (this.activeVehicleSpec && spec.id === this.activeVehicleSpec.id && this.car) {
       ++this.carLoadToken;
+      if (!this.engine) this.engineKey = '';
       if (this.onStatus) this.onStatus('');
       this.onVehicleChange(spec, this.car);
       return;
@@ -135,6 +136,7 @@ export class Drive3DView {
   async _loadVehicleSpec(spec) {
     const token = ++this.carLoadToken;
     ++this.engineLoadToken;
+    if (!this.engine) this.engineKey = '';
     if (this._physics) this._physics.extraDragN = 0;
     const prevSpec = this.activeVehicleSpec;
     let loadedSpec = spec;
@@ -158,6 +160,7 @@ export class Drive3DView {
       if (!gltf) {
         if (!this.disposed && token === this.carLoadToken) {
           this.activeVehicleSpec = this.car ? prevSpec : null;
+          if (!this.engine) this.engineKey = '';
           this.onStatus('⚠️ Fahrzeugmodell konnte nicht geladen werden');
         }
         return;
@@ -205,6 +208,7 @@ export class Drive3DView {
       this._loadVehicleSpec(spec);
     } else {
       ++this.carLoadToken;
+      if (!this.engine) this.engineKey = '';
       if (this.onStatus) this.onStatus('');
     }
   }
@@ -285,7 +289,7 @@ export class Drive3DView {
       console.warn(`[Testfahrt] Motor ${id} nicht ladbar:`, err);
       if (token === this.engineLoadToken && this.engineKey === key) {
         this._dropEngine();
-        this.engineKey = null;
+        // engineKey belassen, damit render() nicht mit 60 Hz endlos neu lädt; Wechsel von Motor/Teilen/Auto lädt neu.
       }
       return;
     }

@@ -2199,16 +2199,17 @@
         ctx.restore();
       }
 
-      // Kurbelwangen zwischen Hauptlager und Hubzapfen
-      for (let bi = 0; bi < 2; bi++) {
-        const ang = ((physics.crankAngleDeg + (bi === 0 ? 0 : 180)) * Math.PI) / 180;
-        const bx = crankX + Math.sin(ang) * crankR;
-        const by = crankY - Math.cos(ang) * crankR;
+      // Kurbelwangen zwischen Hauptlager und Hubzapfen (exakt zu den ±90°-Bankachsen ausgerichtet)
+      for (const b of banks) {
+        const angle = ((physics.crankAngleDeg - (p.firingOffsetsDeg[b.idx] || 0)) * Math.PI) / 180;
+        const cyBank = crankY + b.yOff * 0.4;
+        const bx = crankX + b.dir * Math.cos(angle) * crankR;
+        const by = cyBank + b.dir * Math.sin(angle) * crankR;
         ctx.strokeStyle = '#64748b';
         ctx.lineWidth = 7;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(crankX, crankY);
+        ctx.moveTo(crankX, cyBank);
         ctx.lineTo(bx, by);
         ctx.stroke();
       }
@@ -2375,18 +2376,17 @@
       const R = Math.min(w, h) * 0.31;
       const e = R * 0.145; // Eccentricity
 
-      // Continuous unwrapped eccentric shaft angle (mod 1080° = 1 full rotor turn) so chamber dots never jump 120°
+      // Continuous forward-only unwrapped eccentric shaft angle (mod 1080° = 1 full rotor turn)
       const presetId = physics.preset ? physics.preset.id : null;
       const rawCrankDeg = ((physics.crankAngleDeg % 360) + 360) % 360;
-      if (this._wankelPresetId !== presetId || this._wankelPrevCrankDeg === null) {
+      if (this._wankelPhysics !== physics || this._wankelPresetId !== presetId || this._wankelPrevCrankDeg === null) {
+        this._wankelPhysics = physics;
         this._wankelPresetId = presetId;
         this._wankelPrevCrankDeg = rawCrankDeg;
         this._wankelContDeg = rawCrankDeg;
       } else {
-        let delta = rawCrankDeg - this._wankelPrevCrankDeg;
-        if (delta < -180) delta += 360;
-        else if (delta > 180) delta -= 360;
-        this._wankelContDeg = (((this._wankelContDeg + delta) % 1080) + 1080) % 1080;
+        const delta = (((rawCrankDeg - this._wankelPrevCrankDeg) % 360) + 360) % 360;
+        this._wankelContDeg = (this._wankelContDeg + delta) % 1080;
         this._wankelPrevCrankDeg = rawCrankDeg;
       }
 

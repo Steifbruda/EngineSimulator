@@ -34,6 +34,11 @@ export function splitFinish(mesh, material, selectTriangle) {
     (selectTriangle(a, b, c) ? selected : rest).push(a, b, c);
   }
   if (!selected.length) return false;
+  if (!rest.length) {
+    mesh.geometry.clearGroups();
+    mesh.material = material;
+    return true;
+  }
   mesh.geometry.setIndex(rest.concat(selected));
   mesh.geometry.clearGroups();
   mesh.geometry.addGroup(0, rest.length, 0);

@@ -5,7 +5,8 @@ import {
   THREE, UP, X, boxOf, centerOf, sizeOf, halfAlong, axisOf, bySuffix, find, has, engineFrame, frame, basis,
   lathe, cyl, hex, torus, box, roundBox, sphere, Assembly, animatedPart, addTag, optName, optData, placeUnit, unitBox, nearestOn,
   intakeTarget, obstacles, overlapVolume, scaledClones, refinish, cloneParts, pipeEnd, radiatorCore, clamp
-} from './bolt-on-core.js?v=20261227p';
+} from './bolt-on-core.js?v=20270102e';
+import { disposeObjectTree } from './materials.js?v=20261227p';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q_FROM_Z = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize());
@@ -709,7 +710,11 @@ function carbSystem(model, option, ctx) {
     if (option === 'carb_marvel') {
       // Schwimmervergaser statt Druckvergaser: Membrandeckel entfällt, Schwimmerkammer seitlich
       refinish(clones, /^carburetor_body/, 0x9a8c6a, 0.7, 0.45);
-      const keep = clones.filter((o) => !/^carb_(diaphragm|regulator_cover)/.test(o.userData.partId));
+      const keep = [];
+      for (const o of clones) {
+        if (/^carb_(diaphragm|regulator_cover)/.test(o.userData.partId)) disposeObjectTree(o);
+        else keep.push(o);
+      }
       clones.length = 0;
       clones.push(...keep);
       const asm = new Assembly(model, 'carb_float_chamber', label, 'fuel', 'Kraftstoff', V(0, 0.08, -0.05));
@@ -723,7 +728,12 @@ function carbSystem(model, option, ctx) {
     const scoopKeep = typeof hide === 'function'
       ? (id) => !turboFilterIds.has(id) && hide(id)
       : (id) => !turboFilterIds.has(id) && hide.test(id) && id !== 'carb_air_scoop';
-    return { meshes: [...clones.filter((o) => o.userData.partId !== 'carb_air_scoop_tune'), ...extra], hide: scoopKeep };
+    const finalClones = [];
+    for (const o of clones) {
+      if (o.userData.partId === 'carb_air_scoop_tune') disposeObjectTree(o);
+      else finalClones.push(o);
+    }
+    return { meshes: [...finalClones, ...extra], hide: scoopKeep };
   }
   // Vergaser an jeder Drosselklappe (Blow-Through bei Aufladung)
   const tbs = bySuffix(model.parts, 'throttle_body');

@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { refineSportwagen } from './sportwagen-refinement.js';
-import { splitFinish, vehiclePaint } from './vehicle-finish.js';
-import { fitRoadTire, roadTireMaterial } from './vehicle-tire.js';
-import { refineRearLights } from './vehicle-lamps.js';
+import { refineSportwagen } from './sportwagen-refinement.js?v=20270102e';
+import { splitFinish, vehiclePaint } from './vehicle-finish.js?v=20270102e';
+import { fitRoadTire, roadTireMaterial } from './vehicle-tire.js?v=20270102e';
+import { refineRearLights } from './vehicle-lamps.js?v=20270102e';
 
 // Materialnummern und Lampenflächen stammen aus den jeweiligen GLB-Exporten.
 const PROFILES = {
@@ -44,7 +44,7 @@ function colorMask(geometry, target) {
 
 function applyPaint(root, profile, replaced) {
   const paints = new Map();
-  for (const panel of root.children.filter((node) => ['body', 'hood', 'steering_wheel'].includes(node.name))) {
+  for (const panel of root.children.filter((node) => ['body', 'hood', 'steering_wheel', 'caliper_fl'].includes(node.name))) {
     panel.traverse((mesh) => {
       if (!mesh.isMesh || Array.isArray(mesh.material)) return;
       const source = mesh.material;
@@ -55,7 +55,9 @@ function applyPaint(root, profile, replaced) {
       if (!paints.has(source)) paints.set(source, vehiclePaint(source, finish, `Fahrzeuglack – ${finish}`));
       const paint = paints.get(source);
       if (mask && mesh.geometry.attributes.color) {
-        splitFinish(mesh, paint, colorMask(mesh.geometry, mask));
+        if (splitFinish(mesh, paint, colorMask(mesh.geometry, mask)) && mesh.material !== source) {
+          replaced.add(source);
+        }
       } else {
         replaced.add(source);
         mesh.material = paint;
@@ -84,7 +86,7 @@ function applyTires(root, profile, replaced) {
     }
     const obsolete = [];
     wheel.traverse((mesh) => {
-      if (!mesh.isMesh) return;
+      if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material) return;
       if (mesh.userData.tireGroove) obsolete.push(mesh);
       const slot = mesh.material.name.match(/_mat_(\d+)$/)?.[1];
       if (!mesh.userData.tireSurface && (!slot || slot !== profile.rubber)) return;

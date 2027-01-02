@@ -1,9 +1,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20270102b';
-import { addEngineSection, updateEngineSection } from './engine-section.js';
-import { buildCustomEngineModel } from './custom-engine.js?v=20261227p';
-import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20261227p';
+import { EngineModel, loadEngineModel, loadGlb, modelMatches } from './engine-models.js?v=20270102e';
+import { addEngineSection, updateEngineSection } from './engine-section.js?v=20270102e';
+import { buildCustomEngineModel } from './custom-engine.js?v=20270102e';
+import { cameraFacing, focusPart, isStockPlan, loadTuning, planCustomTuning, planTuning } from './tuning-kits.js?v=20270102e';
 import { disposeObjectTree } from './materials.js?v=20261227p';
 
 // Werkstatt-Kategorien (js/parts.js) zu den Baugruppen der prozeduralen Ansicht
@@ -12,10 +12,11 @@ const GRID_Y = -1.6;
 const SECTION_INTERIOR_LAYER = 1;
 
 function isVisibleInTree(obj, stopAt) {
-  for (let cur = obj; cur && cur !== stopAt; cur = cur.parent) {
+  let cur = obj;
+  for (; cur && cur !== stopAt; cur = cur.parent) {
     if (!cur.visible) return false;
   }
-  return true;
+  return cur === stopAt;
 }
 
 function tagGroup(obj, partId, label, group, dims = '') {
@@ -302,6 +303,7 @@ export class Engine3DView {
     const scale = 5.2 / Math.max(size.x, size.y, size.z);
     model.object.scale.setScalar(scale);
     this.root.add(model.object);
+    if (this.explode > 0) model.pose(this.crankDeg, { explode: this.explode * 0.7 });
     this._syncSection();
     this._frameModel();
     this.resetView();
@@ -331,6 +333,7 @@ export class Engine3DView {
         this.model.pose(this.crankDeg);
         this.model.applyTuning({ plan, kits: [], units: {}, filter: null });
         this.model.appliedParts = { ...physics.parts };
+        if (this._isolatedPartId) this.isolatePart(this._isolatedPartId);
       } catch (err) {
         console.warn('[3D] Custom-Umbau nicht darstellbar:', err);
       }
@@ -368,6 +371,7 @@ export class Engine3DView {
         model.pose(this.crankDeg);
         model.applyTuning(tuning);
         model.tuning = visual;
+        if (this._isolatedPartId) this.isolatePart(this._isolatedPartId);
         this._lookAt(changed, first);
       } catch (err) {
         console.warn(`[3D] Umbauteile für ${id} nicht ladbar:`, err);
@@ -620,6 +624,10 @@ export class Engine3DView {
     this.sectionActive = Boolean(this.clipping && profile);
     if (this.sectionActive && !this.model.section) {
       this.model.section = addEngineSection(this.model.object, profile);
+      this.model.section.explode = this.explode;
+    } else if (this.sectionActive && this.model.section && this.model.section.explode !== this.explode) {
+      updateEngineSection(this.model.object, profile, this.model.section);
+      this.model.section.explode = this.explode;
     }
     for (const { cap } of this.model?.section?.faces || []) {
       cap.visible = this.sectionActive && Boolean(cap.geometry.attributes.position);
@@ -731,6 +739,7 @@ export class Engine3DView {
       exhaustFlow,
       fuelPressureNorm
     });
+    this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
     this.model.glow(
       physics.cylinderStates,
       physics.headerGlow,
@@ -738,7 +747,6 @@ export class Engine3DView {
       physics.preset && physics.preset.firingOffsetsDeg,
       exhaustFlame
     );
-    this.model.setBlockHealth(physics.damageEnabled && physics.health ? physics.health.block : 100);
     if (this.sectionActive) {
       const { section, sectionProfile, object } = this.model;
       if (section.explode !== this.explode) {

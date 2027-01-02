@@ -219,6 +219,37 @@ test('2-Takt Getriebe- und Turbo-Vergaser-Defaults sowie twostroke_triple Angebo
   assert.ok(offeredIds.includes('moto_6'), 'moto_6 muss für twostroke_triple erhalten bleiben');
 });
 
+test('Eigene Motoren werden erst nach erfolgreichem Schreiben hinzugefügt oder entfernt', () => {
+  let stored = null;
+  let full = true;
+  const localStorage = {
+    getItem: () => stored,
+    setItem(key, value) {
+      if (full) throw new Error('QuotaExceededError');
+      stored = value;
+    }
+  };
+  const win = { localStorage, EngineSim: { PRESETS: [] } };
+  win.window = win;
+  vm.runInNewContext(readFileSync(new URL('../js/builder.js', import.meta.url), 'utf8'), win);
+  const Builder = win.EngineSim.CustomEngineBuilder;
+  const builder = Object.create(Builder.prototype);
+  const preset = { id: 'custom-test', cylinders: 4, boreMm: 86, strokeMm: 86 };
+
+  assert.equal(builder._saveCustomEngine(preset), false);
+  assert.equal(win.EngineSim.PRESETS.length, 0);
+  full = false;
+  assert.equal(builder._saveCustomEngine(preset), true);
+  full = true;
+  assert.equal(Builder.removeSavedEngine(preset.id), false);
+  assert.equal(win.EngineSim.PRESETS[0], preset);
+  assert.equal(Builder.loadSavedEngines()[0].id, preset.id);
+  full = false;
+  assert.equal(Builder.removeSavedEngine(preset.id), true);
+  assert.equal(win.EngineSim.PRESETS.length, 0);
+  assert.equal(Builder.loadSavedEngines().length, 0);
+});
+
 test('CustomEngineBuilder._scaleWithCylinders skaliert Drehmoment und Schwungradmasse', () => {
   const src = readFileSync(new URL('../js/builder.js', import.meta.url), 'utf8');
   const win = { console, Math, localStorage: { getItem: () => null, setItem: () => {} }, document: { getElementById: () => null } };

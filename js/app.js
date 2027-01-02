@@ -1635,7 +1635,10 @@
               e.stopPropagation();
               if (!confirm(`Eigenen Motor "${p.name}" wirklich dauerhaft löschen?`)) return;
               const wasActive = p.id === physics.preset.id;
-              EngineSim.CustomEngineBuilder.removeSavedEngine(p.id);
+              if (!EngineSim.CustomEngineBuilder.removeSavedEngine(p.id)) {
+                alert('Motor konnte nicht gelöscht werden. Prüfe den Browserspeicher und versuche es erneut.');
+                return;
+              }
               if (favoritePresets.delete(p.id)) saveFavorites();
               populateCategoryFilter();
               if (wasActive && presets.length) selectPreset(presets[0]);

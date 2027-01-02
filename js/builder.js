@@ -580,7 +580,10 @@
         built.id = 'custom-' + Date.now();
         built.category = 'Eigene Motoren';
         built.isCustom = true;
-        this._saveCustomEngine(built);
+        if (!this._saveCustomEngine(built)) {
+          alert('Motor konnte nicht gespeichert werden. Prüfe den Browserspeicher oder exportiere den Entwurf als JSON.');
+          return;
+        }
         if (this.callbacks.onApplyCustomEngine) {
           this.callbacks.onApplyCustomEngine(built, false);
         }
@@ -798,14 +801,9 @@
     }
 
     _saveCustomEngine(preset) {
-      const list = CustomEngineBuilder.loadSavedEngines();
-      list.push(preset);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-      } catch (_err) {
-        // Ignore storage quota issues
-      }
+      if (!CustomEngineBuilder._updateSavedEngines(list => [...list, preset])) return false;
       EngineSim.PRESETS.push(preset);
+      return true;
     }
 
     static sanitizePreset(parsed) {
@@ -946,28 +944,37 @@
       return result;
     }
 
+    static _readSavedEngines() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw === null) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) throw new TypeError('Ungültige Motorenliste');
+      return parsed;
+    }
+
     static loadSavedEngines() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return [];
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [];
-        // Validate & sanitize every stored custom engine (fixes #34!)
-        return parsed.map((e) => CustomEngineBuilder.sanitizePreset(e)).filter(Boolean);
+        return CustomEngineBuilder._readSavedEngines().map(CustomEngineBuilder.sanitizePreset).filter(Boolean);
       } catch (_err) {
         return [];
       }
     }
 
-    static removeSavedEngine(id) {
-      const list = CustomEngineBuilder.loadSavedEngines().filter((e) => e.id !== id);
+    static _updateSavedEngines(update) {
       try {
+        const list = update(CustomEngineBuilder._readSavedEngines());
         localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        return true;
       } catch (_err) {
-        // Ignore
+        return false;
       }
+    }
+
+    static removeSavedEngine(id) {
+      if (!CustomEngineBuilder._updateSavedEngines(list => list.filter(e => e?.id !== id))) return false;
       const idx = EngineSim.PRESETS.findIndex((p) => p.id === id);
       if (idx !== -1) EngineSim.PRESETS.splice(idx, 1);
+      return true;
     }
 
     syncUI(immediateSummary = false) {

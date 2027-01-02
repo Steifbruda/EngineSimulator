@@ -165,8 +165,10 @@
       });
 
       this.ecuCellInput.addEventListener('change', () => {
-        const val = Number(this.ecuCellInput.value);
-        if (Number.isNaN(val)) return;
+        const raw = this.ecuCellInput.value.trim();
+        if (raw === '') return;
+        const val = Number(raw);
+        if (!Number.isFinite(val)) return;
         const map = this._getCurrentMap();
         const clamped = this._clampMapValue(val);
         this.selectedCells.forEach((key) => {
@@ -203,8 +205,13 @@
         try {
           const text = await file.text();
           const parsed = JSON.parse(text);
-          if (!parsed || typeof parsed !== 'object') {
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
             throw new Error('Ungültige JSON-Struktur');
+          }
+          const hasEcuObj = Boolean(parsed.ecu && typeof parsed.ecu === 'object' && !Array.isArray(parsed.ecu));
+          const hasPartsObj = Boolean(parsed.parts && typeof parsed.parts === 'object' && !Array.isArray(parsed.parts));
+          if (!hasEcuObj && !hasPartsObj) {
+            throw new Error('Datei enthält weder ECU-Daten noch Teile-Konfiguration.');
           }
           if (parsed.presetId && parsed.presetId !== this.physics.preset.id) {
             const proceed = confirm(
@@ -249,10 +256,17 @@
               if (['afrMap', 'ignMap', 'boostMap', 'auxMap', 'pedalMap'].includes(k)) {
                 nextEcu[k] = v.map((row) => row.map((cell) => Number(cell)));
               } else if (Array.isArray(refVal)) {
-                if (!isValidNumArray(v, refVal.length)) {
-                  throw new Error(`Achse/Liste "${k}" ist ungültig (erwartet ${refVal.length} endliche Zahlen).`);
+                if (k === 'boostByGear') {
+                  if (!Array.isArray(v) || v.length < 1 || v.length > 12 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+                    throw new Error('Liste "boostByGear" ist ungültig (erwartet 1–12 endliche Zahlen).');
+                  }
+                  nextEcu[k] = v.slice();
+                } else {
+                  if (!isValidNumArray(v, refVal.length)) {
+                    throw new Error(`Achse/Liste "${k}" ist ungültig (erwartet ${refVal.length} endliche Zahlen).`);
+                  }
+                  nextEcu[k] = v.slice();
                 }
-                nextEcu[k] = v.slice();
               } else if (refVal !== null && typeof refVal === 'object') {
                 if (v === null || typeof v !== 'object' || Array.isArray(v)) {
                   throw new Error(`Ungültiges Steuergerät-Objekt "${k}" im Import.`);
@@ -312,17 +326,25 @@
             if (Array.isArray(nextEcu.boostByGear)) {
               nextEcu.boostByGear = nextEcu.boostByGear.map((g) => Number(clampNum(g, 0.3, 1.0).toFixed(2)));
             }
+            const ensureAscending = (arr, name) => {
+              for (let i = 1; i < arr.length; i++) {
+                if (arr[i] <= arr[i - 1]) {
+                  throw new Error(`Achse "${name}" muss streng aufsteigend sortiert sein.`);
+                }
+              }
+              return arr;
+            };
             if (Array.isArray(nextEcu.rpmCols)) {
-              nextEcu.rpmCols = nextEcu.rpmCols.map((v) => Math.round(clampNum(v, 200, 35000)));
+              nextEcu.rpmCols = ensureAscending(nextEcu.rpmCols.map((v) => Math.round(clampNum(v, 200, 35000))), 'rpmCols');
             }
             if (Array.isArray(nextEcu.loadRowsKpa)) {
-              nextEcu.loadRowsKpa = nextEcu.loadRowsKpa.map((v) => Math.round(clampNum(v, 10, 600)));
+              nextEcu.loadRowsKpa = ensureAscending(nextEcu.loadRowsKpa.map((v) => Math.round(clampNum(v, 10, 600))), 'loadRowsKpa');
             }
             if (Array.isArray(nextEcu.throttleRowsPct)) {
-              nextEcu.throttleRowsPct = nextEcu.throttleRowsPct.map((v) => Math.round(clampNum(v, 0, 100)));
+              nextEcu.throttleRowsPct = ensureAscending(nextEcu.throttleRowsPct.map((v) => Math.round(clampNum(v, 0, 100))), 'throttleRowsPct');
             }
             if (Array.isArray(nextEcu.pedalRowsPct)) {
-              nextEcu.pedalRowsPct = nextEcu.pedalRowsPct.map((v) => Math.round(clampNum(v, 0, 100)));
+              nextEcu.pedalRowsPct = ensureAscending(nextEcu.pedalRowsPct.map((v) => Math.round(clampNum(v, 0, 100))), 'pedalRowsPct');
             }
             if (nextEcu.launchControl) {
               nextEcu.launchControl.activeHold = false;
@@ -367,22 +389,29 @@
             }
           }
           let safeParts = null;
-          if (parsed.parts && typeof parsed.parts === 'object' && !Array.isArray(parsed.parts)) {
+          if (hasPartsObj) {
             const p = this.physics.preset;
             safeParts = {};
+            const candidateParts = Object.assign({}, this.physics.parts);
             const hasOwn = Object.prototype.hasOwnProperty;
             const slotDefs = new Map();
             for (const cat of EngineSim.PART_CATEGORIES || []) for (const s of cat.slots) slotDefs.set(s.slotId, s);
-            for (const [slotId, optId] of Object.entries(parsed.parts)) {
+            // Apply fuel/induction mode slots first so dependent slot compatibility checks see the updated setup
+            const entries = Object.entries(parsed.parts).sort(([a], [b]) => {
+              const prio = (s) => (s === 'carbSystem' || s === 'twoStrokeCarb' || s === 'turboCharger' || s === 'superCharger' ? 0 : 1);
+              return prio(a) - prio(b);
+            });
+            for (const [slotId, optId] of entries) {
               if (slotId === '__proto__' || slotId === 'constructor' || slotId === 'prototype') continue;
               if (!hasOwn.call(this.physics.parts, slotId) || typeof optId !== 'string') continue;
               const slotDef = slotDefs.get(slotId);
               if (!slotDef) continue;
               const opt = slotDef.options.find((o) => o && o.id === optId);
               if (!opt) continue;
-              if (EngineSim.isSlotCompatible && !EngineSim.isSlotCompatible(slotId, p)) continue;
-              if (EngineSim.isOptionCompatible && !EngineSim.isOptionCompatible(slotId, opt, p)) continue;
+              if (EngineSim.isSlotCompatible && !EngineSim.isSlotCompatible(slotId, p, candidateParts)) continue;
+              if (EngineSim.isOptionCompatible && !EngineSim.isOptionCompatible(slotId, opt, p, candidateParts)) continue;
               safeParts[slotId] = optId;
+              candidateParts[slotId] = optId;
             }
           }
 
@@ -390,6 +419,9 @@
             this.callbacks.onBeforeDestructiveAction();
           }
 
+          const prevTransId = this.physics.parts.transmission;
+          const prevCarbId = this.physics.parts.carbSystem;
+          const prev2tCarbId = this.physics.parts.twoStrokeCarb;
           if (safeParts) {
             const exhaustSlots = ['header', 'downpipe', 'midpipe', 'muffler', 'twoStrokePipe', 'twoStrokeSilencer'];
             if (exhaustSlots.some((s) => Object.prototype.hasOwnProperty.call(safeParts, s))) {
@@ -404,6 +436,17 @@
             this.physics.ecu = nextEcu;
           }
           this.physics.recomputeHardwareStats();
+          // Sync carburetor jets/venturi when parts changed carb without importing ecu.carb
+          const importedCarbObj = Boolean(hasEcuObj && parsed.ecu.carb && typeof parsed.ecu.carb === 'object');
+          if (!importedCarbObj && safeParts && (this.physics.parts.carbSystem !== prevCarbId || this.physics.parts.twoStrokeCarb !== prev2tCarbId)) {
+            const cSlot = this.physics.getEngineFamily() === 'twostroke' ? 'twoStrokeCarb' : 'carbSystem';
+            const cOpt = EngineSim.findPartOption ? EngineSim.findPartOption(cSlot, this.physics.parts[cSlot]) : null;
+            if (cOpt && cOpt.isCarb && this.physics.ecu && this.physics.ecu.carb) {
+              this.physics.ecu.carb.venturiMm = cOpt.venturiMm || this.physics.ecu.carb.venturiMm;
+              this.physics.ecu.carb.mainJet = cOpt.mainJet || this.physics.ecu.carb.mainJet;
+              this.physics.ecu.carb.pilotJet = cOpt.pilotJet || this.physics.ecu.carb.pilotJet;
+            }
+          }
 
           // Clamp all 8x8 ECU map cells against active fuel/hardware/aux limits after hardware recompute
           if (nextEcu) {
@@ -438,6 +481,16 @@
             }
             const hwMaxBoost = Number.isFinite(hwNow.maxBoostBar) ? hwNow.maxBoostBar : (hwNow.hardwareMaxBoostBar || 0);
             const allowCap = hwMaxBoost + (ecuNow.overboostAllow || 0);
+            const importedBoostMap = Boolean(hasEcuObj && Array.isArray(parsed.ecu.boostMap));
+            if (mapPeakBoost <= 0 && !importedBoostMap && allowCap > 0 && Array.isArray(ecuNow.boostMap)) {
+              for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                  const spoolShape = 0.52 + 0.48 * Math.sin(Math.min(1, (c / 7) * 1.35) * (Math.PI / 2));
+                  ecuNow.boostMap[r][c] = Number((allowCap * Math.pow(r / 7, 1.1) * spoolShape).toFixed(2));
+                }
+              }
+              mapPeakBoost = allowCap;
+            }
             const targetMaxBoost = mapPeakBoost > 0 ? Math.min(allowCap, mapPeakBoost) : allowCap;
             this.physics.tuning.maxBoostBar = Number(Math.max(0, targetMaxBoost).toFixed(2));
           } else {
@@ -456,7 +509,7 @@
           }
           const maxG = this.physics.getMaxGear();
           if (this.physics.gear > maxG) this.physics.gear = maxG;
-          if (hwNow && hwNow.transmission) {
+          if (hwNow && hwNow.transmission && this.physics.parts.transmission !== prevTransId) {
             this.physics.autoShift = hwNow.transmission.kind === 'auto' || hwNow.transmission.kind === 'cvt';
           }
           if (this.physics.shiftState) this.physics.shiftState.active = false;
@@ -567,6 +620,7 @@
 
       this.ecuOverrunToggle.addEventListener('change', () => {
         this.physics.ecu.overrun.enabled = this.ecuOverrunToggle.checked;
+        if (this.callbacks.onSyncQuickTuning) this.callbacks.onSyncQuickTuning();
       });
       this.ecuOverrunCrackle.addEventListener('input', () => {
         const v = Number(this.ecuOverrunCrackle.value) / 100;
@@ -1740,8 +1794,9 @@
       };
 
       // Store previous fuel on physics so switching engines never leaks state across engines (fixes #35 & #155!)
-      if (mode === 'e85' || mode === 'stage4_e85' || mode === 'e85_street' || mode === 'e85_race') {
-        if (p.parts.fuelType !== 'e85' && p.parts.fuelType !== 'methanol') {
+      const isE85Mode = mode === 'e85' || mode === 'stage4_e85' || mode === 'e85_street' || mode === 'e85_race';
+      if (isE85Mode) {
+        if (p.parts.fuelType !== 'e85') {
           p._prevFuelBeforeE85 = p.parts.fuelType;
         }
       } else if (p._prevFuelBeforeE85 && p.parts.fuelType === 'e85') {
@@ -2193,7 +2248,8 @@
           ecu.overrun.enabled = true;
           ecu.overrun.crackleIntensity = 0.95;
         } else if (mode === 'valet') {
-          ecu.revLimiterRpm = Math.min(p.preset.redlineRpm, 4000);
+          const minRev = Math.max(1200, Math.round((p.preset.idleRpm + 600) / 100) * 100);
+          ecu.revLimiterRpm = Math.max(minRev, Math.min(p.preset.redlineRpm, 4000));
           p.tuning.redlineRpm = ecu.revLimiterRpm;
           for (let r = 0; r < 8; r++) {
             for (let c = 0; c < 8; c++) {
@@ -2206,6 +2262,17 @@
           ecu.overrun.enabled = false;
           ecu.overrun.crackleIntensity = 0;
           ecu.antilag.mode = 'off';
+        }
+      }
+
+      // Keep AFR map stoichiometric when E85 or Methanol remains equipped on a non-E85 macro preset
+      if (family !== 'diesel' && !isE85Mode && (p.parts.fuelType === 'e85' || p.parts.fuelType === 'methanol')) {
+        const stoichScale = (p.hw && p.hw.stoichAfr ? p.hw.stoichAfr : p.parts.fuelType === 'methanol' ? 6.4 : 9.8) / 14.7;
+        const minAfr = p.parts.fuelType === 'methanol' ? 4.2 : 6.8;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            ecu.afrMap[r][c] = Number(Math.max(minAfr, ecu.afrMap[r][c] * stoichScale).toFixed(1));
+          }
         }
       }
 
@@ -2405,8 +2472,10 @@
       if (!hasBooster) {
         this.boostByGearWrap.innerHTML = '<div style="grid-column:1/-1;font-size:11px;color:#64748b;padding:6px 0;">Kein Lader verbaut – Saugmotor nutzt 100 % Drosselklappe pro Gang.</div>';
       } else {
-        for (let g = 0; g < 6; g++) {
-          const pct = Math.round(ecu.boostByGear[g] * 100);
+        const gearCount = Math.max(1, this.physics.getMaxGear ? this.physics.getMaxGear() : 6);
+        while (ecu.boostByGear.length < gearCount) ecu.boostByGear.push(1.0);
+        for (let g = 0; g < gearCount; g++) {
+          const pct = Math.round((ecu.boostByGear[g] ?? 1.0) * 100);
           const item = document.createElement('div');
           item.className = 'bbg-item';
           item.innerHTML = `

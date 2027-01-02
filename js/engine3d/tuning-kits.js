@@ -1,6 +1,8 @@
 // Umbauteile für die Detailmodelle: welche Werkstatt-Teile welchen Umbausatz (GLB) brauchen.
 // Ein Satz enthält nur die geänderten Teile seines Motors und nennt die Serienteile, die weichen.
 // Lader, Vergaser und Luftfilter sind für alle Motoren gleich und liegen als eigene Einheiten daneben.
+import { disposeObjectTree } from './materials.js?v=20261227p';
+
 const PARTS_BASE = './assets/models/parts/';
 
 // Detailmodell -> vorhandene Umbausätze (leer: nur Luftfilter und Krümmerausführung)
@@ -555,7 +557,7 @@ export function planCustomTuning(preset, parts, stock) {
     const midpipe = isRadial ? null : safeParts.midpipe || 'mid_stock';
     const muffler = safeParts.muffler || 'muf_stock';
     const moto = ['moto_5', 'moto_6'].includes(safeParts.transmission);
-    addBoltOn('exhaustSystem', { midpipe, muffler }, { builder: 'exhaustSystem', slots: ['midpipe', 'muffler'], ctx: { moto } });
+    addBoltOn('exhaustSystem', { midpipe, muffler, moto }, { builder: 'exhaustSystem', slots: ['midpipe', 'muffler'] });
   }
   if (isTwoStroke && (changed('twoStrokePipe') || changed('twoStrokeSilencer'))) {
     addBoltOn('twoStrokeExhaust', {
@@ -643,22 +645,49 @@ export const isStockPlan = (plan) =>
 
 // Lädt alle Dateien eines Plans. load(pfad) liefert ein GLTF; schlägt eine Datei fehl, schlägt der ganze Umbau fehl.
 export async function loadTuning(id, plan, load) {
-  const kits = await Promise.all(plan.kits.map((kit) => load(`${PARTS_BASE}${encodeURIComponent(id)}/${kit}.glb`)));
-  const names = new Set();
-  for (const { scene } of kits) {
-    scene.traverse(({ userData: { unit, sf } }) => {
-      if (unit && sf !== undefined) names.add(/carb$/.test(unit) ? plan.carb : unit);
-    });
+  const loadedScenes = [];
+  try {
+    const kitResults = await Promise.allSettled(plan.kits.map((kit) => load(`${PARTS_BASE}${encodeURIComponent(id)}/${kit}.glb`)));
+    const kits = [];
+    let firstErr = null;
+    for (const res of kitResults) {
+      if (res.status === 'fulfilled') {
+        if (res.value && res.value.scene) loadedScenes.push(res.value.scene);
+        kits.push(res.value);
+      } else if (!firstErr) {
+        firstErr = res.reason;
+      }
+    }
+    if (firstErr) throw firstErr;
+
+    const names = new Set();
+    for (const { scene } of kits) {
+      scene.traverse(({ userData: { unit, sf } }) => {
+        if (unit && sf !== undefined) names.add(/carb$/.test(unit) ? plan.carb : unit);
+      });
+    }
+    for (const name of plan.units || []) names.add(name);
+
+    const units = {};
+    const unitNames = [...names];
+    const unitResults = await Promise.allSettled(unitNames.map((name) => load(`${PARTS_BASE}units/${name}.glb`)));
+    for (let i = 0; i < unitResults.length; i++) {
+      const res = unitResults[i];
+      if (res.status === 'fulfilled') {
+        if (res.value && res.value.scene) loadedScenes.push(res.value.scene);
+        units[unitNames[i]] = res.value.scene;
+      } else if (!firstErr) {
+        firstErr = res.reason;
+      }
+    }
+    if (firstErr) throw firstErr;
+
+    const filter = plan.filter ? (await load(`${PARTS_BASE}${FILTER_UNITS[plan.filter]}.glb`)).scene : null;
+    return { plan, kits: kits.map((k) => k.scene), units, filter };
+  } catch (err) {
+    for (const scene of loadedScenes) disposeObjectTree(scene);
+    throw err;
   }
-  const units = {};
-  for (const name of plan.units || []) names.add(name);
-  await Promise.all(
-    [...names].map(async (name) => {
-      units[name] = (await load(`${PARTS_BASE}units/${name}.glb`)).scene;
-    })
-  );
-  const filter = plan.filter ? (await load(`${PARTS_BASE}${FILTER_UNITS[plan.filter]}.glb`)).scene : null;
-  return { plan, kits: kits.map((k) => k.scene), units, filter };
 }
 
 // Schwenkt die Kamera waagerecht um das Ziel, wenn das Teil auf der abgewandten Seite liegt.

@@ -4,7 +4,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, find, has, engineFrame, frame, lathe, cyl, hex, torus, box, sphere,
   Assembly, animatedPart, addTag, optName, optData
-} from './bolt-on-core.js?v=20261227p';
+} from './bolt-on-core.js?v=20270102e';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -25,7 +25,8 @@ const GEARBOX = {
 };
 const DIFF_COLOR = { fd_rally: 'rot', fd_short: 'blau', fd_stock: 'dunkel', fd_long: 'alu', fd_drag: 'stahl', fd_topspeed: 'chrom' };
 
-const isBike = (model) => !has(model, /^pressure_plate$/) && !has(model, /^magneto_rotor$/) && has(model, /^(crankcase_left|crankcase|clutch_basket|clutch_drum|primary_gear)(_\d+)?$/) && !has(model, /^nose_case$/);
+const isCustom2T = (model) => Boolean((model.isCustomProcedural || model.info?.isCustomProcedural) && has(model, /^magneto_rotor$/));
+const isBike = (model) => !has(model, /^pressure_plate$/) && !isCustom2T(model) && has(model, /^(crankcase_left|crankcase|clutch_basket|clutch_drum|primary_gear)(_\d+)?$/) && !has(model, /^nose_case$/);
 const isRadial = (model) => has(model, /^nose_case$/);
 
 function ratioText(fd) {

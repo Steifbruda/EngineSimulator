@@ -10,7 +10,7 @@ import {
   makeCrankWebGeo, makeValveGeo, makeCamshaftGeo, makeCamCapGeo, makePleatedFilterParts,
   addAccessoryDrive, addFlywheelClutchStarter, addForcedInduction, makeImpellerGeo,
   makeClosedPipeGeo, addVerticalDownpipeCat, makeFlangedExhaustHeaderGeo
-} from './custom-engine-parts.js?v=20261227p';
+} from './custom-engine-parts.js?v=20270102e';
 
 // Gemeinsames Zündkerzen- & COP-Zündspulen-Set (Otto) oder Diesel-Injektor
 function addIgnitionOrInjector(root, M, { idx, pos, quat, explode, k, isDiesel, isTwoStroke = false, coverTopZ = null }) {
@@ -2440,6 +2440,7 @@ export function buildCustomEngineModel(preset, parts = null) {
   root.userData = {
     engine: root.name,
     label: (preset && preset.name) || 'Custom-Motor',
+    isCustomProcedural: true,
     meta: { cycle: 720, cyl: [] }
   };
   scene.add(root);

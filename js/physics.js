@@ -474,6 +474,8 @@
         : !hasDp && !hasMid && !hasMuf
         ? (p.soundProfile && typeof p.soundProfile.exhaustOpenness === 'number' ? p.soundProfile.exhaustOpenness : 0.8) +
           (hasHdr && hdr && hdr.id === 'hdr_stubs' ? 0.12 : 0)
+        : !hasDp && !hasMid && hasMuf
+        ? 0.53 + (muf ? muf.openness : 0)
         : 0.35 + (hasDp && dp ? dp.openness : 0) + (hasMid && mid ? mid.openness : 0) + (hasMuf && muf ? muf.openness : 0);
       const baseExhaustOpenness = Math.min(1.0, Math.max(0.2, exhaustOpenBase));
 
@@ -576,6 +578,7 @@
           (hasTurbo || hasSuper || (ic && ic.id === 'wmi_meth') ? ic.knockMargin : 0) +
           comp.knockRes,
         nosKnockRes: nos ? nos.nosKnockRes : 0,
+        fuelType: fuel.id,
         stoichAfr: fuel.stoichAfr,
         fuelEnergyScale: fuel.energyScale,
         e85FlowFactor: fuel.e85Factor,
@@ -879,6 +882,7 @@
       }
       this.gear = 0;
       this.shiftState.active = false;
+      if (this.ecu && this.ecu.launchControl) this.ecu.launchControl.activeHold = false;
       this.vehicleSpeedMs = 0;
       this.vehicleSpeedKmh = 0;
       this.liveDynoMap.clear();
@@ -1359,6 +1363,7 @@
 
       // Launch control boost target override when holding launch RPM
       const launchActive =
+        !this.dynoSweep.active &&
         this.ignitionOn &&
         this.vehicleSpeedKmh < 10 &&
         !isDiesel &&
@@ -1427,13 +1432,16 @@
             ? Math.min(Math.max(0, this.targetBoostBar), hw.superMaxBoostBar || this.targetBoostBar)
             : Math.max(0, this.targetBoostBar);
           superContribution = scFrac * scTarget * (0.45 + 0.55 * this.effectiveThrottle);
-          if (!hw.hasTurbo) this.turboSpool = scFrac;
+          if (!hw.hasTurbo) this.turboSpool = 0;
         }
 
         const rawBoost = hw.hasTurbo && hw.hasSuper ? Math.max(turboContribution, superContribution) : turboContribution + superContribution;
         this.boostBar = turboDestroyed || noBoostTarget ? 0 : Math.min(this.targetBoostBar + 0.08, rawBoost);
-        this.wastegateOpen = this.boostBar >= this.targetBoostBar - 0.03 && this.targetBoostBar > 0.2 ? Math.min(1, (this.boostBar - this.targetBoostBar + 0.08) * 6) : 0;
-        this.turboRpm = Math.round(this.turboSpool * 165000);
+        this.wastegateOpen =
+          hw.hasTurbo && this.boostBar >= this.targetBoostBar - 0.03 && this.targetBoostBar > 0.2
+            ? Math.min(1, (this.boostBar - this.targetBoostBar + 0.08) * 6)
+            : 0;
+        this.turboRpm = hw.hasTurbo ? Math.round(this.turboSpool * 165000) : 0;
       } else {
         this.turboSpool = 0;
         this.boostBar = 0;
@@ -1564,7 +1572,7 @@
               // Dedicated dry staccato TDI Popcorn pulse runs in audio-dsp.js (no gasoline backfire boom!)
               this.backfirePulse = 0;
             }
-          } else {
+          } else if (ecu.revLimiterType !== 'fuel') {
             this.backfirePulse = Math.min(1.0, this.backfirePulse + 0.85 * hw.crackleScale);
             this.exhaustFlame = Math.min(1.0, this.exhaustFlame + 0.75);
           }
@@ -2398,7 +2406,7 @@
           if (this.boostBar > hw.hardwareMaxBoostBar + 0.25) {
             h.turbo = Math.max(0, h.turbo - dt * 4.5 * (this.boostBar - hw.hardwareMaxBoostBar));
           }
-          if (this.exhaustTempC > 955) {
+          if (hw.hasTurbo && this.exhaustTempC > 955) {
             h.turbo = Math.max(0, h.turbo - dt * ((this.exhaustTempC - 955) * 0.045));
           }
         }

@@ -73,7 +73,8 @@
   EngineSim.computeEngineAnalysis = function (preset, opts = {}) {
     const isRotary = preset.type === 'rotary';
     const isTwoStroke = Boolean(preset.isTwoStroke);
-    const isDiesel = preset.fuelType === 'diesel';
+    const fuelType = (opts && opts.fuelType) || preset.fuelType || 'gasoline';
+    const isDiesel = fuelType === 'diesel';
 
     const boreMm = Math.max(10, Number(preset.boreMm) || 86);
     const strokeMm = Math.max(10, Number(preset.strokeMm) || 86);
@@ -176,7 +177,6 @@
         ? (currentPowerKw / naPowerKw - 1) * AMBIENT_BAR
         : 0;
 
-    const fuelType = (opts && opts.fuelType) || p.fuelType || 'gasoline';
     const isE85 = fuelType === 'e85';
     const isMeth = fuelType === 'methanol';
     const stoichRef = (opts && opts.stoichAfr) || (isDiesel ? 14.5 : isMeth ? 6.4 : isE85 ? 9.8 : 14.7);

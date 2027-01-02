@@ -299,8 +299,12 @@ export class Assembly {
     const out = [];
     const single = this.geos.size === 1;
     for (const [key, list] of this.geos) {
-      const merged = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
-      for (const g of list) g.dispose();
+      const normalized = list.map((g) => (g.index ? g.toNonIndexed() : g));
+      const merged = mergeGeometries(normalized);
+      for (let i = 0; i < list.length; i++) {
+        if (normalized[i] !== list[i]) normalized[i].dispose();
+        list[i].dispose();
+      }
       if (!merged) continue;
       merged.computeBoundingBox();
       merged.computeBoundingSphere();
@@ -336,6 +340,9 @@ export function material(model, key) {
   mat.transparent = false;
   mat.opacity = 1;
   mat.depthWrite = true;
+  mat.vertexColors = false;
+  mat.normalMap = null;
+  if (mat.normalScale) mat.normalScale.set(1, 1);
   if (mat.emissive) mat.emissive.setHex(0);
   return mat;
 }

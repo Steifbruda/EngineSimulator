@@ -3,7 +3,7 @@
 import {
   THREE, UP, X, boxOf, centerOf, sizeOf, bySuffix, find, has, engineFrame, frame, basis, lathe, cyl, hex,
   torus, box, roundBox, Assembly, addTag, optName, obstacles, overlapVolume, radiatorCore, fanMeshes, clamp
-} from './bolt-on-core.js?v=20261227p';
+} from './bolt-on-core.js?v=20270102e';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -166,7 +166,7 @@ function bikeRadiator(model, option) {
   const exch = find(model, /^expansion_chamber(_\d+)?$/);
   const frontEdge = Math.max(rearSign < 0 ? cb.max.y : -cb.min.y, exch.length ? (rearSign < 0 ? boxOf(exch).max.y : -boxOf(exch).min.y) : -Infinity);
   const y = rearSign < 0 ? frontEdge + 0.06 : -(frontEdge + 0.06);
-  if (has(model, /^magneto_rotor$/)) return carRadiator(model, option);
+  if ((model.isCustomProcedural || model.info?.isCustomProcedural) && has(model, /^magneto_rotor$/)) return carRadiator(model, option);
   const w = Math.max(0.14, sizeOf(cb).x * 1.18);
   const h = Math.max(0.12, sizeOf(cb).z * 1.15);
   const c = V(centerOf(cb).x, y, centerOf(cb).z + h * 0.1);

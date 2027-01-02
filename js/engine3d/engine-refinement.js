@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/BufferGeometryUtils.js';
-import { grainTexture, surfaceGeometry } from './engine-surfaces.js';
-import { refineToyota2Jz } from './toyota-2jz.js';
+import { grainTexture, surfaceGeometry } from './engine-surfaces.js?v=20270102e';
+import { refineToyota2Jz } from './toyota-2jz.js?v=20270102e';
 
 const CASE = /^(engine_block|crankcase(?:_(?:left|right))?|rotor_housing(?:_\d+)?|side_housing_\w+)$/;
 const SECTION_HOUSING = /^(engine_block|crankcase(?:_(?:left|right))?|rotor_housing(?:_\d+)?|side_housing_\w+|(?:cylinder|cylinder_head|valve_cover|intake_rocker_box|exhaust_rocker_box)(?:_\d+)?|oil_pan|timing_cover|front_cover|nose_case|blower_case)$/;

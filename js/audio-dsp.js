@@ -15,15 +15,18 @@
     }
 
     process(input, freqHz, q) {
-      const clampedFreq = freqHz < 35 ? 35 : freqHz > this.sr * 0.40 ? this.sr * 0.40 : freqHz;
-      const clampedQ = q < 0.65 ? 0.65 : q > 22.0 ? 22.0 : q;
+      const safeIn = Number.isFinite(input) ? input : 0;
+      const safeFreq = Number.isFinite(freqHz) ? freqHz : 1000;
+      const safeQ = Number.isFinite(q) ? q : 1.0;
+      const clampedFreq = safeFreq < 35 ? 35 : safeFreq > this.sr * 0.40 ? this.sr * 0.40 : safeFreq;
+      const clampedQ = safeQ < 0.65 ? 0.65 : safeQ > 22.0 ? 22.0 : safeQ;
       const x = (Math.PI * clampedFreq) / this.sr;
       const fRaw = 2 * x * (1 - 0.1666667 * x * x);
       const f = fRaw > 0.82 ? 0.82 : fRaw;
       const invQ = 1 / clampedQ;
       const damp = invQ < 0.045 ? 0.045 : invQ > 1.55 ? 1.55 : invQ;
       this.low += f * this.band;
-      this.high = input - this.low - damp * this.band;
+      this.high = safeIn - this.low - damp * this.band;
       this.band += f * this.high;
       if (!Number.isFinite(this.band) || !Number.isFinite(this.low)) {
         this.low = 0;
@@ -38,15 +41,18 @@
      * Prevents un-normalized Q resonance from blowing up white/pink noise.
      */
     processNorm(input, freqHz, q) {
-      const clampedFreq = freqHz < 35 ? 35 : freqHz > this.sr * 0.40 ? this.sr * 0.40 : freqHz;
-      const clampedQ = q < 0.65 ? 0.65 : q > 22.0 ? 22.0 : q;
+      const safeIn = Number.isFinite(input) ? input : 0;
+      const safeFreq = Number.isFinite(freqHz) ? freqHz : 1000;
+      const safeQ = Number.isFinite(q) ? q : 1.0;
+      const clampedFreq = safeFreq < 35 ? 35 : safeFreq > this.sr * 0.40 ? this.sr * 0.40 : safeFreq;
+      const clampedQ = safeQ < 0.65 ? 0.65 : safeQ > 22.0 ? 22.0 : safeQ;
       const x = (Math.PI * clampedFreq) / this.sr;
       const fRaw = 2 * x * (1 - 0.1666667 * x * x);
       const f = fRaw > 0.82 ? 0.82 : fRaw;
       const invQ = 1 / clampedQ;
       const damp = invQ < 0.045 ? 0.045 : invQ > 1.55 ? 1.55 : invQ;
       this.low += f * this.band;
-      this.high = input - this.low - damp * this.band;
+      this.high = safeIn - this.low - damp * this.band;
       this.band += f * this.high;
       if (!Number.isFinite(this.band) || !Number.isFinite(this.low)) {
         this.low = 0;
@@ -460,21 +466,23 @@
       const n = output.length;
       const hasStereo = Boolean(rightOutput && rightOutput.length >= n);
 
-      const rpm = Math.max(0, st.rpm);
-      const ts = st.timeScale !== undefined ? Math.max(0.02, Math.min(1.0, st.timeScale)) : 1.0;
+      const safeNum = (v, fallback) => (Number.isFinite(v) ? v : fallback);
+      const outGain = safeNum(gain, 1.0);
+      const rpm = Math.max(0, safeNum(st.rpm, 0));
+      const ts = Math.max(0.02, Math.min(1.0, safeNum(st.timeScale, 1.0)));
       const degPerSample = ((rpm * ts) / 60) * 360 * invSr;
-      const cycleDeg = st.cycleDeg || 720;
-      const cyls = Math.min(24, Math.max(1, st.cylinders || 4));
-      const offsets = st.firingOffsetsDeg;
-      const banks = st.bankIndices;
-      const bankDelayMs = st.bankPhaseOffsetMs;
+      const cycleDeg = Math.max(180, safeNum(st.cycleDeg, 720));
+      const cyls = Math.min(24, Math.max(1, Math.round(safeNum(st.cylinders, 4))));
+      const offsets = Array.isArray(st.firingOffsetsDeg) && st.firingOffsetsDeg.length ? st.firingOffsetsDeg : [0];
+      const banks = Array.isArray(st.bankIndices) ? st.bankIndices : null;
+      const bankDelayMs = Array.isArray(st.bankPhaseOffsetMs) ? st.bankPhaseOffsetMs : null;
 
       const running = rpm > 45;
       const firingActive = st.ignitionOn && !st.limiterCut && rpm > 140;
-      const throttle = Math.max(0, Math.min(1.0, st.throttle));
+      const throttle = Math.max(0, Math.min(1.0, safeNum(st.throttle, 0)));
       const load = 0.40 + throttle * 0.94;
-      const rpmNorm = Math.min(1.35, rpm / Math.max(1000, st.redlineRpm));
-      const openFactor = Math.max(0.12, Math.min(1.0, st.exhaustOpenness));
+      const rpmNorm = Math.min(1.35, rpm / Math.max(1000, safeNum(st.redlineRpm, 7000)));
+      const openFactor = Math.max(0.12, Math.min(1.0, safeNum(st.exhaustOpenness, 0.65)));
 
       // Architecture classification (works for ALL presets & custom builder engines)
       const is2T = Boolean(st.isTwoStroke);
@@ -518,12 +526,13 @@
       this.lastBovInput = bovIn;
 
       // Detect rapid turbo deceleration for turbine coast-down glide
-      const currSpool = st.turboSpool || 0;
+      const currSpool = Math.max(0, safeNum(st.turboSpool, 0));
       const dtSimBlock = Math.max(1e-5, n * invSr * ts);
       const instSpoolRate = (currSpool - this.prevSpool) / dtSimBlock;
       const spoolRateAlpha = 1 - Math.exp(-dtSimBlock / 0.035);
       this.spoolDropRate += spoolRateAlpha * (instSpoolRate - this.spoolDropRate);
       if (this.spoolDropRate < -2.2 && this.prevSpool > 0.22) {
+        if (this.turboCoastEnv < 0.08) this.turboCoastPitch = 1.0;
         this.turboCoastEnv = Math.min(1.0, Math.max(this.turboCoastEnv, this.prevSpool * 0.78));
       }
       this.prevSpool = currSpool;
@@ -541,15 +550,15 @@
       const lpAlpha = Math.min(0.95, (2 * Math.PI * exhCutoffHz) / (2 * Math.PI * exhCutoffHz + sr));
 
       // Waveguide delay lengths tuned to engine resonance + displacement
-      const resHz = Math.max(48, Math.min(360, st.exhaustResonanceHz * (1.08 - sizeNorm * 0.14)));
+      const resHz = Math.max(48, Math.min(360, safeNum(st.exhaustResonanceHz, 130) * (1.08 - sizeNorm * 0.14)));
       const delayA1 = Math.max(24, Math.min(this.pipeLenMax - 2, Math.round(sr / (resHz * 1.46))));
       const delayA2 = Math.max(24, Math.min(this.pipeLenMax - 2, Math.round(sr / (resHz * 2.28))));
       const delayB1 = Math.max(24, Math.min(this.pipeLenMax - 2, Math.round(sr / (resHz * (isBoxer ? 1.56 : 1.51)))));
       const delayB2 = Math.max(24, Math.min(this.pipeLenMax - 2, Math.round(sr / (resHz * (isBoxer ? 2.41 : 2.34)))));
       const delay3 = Math.max(16, Math.min(this.pipeLenMax - 2, Math.round(sr / (resHz * (isXpipe ? 4.35 : 3.72)))));
-      const feedback1 = Math.min(0.70, 0.34 + st.bassGain * 0.24 + (isHpipe ? 0.05 : 0));
-      const feedback2 = Math.min(0.66, 0.25 + st.rasp * 0.26 + (isXpipe ? 0.06 : 0));
-      const feedback3 = Math.min(0.54, 0.15 + openFactor * 0.20 + st.rasp * 0.12);
+      const feedback1 = Math.min(0.70, 0.34 + safeNum(st.bassGain, 0.7) * 0.24 + (isHpipe ? 0.05 : 0));
+      const feedback2 = Math.min(0.66, 0.25 + safeNum(st.rasp, 0.5) * 0.26 + (isXpipe ? 0.06 : 0));
+      const feedback3 = Math.min(0.54, 0.15 + openFactor * 0.20 + safeNum(st.rasp, 0.5) * 0.12);
 
       // Midpipe cross-coupling between Bank A and Bank B
       const crossFeed = isXpipe ? 0.52 : isHpipe ? 0.28 : midId === 'mid_straight' ? 0.06 : 0.18;
@@ -631,8 +640,8 @@
 
         if (running) {
           for (let c = 0; c < cyls; c++) {
-            const bank = banks[c] || 0;
-            const delayDeg = (bankDelayMs[bank] || 0) * 0.001 * (this.smoothedRpm / 60) * 360;
+            const bank = (banks && banks[c]) || 0;
+            const delayDeg = ((bankDelayMs && bankDelayMs[bank]) || 0) * 0.001 * (this.smoothedRpm / 60) * 360;
             const rawBasePhase = this.crankDeg - (offsets[c] || 0) - delayDeg;
             const basePhase = ((rawBasePhase % cycleDeg) + cycleDeg) % cycleDeg;
 
@@ -950,7 +959,8 @@
         let turboAudio = 0;
         const activeSpool = Math.max(this.smoothedSpool, this.turboCoastEnv * 0.65);
         if (st.turboWhistle > 0.04 && activeSpool > 0.03) {
-          const coastGlide = this.turboCoastEnv > 0.05 ? this.turboCoastPitch : 1.0;
+          const coastBlend = Math.min(1.0, this.turboCoastEnv / 0.14);
+          const coastGlide = 1.0 + (this.turboCoastPitch - 1.0) * coastBlend;
           const whistleHz = (1600 + activeSpool * 4400) * turboSizePitch * coastGlide;
           // Smooth jet-turbine blade-pass tone softly modulated by air turbulence
           this.turboPhase = (this.turboPhase + 2 * Math.PI * whistleHz * invSr) % (Math.PI * 2);
@@ -1209,19 +1219,21 @@
           this.stereoBuf[this.stereoIdx] = centerBus + (exhMixL - exhMixR) * 0.25;
           this.stereoIdx = (this.stereoIdx + 1) & 255;
 
-          const rawL = exhMixL + centerBus + haasTap * 0.06;
-          const rawR = exhMixR + centerBus - haasTap * 0.06;
+          const rawL = Number.isFinite(exhMixL + centerBus + haasTap * 0.06) ? exhMixL + centerBus + haasTap * 0.06 : 0;
+          const rawR = Number.isFinite(exhMixR + centerBus - haasTap * 0.06) ? exhMixR + centerBus - haasTap * 0.06 : 0;
 
-          const dcL = rawL - this.dcPrevXL + this.dcBlockCoeff * this.dcPrevYL;
+          let dcL = rawL - this.dcPrevXL + this.dcBlockCoeff * this.dcPrevYL;
+          if (!Number.isFinite(dcL)) dcL = 0;
           this.dcPrevXL = rawL;
           this.dcPrevYL = dcL;
 
-          const dcR = rawR - this.dcPrevXR + this.dcBlockCoeff * this.dcPrevYR;
+          let dcR = rawR - this.dcPrevXR + this.dcBlockCoeff * this.dcPrevYR;
+          if (!Number.isFinite(dcR)) dcR = 0;
           this.dcPrevXR = rawR;
           this.dcPrevYR = dcR;
 
-          const outL = Math.tanh(dcL * 0.76) * gain;
-          const outR = Math.tanh(dcR * 0.76) * gain;
+          const outL = Math.tanh(dcL * 0.76) * outGain;
+          const outR = Math.tanh(dcR * 0.76) * outGain;
           output[i] = outL;
           rightOutput[i] = outR;
 
@@ -1232,12 +1244,13 @@
             this.scopeIdx = (this.scopeIdx + 1) & 127;
           }
         } else {
-          const rawM = (exhL + exhR) * 0.5 + centerBus;
-          const dcM = rawM - this.dcPrevXL + this.dcBlockCoeff * this.dcPrevYL;
+          const rawM = Number.isFinite((exhL + exhR) * 0.5 + centerBus) ? (exhL + exhR) * 0.5 + centerBus : 0;
+          let dcM = rawM - this.dcPrevXL + this.dcBlockCoeff * this.dcPrevYL;
+          if (!Number.isFinite(dcM)) dcM = 0;
           this.dcPrevXL = rawM;
           this.dcPrevYL = dcM;
 
-          const outM = Math.tanh(dcM * 0.76) * gain;
+          const outM = Math.tanh(dcM * 0.76) * outGain;
           output[i] = outM;
 
           this.scopeDecim++;

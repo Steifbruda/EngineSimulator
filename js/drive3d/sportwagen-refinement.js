@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { fitRoadTire, roadTireMaterial } from './vehicle-tire.js';
-import { rearLensRegion, vehiclePaint } from './vehicle-finish.js';
+import { fitRoadTire, roadTireMaterial } from './vehicle-tire.js?v=20270102e';
+import { rearLensRegion, vehiclePaint } from './vehicle-finish.js?v=20270102e';
 
 const PAINT = 'sportwagen_02_mat_000';
 const RUBBER = 'sportwagen_02_mat_030';
@@ -19,10 +19,12 @@ function rearOptics(root, replacedMaterials) {
     transparent: true, opacity: 0.25, depthWrite: false,
     clearcoat: 0.9, clearcoatRoughness: 0.10
   });
+  const prevLensMat = lens.material;
   if (!rearLensRegion(lens, glass, 2.15, 0.53)) {
     glass.dispose();
     return;
   }
+  if (lens.material !== prevLensMat) replacedMaterials.add(prevLensMat);
 
   const housing = new THREE.MeshStandardMaterial({
     name: 'Sportwagen – Leuchtenkammer', color: 0x1b1518, roughness: 0.63, metalness: 0.13
@@ -84,14 +86,14 @@ export function refineSportwagen(root, replacedMaterials) {
   for (const node of root.children) {
     if (node.name === 'body' || node.name === 'hood') {
       node.traverse((mesh) => {
-        if (!mesh.isMesh || mesh.material.name !== PAINT) return;
+        if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material || mesh.material.name !== PAINT) return;
         paint ??= vehiclePaint(mesh.material, 'graphite', 'Sportwagen – Graphit-Metallic');
         replacedMaterials.add(mesh.material);
         mesh.material = paint;
       });
     } else if (WHEEL.test(node.name)) {
       node.traverse((mesh) => {
-        if (!mesh.isMesh || mesh.material.name !== RUBBER) return;
+        if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material || mesh.material.name !== RUBBER) return;
         rubber ??= roadTireMaterial();
         obsoleteGeometries.add(mesh.geometry);
         replacedMaterials.add(mesh.material);

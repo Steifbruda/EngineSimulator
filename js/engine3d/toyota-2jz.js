@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { mergeGeometries } from '../vendor/three/BufferGeometryUtils.js';
-import { grainTexture, surfaceGeometry } from './engine-surfaces.js';
+import { grainTexture, surfaceGeometry } from './engine-surfaces.js?v=20270102e';
 
 const ID = 'toyota-2jz-gte';
 const CAST = { color: 0x52514e, metalness: 0.28, roughness: 0.86, grain: 0.8 };
@@ -122,5 +122,5 @@ export function refineToyota2Jz(scene) {
   });
   for (const geometry of originalGeometries) geometry.dispose();
   for (const material of originalMaterials) material.dispose();
-  return { depth: 0.014, parts: sectionParts, intactParts };
+  return { kind: 'inline', normal: new THREE.Vector3(0, 0, 1), depth: 0.014, parts: sectionParts, intactParts };
 }

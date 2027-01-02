@@ -5,10 +5,10 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/three/meshopt_decoder.module.js';
 import { disposeObjectTree } from './materials.js?v=20261227p';
-import { buildBoltOn } from './bolt-ons.js?v=20261227p';
-import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20261227p';
+import { buildBoltOn } from './bolt-ons.js?v=20270102e';
+import { exhaustOutlets, bySuffix, boxOf, centerOf, sizeOf } from './bolt-on-core.js?v=20270102e';
 import { buildSimsonEngineModel } from './simson-engine.js?v=20261227p';
-import { refineEngine } from './engine-refinement.js';
+import { refineEngine } from './engine-refinement.js?v=20270102e';
 
 // Preset-ID -> Anzahl Einzelteile
 export const ENGINE_MODELS = {
@@ -413,13 +413,20 @@ export class EngineModel {
         part.k = { t: 'vtg' };
         part.obj.userData.k = part.k;
       } else if (/^carb_slide_spring(_\d+)?$/.test(id)) {
-        this._recenterPartGeometry(part, (b, out) => {
+        const anchorSpring = (b, out) => {
           b.getCenter(out);
           out.z = b.max.z;
           return out;
-        });
-        part.k = { t: 'spr_sl', l: 0.42 };
-        part.obj.userData.k = part.k;
+        };
+        let ok = this._recenterPartGeometry(part, anchorSpring);
+        if (!ok && part.obj.geometry && this.parts.some((other) => other !== part && other.obj.geometry === part.obj.geometry)) {
+          part.obj.geometry = part.obj.geometry.clone();
+          ok = this._recenterPartGeometry(part, anchorSpring);
+        }
+        if (ok) {
+          part.k = { t: 'spr_sl', l: 0.42 };
+          part.obj.userData.k = part.k;
+        }
       }
     }
   }
@@ -440,7 +447,7 @@ export class EngineModel {
     const isHotExhaust =
       typeof d.hot === 'boolean'
         ? d.hot
-        : d.group === 'Abgas' &&
+        : (d.group === 'Abgas' || /^turbine_housing(_\d+)?$/.test(d.partId || '')) &&
           !COLD_EXHAUST_PART.test(d.partId || '') &&
           !COLD_EXHAUST_MAT.test((o.material && o.material.name) || '');
     if (d.housing) o.material = own(this.housing, this.housingMats, o.material);
@@ -1087,6 +1094,7 @@ export class EngineModel {
   // Gehäuse einfärben, wenn der Block Schaden genommen hat
   setBlockHealth(hp) {
     for (const m of this.housingMats) {
+      if (hp >= 65 && this.hotMats.includes(m)) continue;
       m.emissive.setHex(hp < 30 ? 0xef4444 : 0xf59e0b);
       m.emissiveIntensity = hp < 30 ? 0.32 : hp < 65 ? 0.18 : 0;
     }

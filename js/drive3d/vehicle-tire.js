@@ -67,7 +67,7 @@ export function roadTireMaterial(type = 'sport') {
     color: 0x26292b,
     roughness: surfaceRoughness,
     metalness: 0,
-    vertexColors: true,
+    vertexColors: type !== 'offroad',
     normalMap: map(normal, 'Reifen – Querrillen und Formrippen'),
     normalScale: new THREE.Vector2(0.78, 0.78),
     roughnessMap: map(roughness, 'Reifen – Gummi und Profilgrund')
@@ -110,7 +110,7 @@ export function roadTireGeometry(radius, bead, halfWidth, offset, type = 'sport'
     const v = j < 6 ? j * 0.038 : j >= profile.length - 6 ? 1 - (profile.length - 1 - j) * 0.038 : 0.5 + z * 0.36;
     uv.setY(i, v);
     colors.fill(shade, i * 3, i * 3 + 3);
-    if (zigzag && shade < 1) {
+    if (zigzag && j >= 6 && j < profile.length - 6 && shade < 1) {
       const step = uv.getX(i) * 20;
       const wave = 1 - 4 * Math.abs(step - Math.floor(step) - 0.5);
       positions.setZ(i, positions.getZ(i) + halfWidth * 0.037 * zigzag * wave);
